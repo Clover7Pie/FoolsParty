@@ -221,7 +221,7 @@ export class GameView {
           const where = sq.type === 'goal' ? '🏁 終點' : sq.type === 'shop' ? '🛒 商店' : sq.lucky ? `🍀 ${EVENTS[sq.ev].name}` : me.relics.includes('r_ear') ? `${EVENTS[sq.ev].emoji} ${EVENTS[sq.ev].name}` : '❓ 事件';
           const done = sq.type !== 'goal' && (g.pick?.joined?.[me.pid] || []).includes(to);
           const pulls = sq.type === 'goal' || done ? [] : pullsFor(g, me.pid, v);
-          const info = done ? '這回合已經一起處理過這格，走過去就好'
+          const info = done ? `這格這回合處理過了，會改遇到別的事 · 骰數 ${countFor(g, me.pid, v)}${pullsFor(g, me.pid, v).length ? ` · 會拉到 ${pullsFor(g, me.pid, v).map(pid => esc(P(g, pid).name)).join('、')}` : ''}`
             : `骰數 ${countFor(g, me.pid, v)}${pulls.length ? ` · 會拉到 ${pulls.map(pid => esc(P(g, pid).name)).join('、')}` : ' · 不會拉到人'}`;
           return `<button class="pick-btn" data-pick="${v}" data-hl="${v}"><b class="pv">${v}</b><span>走 ${to - me.pos} 格 → 第 ${to} 格 ${where}</span>
             <small>${info}</small></button>`;

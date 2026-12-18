@@ -255,8 +255,13 @@ export function doPick(s, pid, value, now) {
     p.coins += bonus; p.c.earned += bonus;
     log(s, `🏁 ${p.name} 抵達終點！拿到 ${bonus} 金幣。`, 'good');
   } else if (s.pick.joined?.[pid]?.includes(p.pos)) {
-    // 這回合已經被拉進這格的事件了，走過去就好，不再踩一次
-    log(s, `${p.name} 選 ${value} 點，走到第 ${p.pos} 格（這回合已經一起處理過這格的事件）`);
+    // 這回合已經跟著處理過這格的事件了：改從這個地點的一般事件裡另抽一個（PP 2026-12-18 決定）
+    const sq = s.stop.path[p.pos];
+    const loc = LOCATIONS[s.stop.locId];
+    const others = (loc?.events || []).filter(id => id !== sq.ev && EVENTS[id]);
+    const alt = { type: 'event', ev: others.length ? pickOne(others) : (sq.ev || 'scout') };
+    log(s, `${p.name} 走到第 ${p.pos} 格，這格這回合已經處理過，改遇到別的事`, 'sys');
+    createEvent(s, p, alt, value, now);
   } else {
     createEvent(s, p, s.stop.path[p.pos], value, now);
   }
