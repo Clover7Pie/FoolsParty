@@ -8,6 +8,17 @@ export const TIMING = {
   ROLL: 2400, PICK: 5000, REVEAL: 1800, POTION: 5000, RESULT: 3800, SHOP: 15000, SHOP_RESULT: 1500,
   STOPEND: 7000, VOTE: 15000, BOSS_INTRO: 4500, ENDING_MIN: 0,
 };
+// 目前沒有任何限時：選點數、藥水、商店、投票、看結果、換站都等玩家自己按。
+// 上面只剩擲骰和翻牌這種純動畫的時間，以及只有電腦隊友參與時的自動前進。
+
+// ---------------- 等大家按確認 ----------------
+function openGate(s, kind) { s.gate = { id: s.seq++, kind, ok: {} }; }
+function gatePassed(s) { return !!s.gate && s.players.every(p => p.isAI || s.gate.ok[p.pid]); }
+export function doOk(s, pid, gid) {
+  if (!s.gate || s.gate.id !== gid || !P(s, pid)) return false;
+  s.gate.ok[pid] = true;
+  return true;
+}
 
 const rnd = n => Math.floor(Math.random() * n);
 const d6 = () => 1 + rnd(6);
@@ -49,7 +60,7 @@ export function createGame(setup, now) {
       c: { events: 0, pulled: 0, bigS: 0, bigF: 0, potions: 0, shops: 0, earned: 0, smoke: 0 },
     })),
     dice: null, pick: null, events: [], queue: [], log: [], vote: null, final: null, ending: null,
-    stop: null, lastMove: null, news: [], ai: {}, phaseEnd: 0,
+    stop: null, lastMove: null, news: [], ai: {}, phaseEnd: 0, gate: null,
   };
   // 開局每人一瓶隨機能力藥水
   for (const p of s.players) p.potions.push(pickOne(['p_str', 'p_int', 'p_agi', 'p_end', 'p_spi', 'p_dex']));
@@ -106,7 +117,7 @@ function startStop(s, locId, now) {
   for (const p of s.players) { p.pos = 0; p.arrived = false; p.arrivedOrder = 0; }
   void order;
   s.phase = 'stopIntro';
-  s.phaseEnd = now + 3000;
+  openGate(s, 'stopIntro');
   log(s, `第 ${s.stopNo} 站：${s.stop.emoji} ${s.stop.name}`, 'big');
 }
 
@@ -122,6 +133,7 @@ function startRoll(s, now) {
   s.phase = 'roll';
   s.phaseEnd = now + TIMING.ROLL;
   s.pick = null;
+  s.gate = null;
 }
 
 function beginPick(s, now) {
@@ -130,7 +142,7 @@ function beginPick(s, now) {
     .sort((a, b) => a.pos - b.pos || ((a.seat - rot + 99) % s.players.length) - ((b.seat - rot + 99) % s.players.length))
     .map(p => p.pid);
   s.phase = 'pick';
-  s.pick = { order, idx: 0, deadline: now + TIMING.PICK, choices: {} };
+  s.pick = { order, idx: 0, choices: {} };
 }
 
 export function countFor(s, pid, value) {
@@ -219,7 +231,6 @@ export function doPick(s, pid, value, now) {
     createEvent(s, p, s.stop.path[p.pos], value, now);
   }
   s.pick.idx++;
-  s.pick.deadline = now + TIMING.PICK;
   return true;
 }
 
@@ -449,6 +460,15 @@ export function doShopDone(s, pid, eid) {
   return true;
 }
 
+export function doAck(s, pid, eid) {
+  const ev = s.events.find(e => e.id === eid);
+  if (!ev || ev.stage !== 'result') return false;
+  const pt = ev.parts.find(x => x.pid === pid);
+  if (!pt) return false;
+  pt.ack = true;
+  return true;
+}
+
 export function doVote(s, pid, locId) {
   if (s.phase !== 'vote' || !s.vote) return false;
   if (!s.vote.options.some(o => o.locId === locId)) return false;
@@ -463,6 +483,8 @@ export function applyAction(s, pid, a, now) {
     case 'buy': return doBuy(s, pid, a.eid, a.idx);
     case 'shopDone': return doShopDone(s, pid, a.eid);
     case 'vote': return doVote(s, pid, a.locId);
+    case 'ok': return doOk(s, pid, a.gid);
+    case 'ack': return doAck(s, pid, a.eid);
     default: return false;
   }
 }
@@ -542,7 +564,7 @@ function stepEvents(s, now) {
           doPotion(s, pt.pid, ev.id, aiPotion(s, ev, pt)); changed = true;
         }
       }
-      if (now >= ev.stageEnd || ev.parts.every(pt => pt.decided)) {
+      if (ev.parts.every(pt => pt.decided)) {
         for (const pt of ev.parts) pt.decided = true;
         resolveEvent(s, ev);
         ev.stage = 'result'; ev.stageEnd = now + TIMING.RESULT; changed = true;
@@ -557,13 +579,15 @@ function stepEvents(s, now) {
           changed = true;
         }
       }
-      if (now >= ev.stageEnd || ev.parts.every(pt => pt.done)) {
+      if (ev.parts.every(pt => pt.done)) {
         for (const pt of ev.parts) pt.done = true;
         finishShop(s, ev);
         ev.stage = 'result'; ev.stageEnd = now + TIMING.SHOP_RESULT; changed = true;
       }
     }
-    if (ev.stage === 'result' && now >= ev.stageEnd) {
+    // 結果：有真人在事件裡就等他們按「知道了」；只有電腦隊友就自動收掉
+    const humans = ev.kind === 'shop' ? [] : ev.parts.filter(pt => !P(s, pt.pid).isAI);
+    if (ev.stage === 'result' && (humans.length ? humans.every(pt => pt.ack) : now >= ev.stageEnd)) {
       s.events.splice(s.events.indexOf(ev), 1);
       if (ev.boss) s.final.lastResult = ev;
       changed = true;
@@ -590,14 +614,14 @@ function endRound(s, now) {
   s.round++;
   if (s.players.every(p => p.arrived) || s.round > s.stop.maxRounds) {
     s.phase = 'stopEnd';
-    s.phaseEnd = now + TIMING.STOPEND;
+    openGate(s, 'stopEnd');
     const late = s.players.filter(p => !p.arrived);
     log(s, `📍 ${s.stop.name} 結束。${late.length ? `${late.map(p => p.name).join('、')} 沒走到終點。` : '大家都到了！'}`, 'big');
     s.stopSummary = {
       name: s.stop.name, emoji: s.stop.emoji,
       players: s.players.map(p => ({ pid: p.pid, arrived: p.arrived, order: p.arrivedOrder, pos: p.pos })),
     };
-  } else startRoll(s, now);
+  } else { s.phase = 'ready'; openGate(s, 'roll'); }
 }
 
 function worldTick(s) {
@@ -627,7 +651,7 @@ function startVote(s, now) {
     const v = loc.variant(f) || {};
     return { locId, name: v.name || loc.name, emoji: loc.emoji, rumor: v.rumor || loc.rumor(f) };
   });
-  s.vote = { options, votes: {}, deadline: now + TIMING.VOTE };
+  s.vote = { options, votes: {} };
   s.phase = 'vote';
 }
 
@@ -645,14 +669,15 @@ function finishVote(s, now) {
 
 function startFinal(s, now) {
   s.phase = 'final';
-  s.final = { round: 0, score: 0, sub: 'intro', subEnd: now + TIMING.BOSS_INTRO, rounds: [] };
+  s.final = { round: 0, score: 0, sub: 'intro', subEnd: 0, rounds: [] };
+  openGate(s, 'boss');
   s.events = []; s.queue = [];
   log(s, '😈 魔王出現了！最後一戰在魔王城。', 'big');
 }
 
 function stepFinal(s, now) {
   const fi = s.final;
-  if (fi.sub === 'intro' && now >= fi.subEnd) {
+  if (fi.sub === 'intro' && (fi.round === 0 ? gatePassed(s) : now >= fi.subEnd)) {
     startRoll(s, now); s.phase = 'final'; fi.sub = 'roll'; fi.subEnd = now + TIMING.ROLL; return true;
   }
   if (fi.sub === 'roll' && now >= fi.subEnd) {
@@ -745,7 +770,8 @@ function makeEnding(s, now) {
 
 export function step(s, now) {
   let changed = false;
-  if (s.phase === 'stopIntro' && now >= s.phaseEnd) { startRoll(s, now); changed = true; }
+  if (s.phase === 'stopIntro' && gatePassed(s)) { startRoll(s, now); changed = true; }
+  if (s.phase === 'ready' && gatePassed(s)) { startRoll(s, now); changed = true; }
   if (s.phase === 'roll' && now >= s.phaseEnd) { beginPick(s, now); changed = true; }
   if (s.phase === 'pick') {
     const pk = s.pick;
@@ -753,13 +779,13 @@ export function step(s, now) {
       const pid = pk.order[pk.idx];
       const p = P(s, pid);
       if (p.isAI && aiReady(s, `pick${s.dice.id}${pid}`, now, 900, 1900)) { doPick(s, pid, aiChoosePick(s, pid), now); changed = true; }
-      else if (now >= pk.deadline) { doPick(s, pid, Math.max(...s.dice.own[pid]), now); changed = true; }
     }
   }
   if (s.phase === 'pick' || s.phase === 'final') changed = stepEvents(s, now) || changed;
   if (s.phase === 'pick' && s.pick.idx >= s.pick.order.length && !s.events.length && !s.queue.length) { endRound(s, now); changed = true; }
   if (s.phase === 'final') changed = stepFinal(s, now) || changed;
-  if (s.phase === 'stopEnd' && now >= s.phaseEnd) {
+  if (s.phase === 'stopEnd' && gatePassed(s)) {
+    s.gate = null;
     worldTick(s);
     if (bossTime(s)) startFinal(s, now); else startVote(s, now);
     changed = true;
@@ -771,7 +797,7 @@ export function step(s, now) {
       }
     }
     const allVoted = s.players.every(p => s.vote.votes[p.pid]);
-    if (allVoted || now >= s.vote.deadline) { finishVote(s, now); changed = true; }
+    if (allVoted) { finishVote(s, now); changed = true; }
   }
   return changed;
 }
@@ -780,9 +806,7 @@ export function step(s, now) {
 export function shiftDeadlines(s, dt) {
   if (!dt) return;
   if (s.phaseEnd) s.phaseEnd += dt;
-  if (s.pick) s.pick.deadline += dt;
   for (const e of s.events) e.stageEnd += dt;
-  if (s.vote) s.vote.deadline += dt;
   if (s.final) s.final.subEnd += dt;
   for (const k in s.ai) s.ai[k] += dt;
   if (s.lastMove) s.lastMove.at += dt;
@@ -799,7 +823,9 @@ export function pendingFor(s, pid) {
     if (!pt) continue;
     if (ev.stage === 'potion' && !pt.decided) out.push({ type: 'potion', eid: ev.id });
     if (ev.stage === 'shop' && !pt.done) out.push({ type: 'shop', eid: ev.id });
+    if (ev.stage === 'result' && ev.kind !== 'shop' && !pt.ack) out.push({ type: 'ack', eid: ev.id });
   }
+  if (s.gate && !s.gate.ok[pid]) out.push({ type: 'ok', gid: s.gate.id, kind: s.gate.kind });
   if (s.phase === 'vote' && s.vote && !s.vote.votes[pid]) out.push({ type: 'vote' });
   return out;
 }
