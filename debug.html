@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>笨蛋冒險團</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div id="app"><p class="loading">載入中…</p></div>
+<div id="cursors"></div>
+<div id="toast"></div>
+<pre id="dbg" style="position:fixed;left:0;bottom:0;max-height:40vh;max-width:100vw;white-space:pre-wrap;overflow:auto;margin:0;background:rgba(255,255,255,.85);font:11px monospace;color:#b71c1c;z-index:9999;pointer-events:none"></pre>
+<script>
+(function () {
+  var o = console.error;
+  function out(t) { var d = document.getElementById('dbg'); if (d) d.textContent += t + '\n'; }
+  console.error = function () { o.apply(console, arguments); out([].map.call(arguments, function (a) { return a && a.stack ? a.stack : String(a); }).join(' ')); };
+  window.addEventListener('error', function (e) { out('ERR ' + e.message + ' @' + e.filename + ':' + e.lineno); });
+  window.addEventListener('unhandledrejection', function (e) { out('REJ ' + (e.reason && e.reason.stack || e.reason)); });
+  out('debug on');
+})();
+</script>
+<noscript>這個遊戲需要開啟 JavaScript。</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
