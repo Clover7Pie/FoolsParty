@@ -80,11 +80,11 @@ export class DiceTray {
     const frame = now => {
       const an = this.anim;
       if (!an) return;
-      const t = (now - an.start) / 1000;
+      const t = Math.max(0, (now - an.start) / 1000); // rAF 的時間戳可能比 start 早一點
       const { dt, ids, frames } = an.track;
       while (an.hits.length && an.hits[0] <= t) { an.hits.shift(); play('clack'); }
       const fi = t / dt;
-      const i0 = Math.min(frames.length - 1, Math.floor(fi));
+      const i0 = Math.max(0, Math.min(frames.length - 1, Math.floor(fi)));
       const i1 = Math.min(frames.length - 1, i0 + 1);
       const u = Math.min(1, fi - i0);
       const f0 = frames[i0], f1 = frames[i1];
