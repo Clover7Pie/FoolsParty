@@ -223,6 +223,10 @@ function createEvent(s, owner, square, value, now) {
     value, square: owner.pos, stage: 'queued', stageEnd: 0, diff: 0, results: null, summary: '',
     parts: pids.map(pid => ({ pid, count: Math.max(1, countFor(s, pid, value)), potion: null, decided: false, done: false, bought: [] })),
   };
+  if (s.pick) {
+    s.pick.joined ||= {};
+    for (const pt of ev.parts) (s.pick.joined[pt.pid] ||= []).push(ev.square);
+  }
   if (ev.kind === 'shop') ev.offers = makeShopOffers(s);
   else ev.diff = eventDifficulty(s, s.stopNo);
   const names = ev.parts.slice(1).map(pt => P(s, pt.pid).name);
@@ -250,6 +254,9 @@ export function doPick(s, pid, value, now) {
     const bonus = p.arrivedOrder === 1 ? 3 : 2;
     p.coins += bonus; p.c.earned += bonus;
     log(s, `🏁 ${p.name} 抵達終點！拿到 ${bonus} 金幣。`, 'good');
+  } else if (s.pick.joined?.[pid]?.includes(p.pos)) {
+    // 這回合已經被拉進這格的事件了，走過去就好，不再踩一次
+    log(s, `${p.name} 選 ${value} 點，走到第 ${p.pos} 格（這回合已經一起處理過這格的事件）`);
   } else {
     createEvent(s, p, s.stop.path[p.pos], value, now);
   }

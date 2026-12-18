@@ -219,9 +219,12 @@ export class GameView {
           const to = Math.min(me.pos + stepsFor(g, me.pid, v), RULES.PATH_LEN);
           const sq = g.stop.path[to];
           const where = sq.type === 'goal' ? '🏁 終點' : sq.type === 'shop' ? '🛒 商店' : sq.lucky ? `🍀 ${EVENTS[sq.ev].name}` : me.relics.includes('r_ear') ? `${EVENTS[sq.ev].emoji} ${EVENTS[sq.ev].name}` : '❓ 事件';
-          const pulls = sq.type === 'goal' ? [] : pullsFor(g, me.pid, v);
+          const done = sq.type !== 'goal' && (g.pick?.joined?.[me.pid] || []).includes(to);
+          const pulls = sq.type === 'goal' || done ? [] : pullsFor(g, me.pid, v);
+          const info = done ? '這回合已經一起處理過這格，走過去就好'
+            : `骰數 ${countFor(g, me.pid, v)}${pulls.length ? ` · 會拉到 ${pulls.map(pid => esc(P(g, pid).name)).join('、')}` : ' · 不會拉到人'}`;
           return `<button class="pick-btn" data-pick="${v}" data-hl="${v}"><b class="pv">${v}</b><span>走 ${to - me.pos} 格 → 第 ${to} 格 ${where}</span>
-            <small>骰數 ${countFor(g, me.pid, v)}${pulls.length ? ` · 會拉到 ${pulls.map(pid => esc(P(g, pid).name)).join('、')}` : ' · 不會拉到人'}</small></button>`;
+            <small>${info}</small></button>`;
         }).join('');
         html += `<div class="pick-me"><div class="label">輪到你了！選一顆自己的骰子（慢慢想，沒有限時）</div><div class="pick-btns">${btns}</div></div>`;
       } else if (cur) {
