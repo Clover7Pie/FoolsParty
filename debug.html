@@ -21,6 +21,16 @@
   window.addEventListener('error', function (e) { out('ERR ' + e.message + ' @' + e.filename + ':' + e.lineno); });
   window.addEventListener('unhandledrejection', function (e) { out('REJ ' + (e.reason && e.reason.stack || e.reason)); });
   out('debug on');
+  setInterval(function () {
+    var cs = document.querySelectorAll('canvas'), r = [];
+    cs.forEach(function (c) {
+      var px = '?';
+      try { var d = c.getContext('2d').getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data; px = [].join.call(d, ','); } catch (e) { px = 'E:' + e.message; }
+      r.push(c.className + ' ' + c.width + 'x' + c.height + ' css ' + c.clientWidth + 'x' + c.clientHeight + ' px ' + px + ' conn ' + c.isConnected);
+    });
+    var d = document.getElementById('stat'); if (!d) { d = document.createElement('div'); d.id = 'stat'; d.style.cssText = 'position:fixed;right:0;bottom:0;background:#fff;font:11px monospace;z-index:9999'; document.body.appendChild(d); }
+    d.textContent = 'canvases ' + cs.length + ' | ' + r.join(' | ');
+  }, 1500);
 })();
 </script>
 <noscript>這個遊戲需要開啟 JavaScript。</noscript>
