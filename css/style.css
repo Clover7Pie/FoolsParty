@@ -52,7 +52,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 /* ---------- 名牌 ---------- */
 .nametag {
   display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px;
-  background: #fff; border: 2px solid var(--pc); border-radius: 999px; font-weight: bold; white-space: nowrap;
+  background: #fff; color: var(--ink); border: 2px solid var(--pc); border-radius: 999px; font-weight: bold; white-space: nowrap;
 }
 .nametag .nt-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--pbg); border: 1px solid rgba(0,0,0,.2); }
 .nametag .sfx { color: #000; font-size: 10px; margin-left: 2px; }
@@ -228,6 +228,12 @@ canvas.dice { width: 100%; height: 250px; display: block; }
 .er { border-top: 1px dashed var(--line); padding: 6px 0; animation: popin .35s ease; }
 .er.me { background: rgba(255, 243, 220, .6); }
 .ev-card.boss .er.me { background: rgba(255,255,255,.08); }
+/* 深色（魔王）卡片裡的淺色小面板：字要換回深色，不然會變成淺底白字 */
+.ev-me, .ev-queue, .si, .vo, .pick-wait { color: var(--ink); }
+.ev-card.boss .ev-me small, .ev-card.boss .si small, .ev-card.boss .ev-queue small { color: var(--muted); }
+.ev-card.boss .er-c { color: #ffb37a; }
+.ev-card.boss .def { color: #8fdc9a; }
+.ov-card.boss .muted, .ov-card.boss small { color: #d8c2dd; }
 .tb { display: inline-block; font-size: 12px; font-weight: bold; padding: 0 8px; border-radius: 999px; border: 1.5px solid; margin: 0 4px; }
 .def { color: var(--ok); font-weight: bold; }
 .er-t { margin-top: 2px; }
