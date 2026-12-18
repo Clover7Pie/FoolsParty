@@ -184,16 +184,17 @@ export class GameView {
   }
 
   renderTray(g) {
-    if (!g.dice) return;
+    // 還沒擲過骰：桌上只有共用骰
+    const dice = g.dice || { id: 0, pos: { shared: g.tableShared || [], own: {} } };
     const look = { shared: { fill: '#fff8dc', pip: '#3e2723', ring: '#c9a227' } };
     for (const p of g.players) look[p.pid] = { fill: colorSolid(p.color), pip: '#fff' };
     const players = g.players.map(p => ({ seat: p.seat, color: colorSolid(p.color), label: p.name + (p.pid === this.s.myPid ? '（你）' : '') }));
-    const key = JSON.stringify([g.dice.id, g.dice.pos, players, this.tray.W, this.tray.H]);
+    const key = JSON.stringify([dice.id, dice.pos, players, this.tray.W, this.tray.H]);
     if (this.cache.get('tray') === key) return;
     this.cache.set('tray', key);
-    const fresh = g.dice.id !== this.prev.diceId;
-    this.prev.diceId = g.dice.id;
-    this.tray.set({ dice: g.dice, look, players, rollId: g.dice.id, animate: fresh && (g.phase === 'roll' || (g.phase === 'final' && g.final?.sub === 'roll')) });
+    const fresh = dice.id !== this.prev.diceId;
+    this.prev.diceId = dice.id;
+    this.tray.set({ dice, look, players, rollId: dice.id, animate: fresh && (g.phase === 'roll' || (g.phase === 'final' && g.final?.sub === 'roll')) });
     this.tray.highlight(this.defaultHl());
   }
 
