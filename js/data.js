@@ -19,6 +19,30 @@ export const STAT_TITLE = { str: '怪力', end: '鐵皮', int: '賢者', spi: '�
 // 到終點後每回合擲骰加能力：骰面對應能力
 export const FACE_STAT = { 1: 'str', 2: 'end', 3: 'int', 4: 'spi', 5: 'agi', 6: 'dex' };
 
+// 職業：主屬性 14、配對屬性 10、其他各 6（總和 48），再加 12 點自由分配
+export const JOBS = {
+  warrior: { name: '戰士', emoji: '⚔️', main: 'str' },
+  knight: { name: '騎士', emoji: '🛡️', main: 'end' },
+  mage: { name: '法師', emoji: '🔮', main: 'int' },
+  monk: { name: '僧侶', emoji: '📿', main: 'spi' },
+  rogue: { name: '盜賊', emoji: '🗡️', main: 'agi' },
+  artisan: { name: '工匠', emoji: '🔧', main: 'dex' },
+};
+export const JOB_MAIN = 14, JOB_PAIR = 10, JOB_OTHER = 6;
+// 轉生留下的加減，每項最多 ±3
+export const MOD_CAP = 3;
+const PAIR_OF = { str: 'end', end: 'str', int: 'spi', spi: 'int', agi: 'dex', dex: 'agi' };
+export function jobStats(job) {
+  const main = (JOBS[job] || JOBS.warrior).main;
+  return Object.fromEntries(['str', 'end', 'int', 'spi', 'agi', 'dex'].map(k => [k, k === main ? JOB_MAIN : k === PAIR_OF[main] ? JOB_PAIR : JOB_OTHER]));
+}
+// 基礎數值 = 職業數值 + 轉生加減
+export function baseOf(job, mods) {
+  const js = jobStats(job);
+  for (const k in js) js[k] = Math.max(1, js[k] + Math.max(-MOD_CAP, Math.min(MOD_CAP, mods?.[k] || 0)));
+  return js;
+}
+
 export const RULES = {
   BASE_STAT: 8,
   FREE_POINTS: 12,

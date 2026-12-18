@@ -1,5 +1,5 @@
 // 遊戲畫面
-import { STATS, STAT_NAME, PAIRS, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME } from '../data.js';
+import { STATS, STAT_NAME, PAIRS, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf } from '../data.js';
 import { stepsFor, pullsFor, countFor, judgeValue, P } from '../engine.js';
 import { esc, nameTag, copyText, toast, h } from '../util.js';
 import { play } from '../audio.js';
@@ -122,7 +122,8 @@ export class GameView {
     const mine = g.ending?.personal.find(x => x.pid === this.s.myPid);
     if (!mine) return;
     const c = loadChar();
-    c.base = { ...mine.rebirth };
+    c.mods = { ...mine.rebirth };
+    c.base = baseOf(c.job, c.mods);
     c.gen = (c.gen || 1) + 1;
     c.lastMarks = mine.marks;
     saveChar(c);
@@ -184,14 +185,15 @@ export class GameView {
 
   renderTray(g) {
     if (!g.dice) return;
-    const groups = [{ key: 'shared', label: '共用', values: g.dice.shared, fill: '#fffdf5', pip: '#3e2723' }]
-      .concat(g.players.map(p => ({ key: p.pid, label: p.name + (p.pid === this.s.myPid ? '（你）' : ''), values: g.dice.own[p.pid] || [], fill: colorSolid(p.color), pip: '#fff', labelColor: colorSolid(p.color) })));
-    const key = JSON.stringify([g.dice.id, groups.map(x => x.values), groups.map(x => x.label), this.tray.W]);
+    const look = { shared: { fill: '#fff8dc', pip: '#3e2723', ring: '#c9a227' } };
+    for (const p of g.players) look[p.pid] = { fill: colorSolid(p.color), pip: '#fff' };
+    const players = g.players.map(p => ({ seat: p.seat, color: colorSolid(p.color), label: p.name + (p.pid === this.s.myPid ? '（你）' : '') }));
+    const key = JSON.stringify([g.dice.id, g.dice.pos, players, this.tray.W, this.tray.H]);
     if (this.cache.get('tray') === key) return;
     this.cache.set('tray', key);
     const fresh = g.dice.id !== this.prev.diceId;
     this.prev.diceId = g.dice.id;
-    this.tray.set(groups, g.dice.id, fresh && (g.phase === 'roll' || (g.phase === 'final' && g.final?.sub === 'roll')));
+    this.tray.set({ dice: g.dice, look, players, rollId: g.dice.id, animate: fresh && (g.phase === 'roll' || (g.phase === 'final' && g.final?.sub === 'roll')) });
     this.tray.highlight(this.defaultHl());
   }
 
@@ -201,12 +203,16 @@ export class GameView {
     if (g.phase === 'pick' && g.pick) {
       const pk = g.pick;
       const order = pk.order.map((pid, i) => {
-        const st = i < pk.idx ? `✓ ${pk.choices[pid]} 點` : i === pk.idx ? '▶ 選擇中' : '等待';
+        const st = i < pk.idx ? `✓ ${pk.choices[pid]} 點` : i === pk.idx ? (g.turnMode !== 'simul' && (g.events.length || g.queue.length) ? '下一個' : '▶ 選擇中') : '等待';
         return `<span class="po ${i === pk.idx ? 'cur' : ''} ${i < pk.idx ? 'done' : ''}">${this.tag(pid)}<small>${st}</small></span>`;
       }).join('<span class="po-arrow">›</span>');
-      html += `<div class="pick-order"><span class="label">選擇順序（落後的先選）</span>${order}</div>`;
+      html += `<div class="pick-order"><span class="label">${g.turnMode === 'simul' ? '選擇順序（落後的先選）' : '輪流順序（落後的先選，走完事件才換下一個）'}</span>${order}</div>`;
       const cur = pk.order[pk.idx];
-      if (cur === this.s.myPid) {
+      const busy = g.turnMode !== 'simul' && (g.events.length || g.queue.length);
+      if (cur && busy) {
+        const owner = g.events[0] ? P(g, g.events[0].owner) : null;
+        html += `<div class="pick-wait">${owner ? `${this.tag(owner.pid)} 的事件還沒結束，` : ''}結束後換 ${this.tag(cur)} 選點數…</div>`;
+      } else if (cur === this.s.myPid) {
         const vals = [...new Set(g.dice.own[me.pid] || [])].sort((a, b) => a - b);
         const btns = vals.map(v => {
           const to = Math.min(me.pos + stepsFor(g, me.pid, v), RULES.PATH_LEN);
@@ -221,7 +227,7 @@ export class GameView {
         html += `<div class="pick-wait">等 ${this.tag(cur)} 選點數…</div>`;
         if (me?.arrived) html += '<div class="hint">你已經到終點了，回合結束時會擲骰加能力，但還是可能被拉進別人的事件。</div>';
       } else html += `<div class="pick-wait">${g.events.length || g.queue.length ? '等事件結算完…' : '回合結束'}</div>`;
-    } else if (g.phase === 'roll') html = '<div class="pick-wait big">🎲 大家一起擲骰！</div>';
+    } else if (g.phase === 'roll') html = '<div class="pick-wait big">🎲 大家一起擲骰！共用骰（金框）被撞到才會換點數</div>';
     else if (g.phase === 'ready') {
       html = `<div class="ready-box"><div class="label">第 ${g.round} / ${g.stop.maxRounds} 回合　看完上一回合了嗎？大家都按了才會一起擲骰</div>${this.gateBox(g, '🎲 擲骰！')}</div>`;
       if (this.me?.arrived) html += '<div class="hint">你已經到終點了，還是會擲骰，也還是可能被拉進別人的事件。</div>';
@@ -320,7 +326,7 @@ export class GameView {
       const member = this.s.room?.members.find(m => m.pid === p.pid);
       const off = member && !member.connected && !p.isAI;
       return `<div class="pc ${p.pid === this.s.myPid ? 'me' : ''}" style="--pc:${colorSolid(p.color)}">
-        <div class="pc-h">${this.tag(p.pid)}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}
+        <div class="pc-h">${this.tag(p.pid)}${p.job ? `<span class="badge job">${JOBS[p.job].emoji}${JOBS[p.job].name}</span>` : ''}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}
         <span class="pc-pos">${p.arrived ? `🏁${p.arrivedOrder}` : `第 ${p.pos} 格`}</span><span class="pc-coin">💰${p.coins}</span></div>
         <div class="pc-stats">${stats}</div>
         <div class="pc-items">${pots || '<small>沒有藥水</small>'}<span class="sep"></span>${rels}</div></div>`;
@@ -390,10 +396,10 @@ export class GameView {
     }).join('');
     const mine = e.personal.find(x => x.pid === this.s.myPid);
     const me = this.me;
-    const reb = mine ? `<div class="rebirth"><b>🔄 轉生</b>：下一局的基礎數值 ${STATS.map(k => {
-      const d = mine.rebirth[k] - (me.base[k] ?? RULES.BASE_STAT);
-      return `${STAT_NAME[k]} ${mine.rebirth[k]}${d ? `<small class="${d > 0 ? 'up' : 'down'}">(${d > 0 ? '+' : ''}${d})</small>` : ''}`;
-    }).join(' · ')}<br><small>已存到你的角色，下一局可以沿用，也可以開新角色。</small></div>` : '';
+    const reb = mine ? `<div class="rebirth"><b>🔄 轉生</b>：角色身上的加減（跟職業分開，每項最多 ±3）${STATS.map(k => {
+      const v = mine.rebirth[k] || 0, d = v - (me.mods?.[k] || 0);
+      return `${STAT_NAME[k]} ${v > 0 ? '+' : ''}${v}${d ? `<small class="${d > 0 ? 'up' : 'down'}">(${d > 0 ? '+' : ''}${d})</small>` : ''}`;
+    }).join(' · ')}<br><small>已存到你的角色。下一局可以換職業，加減會跟著角色走；也可以開新角色。</small></div>` : '';
     let btns = '';
     if (this.s.role === 'host') btns = '<button class="primary" data-act="backToRoom">回到房間</button>';
     else if (this.s.role === 'guest') btns = '<span class="muted">等房主帶大家回房間…</span> <button data-act="exit">離開房間</button>';

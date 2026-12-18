@@ -1,5 +1,5 @@
 // 共用元件：名字輸入、顏色選擇、創角色、事件試玩場、聊天室
-import { STATS, STAT_NAME, STAT_DESC, PAIRS, RULES, COLORS, EVENTS, POTIONS, TIER_NAME } from '../data.js';
+import { STATS, STAT_NAME, STAT_DESC, PAIRS, RULES, COLORS, EVENTS, POTIONS, TIER_NAME, JOBS, MOD_CAP, baseOf, jobStats } from '../data.js';
 import { statsFrom, tierOf } from '../engine.js';
 import { strWidth, truncWidth, esc, store, nameTag, h } from '../util.js';
 import { play } from '../audio.js';
@@ -47,12 +47,29 @@ export function colorPicker(current, taken, onPick) {
 }
 
 // ---------------- 創角色 ----------------
+// 角色：職業（固定數值）＋轉生加減（記在角色身上，每項最多 ±3）＋12 點自由分配
+const JOB_IDS = Object.keys(JOBS);
+const clampMod = v => Math.max(-MOD_CAP, Math.min(MOD_CAP, Math.round(v || 0)));
+export function normalizeChar(c) {
+  const out = { job: JOBS[c?.job] ? c.job : null, mods: {}, alloc: {}, gen: c?.gen || 1, lastMarks: c?.lastMarks || null };
+  for (const k of STATS) out.alloc[k] = Math.max(0, Math.round(c?.alloc?.[k] || 0));
+  if (c?.mods) for (const k of STATS) out.mods[k] = clampMod(c.mods[k]);
+  else for (const k of STATS) out.mods[k] = clampMod((c?.base?.[k] ?? RULES.BASE_STAT) - RULES.BASE_STAT); // 舊角色：轉生後的差值變成加減
+  if (!out.job) {
+    // 舊角色或新角色：挑最適合的職業（之後可以自己換）
+    let best = JOB_IDS[Math.floor(Math.random() * JOB_IDS.length)], bs = 0;
+    for (const j of JOB_IDS) { const m = JOBS[j].main; const sc = out.mods[m] + out.alloc[m]; if (sc > bs) { bs = sc; best = j; } }
+    out.job = best;
+  }
+  let used = STATS.reduce((a, k) => a + out.alloc[k], 0);
+  for (const k of STATS) { while (used > RULES.FREE_POINTS && out.alloc[k] > 0) { out.alloc[k]--; used--; } }
+  out.base = baseOf(out.job, out.mods);
+  return out;
+}
 export function loadChar() {
   const c = store.get('char');
-  if (c && c.base && c.alloc) return c;
-  const base = Object.fromEntries(STATS.map(k => [k, RULES.BASE_STAT]));
-  const alloc = { str: 2, end: 2, int: 2, spi: 2, agi: 2, dex: 2 };
-  return { base, alloc, gen: 1, lastMarks: null };
+  if (c && (c.job || c.base)) return normalizeChar(c);
+  return normalizeChar({ alloc: { str: 2, end: 2, int: 2, spi: 2, agi: 2, dex: 2 } });
 }
 export function saveChar(c) { store.set('char', c); }
 
@@ -60,15 +77,20 @@ export function charPanel(char, onChange, { locked = false } = {}) {
   const el = h(`<section class="panel char-panel"><h3>創角色 <small>第 ${char.gen || 1} 世</small></h3><div class="cp-body"></div></section>`);
   const body = el.querySelector('.cp-body');
   const render = () => {
+    char.base = baseOf(char.job, char.mods);
     const used = STATS.reduce((a, k) => a + (char.alloc[k] || 0), 0);
     const left = RULES.FREE_POINTS - used;
     const st = statsFrom(char.base, char.alloc);
+    const js = jobStats(char.job);
+    const jobs = JOB_IDS.map(j => {
+      const m = JOBS[j].main;
+      return `<button class="${char.job === j ? 'on' : ''}" data-job="${j}" ${locked ? 'disabled' : ''} title="${STAT_NAME[m]} 14、${STAT_NAME[PAIRS[m] || Object.keys(PAIRS).find(x => PAIRS[x] === m)]} 10、其他 6">${JOBS[j].emoji} ${JOBS[j].name}<small>（${STAT_NAME[m]}）</small></button>`;
+    }).join('');
     const rows = STATS.map(k => {
-      const b = char.base[k], a = char.alloc[k] || 0;
-      const diff = b - RULES.BASE_STAT;
+      const md = char.mods[k] || 0, a = char.alloc[k] || 0;
       return `<div class="cp-row">
         <span class="cp-name" title="${STAT_DESC[k]}">${STAT_NAME[k]}</span>
-        <span class="cp-base ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}" title="基礎">${b}</span>
+        <span class="cp-base" title="職業數值${md ? '＋轉生加減' : ''}">${js[k]}${md ? `<small class="cp-mod ${md > 0 ? 'up' : 'down'}">${md > 0 ? '+' : ''}${md}</small>` : ''}</span>
         <button data-k="${k}" data-d="-1" ${locked || a <= 0 ? 'disabled' : ''}>−</button>
         <span class="cp-alloc">+${a}</span>
         <button data-k="${k}" data-d="1" ${locked || left <= 0 ? 'disabled' : ''}>＋</button>
@@ -76,15 +98,17 @@ export function charPanel(char, onChange, { locked = false } = {}) {
         <span class="cp-desc">${STAT_DESC[k]}</span>
       </div>`;
     }).join('');
-    const reborn = STATS.some(k => char.base[k] !== RULES.BASE_STAT);
-    body.innerHTML = `${rows}
-      <div class="cp-foot">剩下 <b>${left}</b> 點可分配 · 每項基礎 ${RULES.BASE_STAT}${reborn ? '（轉生後有變化）' : ''}
+    const reborn = STATS.some(k => char.mods[k]);
+    body.innerHTML = `<div class="cp-jobs">${jobs}</div>${rows}
+      <div class="cp-foot">剩下 <b>${left}</b> 點可分配 · 職業：主屬性 14、配對屬性 10、其他 6${reborn ? ' · 綠色紅色是轉生留下的加減' : ''}
       ${locked ? '' : `<button class="small" data-reset>重新分配</button>${reborn ? '<button class="small" data-new>開新角色</button>' : ''}`}</div>
       ${char.lastMarks ? `<div class="cp-marks">上一世留下的標記：${STATS.filter(k => char.lastMarks[k]).map(k => `${STAT_NAME[k]} ${char.lastMarks[k] > 0 ? '+' : ''}${char.lastMarks[k]}`).join('、') || '沒有'}</div>` : ''}`;
   };
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || locked) return;
-    if (b.dataset.k) {
+    if (b.dataset.job) {
+      char.job = b.dataset.job;
+    } else if (b.dataset.k) {
       const k = b.dataset.k, d = +b.dataset.d;
       const used = STATS.reduce((a, x) => a + (char.alloc[x] || 0), 0);
       if (d > 0 && used >= RULES.FREE_POINTS) return;
@@ -92,12 +116,13 @@ export function charPanel(char, onChange, { locked = false } = {}) {
     } else if (b.hasAttribute('data-reset')) {
       for (const k of STATS) char.alloc[k] = 0;
     } else if (b.hasAttribute('data-new')) {
-      if (!confirm('開新角色會把轉生後的基礎數值改回每項 8，確定嗎？')) return;
-      for (const k of STATS) { char.base[k] = RULES.BASE_STAT; char.alloc[k] = 2; }
+      if (!confirm('開新角色會清掉轉生留下的加減，確定嗎？')) return;
+      for (const k of STATS) { char.mods[k] = 0; char.alloc[k] = 2; }
       char.gen = 1; char.lastMarks = null;
       el.querySelector('h3 small').textContent = '第 1 世';
-    }
+    } else return;
     play('click');
+    char.base = baseOf(char.job, char.mods);
     saveChar(char);
     render();
     onChange?.(char);

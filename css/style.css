@@ -174,8 +174,15 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 .token { position: absolute; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; color: #fff; font-size: 11px; font-weight: bold; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 3px rgba(0,0,0,.35); transition: left .45s ease, top .45s ease; text-shadow: 0 0 2px #000; }
 .token.me { outline: 2px solid var(--ink); z-index: 2; }
 
-.dice-wrap { background: #3b6e4f; border: 4px solid #6b4a2b; border-radius: var(--radius); box-shadow: inset 0 0 20px rgba(0,0,0,.4); }
-canvas.dice { width: 100%; height: 190px; display: block; }
+.dice-wrap { background: #efe3cf; border-radius: var(--radius); }
+canvas.dice { width: 100%; height: 250px; display: block; }
+.badge.job { background: #fff3e0; color: #6d4c41; }
+.cp-jobs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.cp-jobs button { padding: 4px 8px; }
+.cp-jobs button.on { background: #ffcc80; border-color: #ef6c00; font-weight: bold; }
+.cp-mod { font-size: 11px; margin-left: 2px; }
+.cp-mod.up { color: #2e7d32; } .cp-mod.down { color: #c62828; }
+.mode-pick label { margin-right: 12px; }
 
 .g-action { min-height: 40px; }
 .pick-order { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }

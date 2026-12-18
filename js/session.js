@@ -1,6 +1,6 @@
 // 房間與遊戲的連線邏輯：房主（HostSession）、訪客（GuestSession）、單人或接手（LocalSession）
 import { VERSION } from './version.js';
-import { RULES, COLORS, ANIMALS } from './data.js';
+import { RULES, COLORS, ANIMALS, JOBS, MOD_CAP, baseOf, PAIRS } from './data.js';
 import { createGame, step, applyAction, shiftDeadlines, setAI, P } from './engine.js';
 import { openPeer, connectTo } from './net.js';
 import { genCode, genToken, store, cmpVersion } from './util.js';
@@ -18,9 +18,15 @@ function snapshot(s) { const { ai, ...rest } = s; void ai; return rest; }
 function aiPlayers(n, taken) {
   const free = COLORS.filter(c => !taken.includes(c.id));
   const names = ANIMALS.slice().sort(() => Math.random() - 0.5);
+  const jobIds = Object.keys(JOBS);
   return Array.from({ length: n }, (_, i) => {
-    const alloc = [{ str: 4, end: 4, int: 2, spi: 2 }, { int: 4, spi: 4, agi: 2, dex: 2 }, { agi: 4, dex: 4, str: 2, end: 2 }][i % 3];
-    return { pid: `ai${i}`, name: `電腦${names[i]}`, color: free[i % free.length].id, isAI: true, base: {}, alloc };
+    // 電腦隊友隨機職業，自由點加在職業那一組能力
+    const job = jobIds[Math.floor(Math.random() * jobIds.length)];
+    const m = JOBS[job].main;
+    const pair = PAIRS[m] || Object.keys(PAIRS).find(x => PAIRS[x] === m);
+    const alloc = { str: 1, end: 1, int: 1, spi: 1, agi: 1, dex: 1 };
+    alloc[m] += 3; alloc[pair] += 3;
+    return { pid: `ai${i}`, name: `電腦${names[i]}`, color: free[i % free.length].id, isAI: true, job, mods: {}, base: baseOf(job, {}), alloc };
   });
 }
 
@@ -38,9 +44,9 @@ export class LocalSession extends Emitter {
       this.game.ai = this.game.ai || {};
       for (const p of this.game.players) p.isAI = p.pid !== this.myPid;
     } else {
-      const players = [{ pid: this.myPid, name: me.name, color: me.color, isAI: false, base: me.char.base, alloc: me.char.alloc }]
+      const players = [{ pid: this.myPid, name: me.name, color: me.color, isAI: false, ...charFields(me.char) }]
         .concat(aiPlayers(RULES.MAX_PLAYERS - 1, [me.color]));
-      this.game = createGame({ players }, this.now());
+      this.game = createGame({ players, turnMode: me.turnMode || 'turn' }, this.now());
     }
     this.room = null;
     this.timer = setInterval(() => this.tick(), 100);
@@ -77,7 +83,7 @@ export class HostSession extends Emitter {
     }
     if (!this.peer) throw lastErr;
     this.room = {
-      code: this.code, hostPid: 'h', phase: 'room', fillAI: true, countdown: null, pause: null, chat: [], seq: 1,
+      code: this.code, hostPid: 'h', phase: 'room', fillAI: true, turnMode: 'turn', countdown: null, pause: null, chat: [], seq: 1,
       members: [{ pid: 'h', name: this.me.name, color: this.me.color, ready: false, connected: true, char: this.me.char, joinOrder: 0, isHost: true }],
     };
     this.joinSeq = 1;
@@ -225,6 +231,8 @@ export class HostSession extends Emitter {
   setChar(char) { if (this.room.countdown) return; this.member('h').char = char; this.pushRoom(); }
   setReady(on) { const r = this.room; if (r.phase !== 'room') return; if (r.countdown && on) return; this.member('h').ready = on; if (!on) r.countdown = null; this.checkCountdown(); this.pushRoom(); }
   setFillAI(on) { if (this.room.countdown) return; this.room.fillAI = on; this.pushRoom(); }
+  // 回合方式只有房主能改：turn 輪流（預設）／simul 事件同時進行
+  setTurnMode(mode) { if (this.room.countdown || !['turn', 'simul'].includes(mode)) return; this.room.turnMode = mode; this.pushRoom(); }
   chat(text) { const m = this.member('h'); this.addChat({ pid: 'h', name: m.name, color: m.color, text: text.slice(0, 200) }); }
   cursor(x, y) { this.broadcast({ t: 'cursor', pid: 'h', x, y }); }
   act(a) { if (this.game && !this.room.pause && applyAction(this.game, 'h', a, this.now())) { this.dirtyGame = true; this.emit('game'); } }
@@ -258,9 +266,9 @@ export class HostSession extends Emitter {
   startGame() {
     const r = this.room;
     r.countdown = null;
-    const players = r.members.map(m => ({ pid: m.pid, name: m.name, color: m.color, isAI: false, base: m.char?.base || {}, alloc: m.char?.alloc || {} }));
+    const players = r.members.map(m => ({ pid: m.pid, name: m.name, color: m.color, isAI: false, ...charFields(m.char) }));
     if (r.fillAI && players.length < RULES.MAX_PLAYERS) players.push(...aiPlayers(RULES.MAX_PLAYERS - players.length, players.map(p => p.color)));
-    this.game = createGame({ players }, this.now());
+    this.game = createGame({ players, turnMode: r.turnMode }, this.now());
     r.phase = 'game';
     r.pause = null;
     for (const m of r.members) m.ready = false;
@@ -312,14 +320,20 @@ export class HostSession extends Emitter {
 }
 
 function validChar(c) {
-  if (!c || typeof c !== 'object') return false;
+  if (!c || typeof c !== 'object' || !JOBS[c.job]) return false;
   let sum = 0;
   for (const k of ['str', 'end', 'int', 'spi', 'agi', 'dex']) {
-    const b = c.base?.[k] ?? 8, a = c.alloc?.[k] ?? 0;
-    if (b < RULES.BASE_MIN || b > RULES.BASE_MAX || a < 0) return false;
+    const md = c.mods?.[k] ?? 0, a = c.alloc?.[k] ?? 0;
+    if (!Number.isInteger(md) || !Number.isInteger(a) || Math.abs(md) > MOD_CAP || a < 0) return false;
     sum += a;
   }
   return sum <= RULES.FREE_POINTS;
+}
+
+// 房主自己用職業＋轉生加減算基礎數值，不信任傳來的 base
+function charFields(c) {
+  if (!c || !validChar(c)) return { job: 'warrior', mods: {}, base: baseOf('warrior', {}), alloc: { str: 2, end: 2, int: 2, spi: 2, agi: 2, dex: 2 } };
+  return { job: c.job, mods: { ...c.mods }, base: baseOf(c.job, c.mods), alloc: { ...c.alloc } };
 }
 
 // ---------------------------------------------------------------------------

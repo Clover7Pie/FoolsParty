@@ -211,7 +211,10 @@ const app = {
     main.querySelector('.ready-btn').addEventListener('click', () => {
       const m = myM(); play('click'); s.setReady(!m?.ready);
     });
-    main.querySelector('.fill-ai').addEventListener('change', e => { if (e.target.matches('input')) s.setFillAI(e.target.checked); });
+    main.querySelector('.fill-ai').addEventListener('change', e => {
+      if (e.target.matches('input[type=checkbox]')) s.setFillAI(e.target.checked);
+      if (e.target.matches('input[name=turnMode]')) s.setTurnMode(e.target.value);
+    });
     this.roomParts = { el, main };
     this.updateRoom();
     // 滑鼠位置
@@ -247,9 +250,12 @@ const app = {
     const taken = r.members.filter(m => m.pid !== s.myPid).map(m => m.color);
     main.querySelector('.my-colors').replaceChildren(colorPicker(myM?.color || me.color, taken, c => { me.color = c; saveMe(); s.setColor(c); }));
     const fill = main.querySelector('.fill-ai');
+    const tm = r.turnMode === 'simul' ? 'simul' : 'turn';
+    const tmName = { turn: '輪流（一個人的事件結束才換下一個）', simul: '同時（事件可以同時進行）' };
     const fillHtml = s.role === 'host'
-      ? `<label><input type="checkbox" ${r.fillAI ? 'checked' : ''} ${r.countdown ? 'disabled' : ''}> 不到 ${RULES.MAX_PLAYERS} 人時用電腦隊友補滿</label>`
-      : `<small>${r.fillAI ? `不到 ${RULES.MAX_PLAYERS} 人時會用電腦隊友補滿` : '不補電腦隊友'}</small>`;
+      ? `<label><input type="checkbox" ${r.fillAI ? 'checked' : ''} ${r.countdown ? 'disabled' : ''}> 不到 ${RULES.MAX_PLAYERS} 人時用電腦隊友補滿</label>
+        <div class="mode-pick">回合方式：${['turn', 'simul'].map(k => `<label><input type="radio" name="turnMode" value="${k}" ${tm === k ? 'checked' : ''} ${r.countdown ? 'disabled' : ''}> ${tmName[k]}</label>`).join('')}</div>`
+      : `<small>${r.fillAI ? `不到 ${RULES.MAX_PLAYERS} 人時會用電腦隊友補滿` : '不補電腦隊友'}</small><div class="mode-pick"><small>回合方式：${tmName[tm]}（房主設定）</small></div>`;
     if (fill.innerHTML !== fillHtml) fill.innerHTML = fillHtml;
     const rb = main.querySelector('.ready-btn');
     rb.textContent = myM?.ready ? '按下取消準備' : '準備開始';

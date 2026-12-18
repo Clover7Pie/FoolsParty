@@ -1,30 +1,43 @@
-// 擲骰動畫：所有骰子同時丟出、互相碰撞，最後排回各自的位置
+// 骰桌：從正上方看的桌面，照房主算好的軌跡播骰子滾動和互撞。
+// 共用骰一直留在桌上；每個人的骰子從自己那一邊丟進來，留在桌上到下一次擲骰。
 import { play } from '../audio.js';
+import { TABLE } from '../physics.js';
 
 const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
 
-function drawDie(ctx, x, y, size, value, fill, pip, angle = 0, glow = false, dim = false) {
+function roundRect(ctx, x, y, w, hh, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hh, r); ctx.arcTo(x + w, y + hh, x, y + hh, r);
+  ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function drawDie(ctx, x, y, size, value, fill, pip, angle, { glow = false, dim = false, ring = null, moving = false } = {}) {
   ctx.save();
   ctx.translate(x, y); ctx.rotate(angle);
-  if (glow) { ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 18; }
   ctx.globalAlpha = dim ? 0.35 : 1;
-  const r = size * 0.18, s = size / 2;
-  ctx.beginPath();
-  ctx.moveTo(-s + r, -s); ctx.arcTo(s, -s, s, s, r); ctx.arcTo(s, s, -s, s, r); ctx.arcTo(-s, s, -s, -s, r); ctx.arcTo(-s, -s, s, -s, r);
-  ctx.fillStyle = fill; ctx.fill();
+  const s = size / 2;
+  // 影子：滾動中影子離遠一點，看起來像彈起來
+  ctx.save(); ctx.translate(moving ? 5 : 2.5, moving ? 6 : 3); roundRect(ctx, -s, -s, size, size, size * 0.18); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fill(); ctx.restore();
+  if (glow) { ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 18; }
+  roundRect(ctx, -s, -s, size, size, size * 0.18); ctx.fillStyle = fill; ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.lineWidth = glow ? 3 : 1.5; ctx.strokeStyle = glow ? '#ffeb3b' : 'rgba(0,0,0,.45)'; ctx.stroke();
+  ctx.lineWidth = glow ? 3 : ring ? 2.5 : 1.5;
+  ctx.strokeStyle = glow ? '#ffeb3b' : ring || 'rgba(0,0,0,.45)'; ctx.stroke();
   ctx.fillStyle = pip;
   for (const [px, py] of PIPS[value] || []) { ctx.beginPath(); ctx.arc(px * size * 0.25, py * size * 0.25, size * 0.09, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
 }
 
+const EDGE = ['bottom', 'top', 'left', 'right'];
+
 export class DiceTray {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.groups = [];
-    this.dice = [];
+    this.dice = [];     // {id, x, y, a, v}
+    this.rest = [];
+    this.players = [];  // {seat, label, color}
+    this.look = {};     // 'shared' 或 pid -> {fill, pip, ring}
     this.anim = null;
     this.hl = null;
     this.rollId = null;
@@ -32,80 +45,66 @@ export class DiceTray {
   }
   resize() {
     const dpr = window.devicePixelRatio || 1;
-    const w = this.canvas.clientWidth || 600, hgt = this.canvas.clientHeight || 160;
+    const w = this.canvas.clientWidth || 600, hgt = this.canvas.clientHeight || 240;
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(hgt * dpr)) {
       this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(hgt * dpr);
     }
     this.W = w; this.H = hgt; this.dpr = dpr;
+    // 桌子外面留一圈寫名字
+    const pad = 26;
+    this.k = Math.max(0.1, Math.min((w - pad * 2) / TABLE.W, (hgt - pad * 2) / TABLE.H));
+    this.ox = (w - TABLE.W * this.k) / 2; this.oy = (hgt - TABLE.H * this.k) / 2;
   }
-  slots(groups) {
-    const size = Math.min(34, this.H * 0.28);
-    const n = groups.length;
-    const colW = this.W / n;
-    const out = [];
-    groups.forEach((g, gi) => {
-      const cx = colW * (gi + 0.5);
-      g.values.forEach((v, i) => {
-        const off = (i - (g.values.length - 1) / 2) * (size + 8);
-        out.push({ g: gi, value: v, tx: cx + off, ty: this.H * 0.42, size, fill: g.fill, pip: g.pip });
-      });
-    });
-    return out;
-  }
-  set(groups, rollId, animate) {
+  // dice：遊戲狀態裡的 dice（pos、track、hits）
+  set({ dice, look, players, rollId, animate }) {
     this.resize();
-    this.groups = groups;
-    const targets = this.slots(groups);
-    if (animate && rollId !== this.rollId) {
+    this.players = players;
+    this.look = look;
+    const rest = [];
+    (dice.pos?.shared || []).forEach((d, i) => rest.push({ id: `s${i}`, ...d }));
+    for (const pid in dice.pos?.own || {}) dice.pos.own[pid].forEach((d, k) => rest.push({ id: `${pid}:${k}`, ...d }));
+    this.rest = rest;
+    if (animate && rollId !== this.rollId && dice.track) {
       this.rollId = rollId;
-      this.dice = targets.map(t => ({ ...t, x: 20 + Math.random() * (this.W - 40), y: this.H - 10, vx: (Math.random() - 0.5) * 900, vy: -400 - Math.random() * 500, a: Math.random() * 6, va: (Math.random() - 0.5) * 20, face: 1 + Math.floor(Math.random() * 6) }));
-      this.anim = { start: performance.now() };
+      this.anim = { start: performance.now(), track: dice.track, hits: (dice.hits || []).slice() };
       play('roll');
       this.loop();
-    } else {
-      this.rollId = rollId;
-      if (!this.anim) { this.dice = targets.map(t => ({ ...t, x: t.tx, y: t.ty, a: 0, face: t.value })); this.draw(); }
-      else for (let i = 0; i < this.dice.length && i < targets.length; i++) Object.assign(this.dice[i], { tx: targets[i].tx, ty: targets[i].ty });
+      return;
     }
+    this.rollId = rollId;
+    if (!this.anim) { this.dice = rest.map(d => ({ ...d })); this.draw(); }
   }
+  get animating() { return !!this.anim; }
   highlight(v) { if (this.hl === v) return; this.hl = v; if (!this.anim) this.draw(); }
   loop() {
-    const PHYS = 1300, SETTLE = 500;
-    let last = performance.now();
     const frame = now => {
-      if (!this.anim) return;
-      const t = now - this.anim.start;
-      const dt = Math.min(0.033, (now - last) / 1000); last = now;
-      if (t < PHYS) {
-        for (const d of this.dice) {
-          d.vy += 1400 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.a += d.va * dt;
-          const s = d.size / 2;
-          if (d.x < s) { d.x = s; d.vx = Math.abs(d.vx) * 0.7; play('clack'); }
-          if (d.x > this.W - s) { d.x = this.W - s; d.vx = -Math.abs(d.vx) * 0.7; play('clack'); }
-          if (d.y > this.H - s) { d.y = this.H - s; d.vy = -Math.abs(d.vy) * 0.55; d.vx *= 0.85; d.va *= 0.8; if (Math.abs(d.vy) > 60) play('clack'); }
-          if (d.y < s) { d.y = s; d.vy = Math.abs(d.vy) * 0.6; }
-          if (Math.random() < 0.25) d.face = 1 + Math.floor(Math.random() * 6);
-        }
-        // 骰子互撞
-        for (let i = 0; i < this.dice.length; i++) for (let j = i + 1; j < this.dice.length; j++) {
-          const a = this.dice[i], b = this.dice[j];
-          const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1, min = (a.size + b.size) / 2;
-          if (dist < min) {
-            const nx = dx / dist, ny = dy / dist, push = (min - dist) / 2;
-            a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
-            const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-            if (rel < 0) { a.vx += rel * nx; a.vy += rel * ny; b.vx -= rel * nx; b.vy -= rel * ny; if (rel < -80) play('clack'); }
-          }
-        }
-        for (const d of this.dice) { d.sx = d.x; d.sy = d.y; d.sa = d.a; }
-      } else {
-        const k = Math.min(1, (t - PHYS) / SETTLE), e = 1 - Math.pow(1 - k, 3);
-        for (const d of this.dice) {
-          d.x = d.sx + (d.tx - d.sx) * e; d.y = d.sy + (d.ty - d.sy) * e;
-          const ta = Math.round(d.sa / (Math.PI / 2)) * (Math.PI / 2);
-          d.a = d.sa + (ta - d.sa) * e; d.face = d.value;
-        }
-        if (k >= 1) { for (const d of this.dice) d.a = 0; this.anim = null; this.draw(); return; }
+      const an = this.anim;
+      if (!an) return;
+      const t = (now - an.start) / 1000;
+      const { dt, ids, frames } = an.track;
+      while (an.hits.length && an.hits[0] <= t) { an.hits.shift(); play('clack'); }
+      const fi = t / dt;
+      const i0 = Math.min(frames.length - 1, Math.floor(fi));
+      const i1 = Math.min(frames.length - 1, i0 + 1);
+      const u = Math.min(1, fi - i0);
+      const f0 = frames[i0], f1 = frames[i1];
+      const prev = i0 > 0 ? frames[i0 - 1] : f0;
+      this.dice = [];
+      ids.forEach((id, j) => {
+        const a = f0[j];
+        if (!a) return; // 還在手上，還沒丟出來
+        const b = f1[j] || a, p = prev[j] || a;
+        this.dice.push({
+          id, x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, a: a[2] + (b[2] - a[2]) * u, v: a[3],
+          moving: Math.abs(a[0] - p[0]) + Math.abs(a[1] - p[1]) > 1.5,
+        });
+      });
+      if (i0 >= frames.length - 1) {
+        this.anim = null;
+        this.dice = this.rest.map(d => ({ ...d }));
+        this.draw();
+        this.onSettle?.();
+        return;
       }
       this.draw();
       requestAnimationFrame(frame);
@@ -113,22 +112,38 @@ export class DiceTray {
     requestAnimationFrame(frame);
   }
   draw() {
-    const { ctx } = this;
+    const { ctx, k, ox, oy } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.W, this.H);
-    const n = this.groups.length;
-    const colW = this.W / Math.max(1, n);
-    ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center';
-    this.groups.forEach((g, gi) => {
-      ctx.fillStyle = g.labelColor || '#5d4037';
-      ctx.fillText(g.label, colW * (gi + 0.5), this.H * 0.85);
-      if (gi > 0) { ctx.strokeStyle = 'rgba(93,64,55,.15)'; ctx.beginPath(); ctx.moveTo(colW * gi, 8); ctx.lineTo(colW * gi, this.H - 8); ctx.stroke(); }
-    });
-    for (const d of this.dice) {
-      const settled = !this.anim;
-      const glow = settled && this.hl != null && d.value === this.hl;
-      const dim = settled && this.hl != null && d.value !== this.hl;
-      drawDie(ctx, d.x, d.y, d.size, d.face, d.fill, d.pip, d.a, glow, dim);
+    const tw = TABLE.W * k, th = TABLE.H * k;
+    // 桌面：木框＋綠色絨布
+    ctx.fillStyle = '#6d4c41';
+    roundRect(ctx, ox - 8, oy - 8, tw + 16, th + 16, 14); ctx.fill();
+    const grd = ctx.createRadialGradient(ox + tw / 2, oy + th / 2, 10, ox + tw / 2, oy + th / 2, tw * 0.7);
+    grd.addColorStop(0, '#3f8f5a'); grd.addColorStop(1, '#2c6b42');
+    ctx.fillStyle = grd;
+    roundRect(ctx, ox, oy, tw, th, 8); ctx.fill();
+    // 每個人丟骰的那一邊寫名字
+    ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    for (const pl of this.players) {
+      const edge = EDGE[pl.seat % 4];
+      ctx.save();
+      ctx.fillStyle = pl.color;
+      if (edge === 'bottom') { ctx.fillRect(ox + tw * 0.3, oy + th + 2, tw * 0.4, 4); ctx.fillText(pl.label, ox + tw / 2, oy + th + 17); }
+      else if (edge === 'top') { ctx.fillRect(ox + tw * 0.3, oy - 6, tw * 0.4, 4); ctx.fillText(pl.label, ox + tw / 2, oy - 17); }
+      else if (edge === 'left') { ctx.fillRect(ox - 6, oy + th * 0.25, 4, th * 0.5); ctx.translate(ox - 17, oy + th / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(pl.label, 0, 0); }
+      else { ctx.fillRect(ox + tw + 2, oy + th * 0.25, 4, th * 0.5); ctx.translate(ox + tw + 17, oy + th / 2); ctx.rotate(Math.PI / 2); ctx.fillText(pl.label, 0, 0); }
+      ctx.restore();
+    }
+    const size = TABLE.R * 2 * k * 0.92;
+    const settled = !this.anim;
+    // 停著的先畫，滾動中的畫在上面
+    const list = this.dice.slice().sort((a, b) => (a.moving ? 1 : 0) - (b.moving ? 1 : 0));
+    for (const d of list) {
+      const lk = this.look[d.id[0] === 's' && !d.id.includes(':') ? 'shared' : d.id.split(':')[0]] || {};
+      const glow = settled && this.hl != null && d.v === this.hl;
+      const dim = settled && this.hl != null && d.v !== this.hl;
+      drawDie(ctx, ox + d.x * k, oy + d.y * k, size, d.v, lk.fill || '#fff', lk.pip || '#333', d.a || 0, { glow, dim, ring: lk.ring, moving: d.moving });
     }
   }
 }

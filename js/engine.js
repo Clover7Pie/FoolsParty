@@ -1,8 +1,9 @@
 // 遊戲規則引擎：純邏輯，房主（或單人模式的本機）執行，訪客只收狀態。
 import {
   STATS, STAT_NAME, PAIRS, FACE_STAT, STAT_TITLE, RULES, POTIONS, RELICS, EVENTS, BOSS_EVENTS,
-  FACTIONS, LOCATIONS, LUCKY_EVENTS, TIER_NAME,
+  FACTIONS, LOCATIONS, LUCKY_EVENTS, TIER_NAME, JOBS, MOD_CAP,
 } from './data.js';
+import { rollTable, initialShared } from './physics.js';
 
 export const TIMING = {
   ROLL: 2400, PICK: 5000, REVEAL: 1800, POTION: 5000, RESULT: 3800, SHOP: 15000, SHOP_RESULT: 1500,
@@ -51,9 +52,13 @@ export const P = (s, pid) => s.players.find(p => p.pid === pid);
 export function createGame(setup, now) {
   const s = {
     phase: 'start', seq: 1, stopNo: 0, stopsDone: 0, visited: [], round: 0,
+    // turn：大家一起擲骰後一人一個回合，事件結束才換下一個人；simul：事件同時進行
+    turnMode: setup.turnMode === 'simul' ? 'simul' : 'turn',
+    tableShared: initialShared(2),
     factions: Object.fromEntries(Object.entries(FACTIONS).map(([k, f]) => [k, f.start])),
     players: setup.players.map((pl, i) => ({
       pid: pl.pid, name: pl.name, color: pl.color, isAI: !!pl.isAI, seat: i,
+      job: JOBS[pl.job] ? pl.job : null, mods: { ...(pl.mods || {}) },
       base: { ...pl.base }, alloc: { ...pl.alloc }, stats: statsFrom(pl.base, pl.alloc),
       coins: 5, potions: [], relics: [], pos: 0, arrived: false, arrivedOrder: 0, stuffed: 0,
       marks: Object.fromEntries(STATS.map(k => [k, 0])),
@@ -123,20 +128,37 @@ function startStop(s, locId, now) {
 
 function startRoll(s, now) {
   s.ai = {};
-  const own = {};
+  const throwers = [];
   for (const p of s.players) {
     const n = p.stuffed > 0 ? 1 : 2;
     if (p.stuffed > 0) p.stuffed--;
-    own[p.pid] = Array.from({ length: n }, d6);
+    throwers.push({ pid: p.pid, edge: p.seat, n });
   }
-  s.dice = { id: (s.dice?.id || 0) + 1, shared: [d6(), d6()], own };
+  // 自己的骰子收回來重丟；共用骰留在桌上，被撞到才會變
+  const r = rollTable(s.tableShared || initialShared(2), throwers);
+  s.tableShared = r.shared;
+  const own = {};
+  for (const pid in r.own) own[pid] = r.own[pid].map(d => d.v);
+  s.dice = {
+    id: (s.dice?.id || 0) + 1, shared: r.shared.map(d => d.v), own,
+    pos: { shared: r.shared, own: r.own }, track: r.track, hits: r.hits,
+  };
   s.phase = 'roll';
-  s.phaseEnd = now + TIMING.ROLL;
+  s.phaseEnd = now + Math.round(r.dur * 1000) + 700;
   s.pick = null;
   s.gate = null;
 }
 
+function dropTrack(s) { if (s.dice) { delete s.dice.track; delete s.dice.hits; } }
+
+// 輪流模式：前一個人的事件（含商店）結束才換下一個人選
+export function canPickNow(s) {
+  if (s.phase !== 'pick' || !s.pick || s.pick.idx >= s.pick.order.length) return false;
+  return s.turnMode === 'simul' || (!s.events.length && !s.queue.length);
+}
+
 function beginPick(s, now) {
+  dropTrack(s);
   const rot = s.round % s.players.length;
   const order = s.players.filter(p => !p.arrived)
     .sort((a, b) => a.pos - b.pos || ((a.seat - rot + 99) % s.players.length) - ((b.seat - rot + 99) % s.players.length))
@@ -213,6 +235,7 @@ function createEvent(s, owner, square, value, now) {
 export function doPick(s, pid, value, now) {
   if (s.phase !== 'pick' || !s.pick) return false;
   if (s.pick.order[s.pick.idx] !== pid) return false;
+  if (!canPickNow(s)) return false;
   const own = s.dice.own[pid] || [];
   if (!own.includes(value)) return false;
   const p = P(s, pid);
@@ -678,9 +701,10 @@ function startFinal(s, now) {
 function stepFinal(s, now) {
   const fi = s.final;
   if (fi.sub === 'intro' && (fi.round === 0 ? gatePassed(s) : now >= fi.subEnd)) {
-    startRoll(s, now); s.phase = 'final'; fi.sub = 'roll'; fi.subEnd = now + TIMING.ROLL; return true;
+    startRoll(s, now); s.phase = 'final'; fi.sub = 'roll'; fi.subEnd = s.phaseEnd; return true;
   }
   if (fi.sub === 'roll' && now >= fi.subEnd) {
+    dropTrack(s);
     const defId = BOSS_EVENTS[fi.round];
     const stage = s.stopNo;
     const ev = {
@@ -713,10 +737,11 @@ function stepFinal(s, now) {
 }
 
 // ---------------- 結局與轉生 ----------------
-export function rebirthBase(p) {
-  const nb = {};
-  for (const k of STATS) nb[k] = clamp((p.base[k] ?? RULES.BASE_STAT) + clamp(p.marks[k] || 0, -3, 3), RULES.BASE_MIN, RULES.BASE_MAX);
-  return nb;
+// 轉生：這局的標記換成加減（每局最多 ±3），記在角色身上，累計每項最多 ±3
+export function rebirthMods(p) {
+  const nm = {};
+  for (const k of STATS) nm[k] = clamp((p.mods?.[k] || 0) + clamp(p.marks[k] || 0, -3, 3), -MOD_CAP, MOD_CAP);
+  return nm;
 }
 
 function makeEnding(s, now) {
@@ -756,7 +781,7 @@ function makeEnding(s, now) {
     const adj = best ? best.adj : '平凡的';
     const title = `${adj}${STAT_TITLE[topStat]}勇者`;
     const story = `${STAT_NAME[topStat]}最高（${p.stats[topStat]}）${best ? `，這局${best.story(p.c[best.key])}` : ''}。`;
-    return { pid: p.pid, title, story, rebirth: rebirthBase(p), marks: { ...p.marks } };
+    return { pid: p.pid, title, story, rebirth: rebirthMods(p), marks: { ...p.marks } };
   });
   const bests = {};
   for (const k of STATS) {
@@ -778,7 +803,7 @@ export function step(s, now) {
     if (pk.idx < pk.order.length) {
       const pid = pk.order[pk.idx];
       const p = P(s, pid);
-      if (p.isAI && aiReady(s, `pick${s.dice.id}${pid}`, now, 900, 1900)) { doPick(s, pid, aiChoosePick(s, pid), now); changed = true; }
+      if (p.isAI && canPickNow(s) && aiReady(s, `pick${s.dice.id}${pid}`, now, 900, 1900)) { doPick(s, pid, aiChoosePick(s, pid), now); changed = true; }
     }
   }
   if (s.phase === 'pick' || s.phase === 'final') changed = stepEvents(s, now) || changed;
@@ -817,7 +842,7 @@ export function setAI(s, pid, on) { const p = P(s, pid); if (p) p.isAI = on; }
 // 目前輪到誰需要做什麼（給 UI 用）
 export function pendingFor(s, pid) {
   const out = [];
-  if (s.phase === 'pick' && s.pick && s.pick.order[s.pick.idx] === pid) out.push({ type: 'pick' });
+  if (canPickNow(s) && s.pick.order[s.pick.idx] === pid) out.push({ type: 'pick' });
   for (const ev of s.events) {
     const pt = ev.parts.find(x => x.pid === pid);
     if (!pt) continue;
