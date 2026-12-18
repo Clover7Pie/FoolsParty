@@ -1,0 +1,302 @@
+import { VERSION } from './version.js';
+import { GAME_NAME, COLORS, RULES } from './data.js';
+import { store, randomAnimal, esc, nameTag, nameSuffixes, copyText, toast, h, CODE_CHARS } from './util.js';
+import { settings, applySettings, unlock, play } from './audio.js';
+import { LocalSession, HostSession, GuestSession, versionAdvice } from './session.js';
+import { nameInput, colorPicker, charPanel, arenaPanel, chatBox, loadChar, saveChar } from './ui/widgets.js';
+import { GameView } from './ui/game.js';
+
+const root = document.getElementById('app');
+const cursorsEl = document.getElementById('cursors');
+
+const saved = store.get('me', {});
+const me = {
+  name: saved.name || randomAnimal(),
+  color: COLORS.some(c => c.id === saved.color) ? saved.color : COLORS[Math.floor(Math.random() * 6)].id,
+  char: loadChar(),
+};
+const saveMe = () => store.set('me', { name: me.name, color: me.color });
+saveMe();
+
+document.addEventListener('pointerdown', () => unlock(), { once: true });
+document.addEventListener('keydown', () => unlock(), { once: true });
+
+const app = {
+  session: null, view: null, screen: null, fromMulti: false, roomParts: null,
+
+  nameOf(pid, fallbackName, fallbackColor) {
+    const s = this.session;
+    const list = s?.room?.members || [];
+    const m = list.find(x => x.pid === pid);
+    if (m) return nameTag(m.name, m.color, nameSuffixes(list)[pid]);
+    const gp = s?.game?.players.find(p => p.pid === pid);
+    if (gp) return nameTag(gp.name, gp.color);
+    return nameTag(fallbackName || '?', fallbackColor || 'red');
+  },
+
+  clear() {
+    this.view?.destroy?.(); this.view = null;
+    this.roomParts = null;
+    clearInterval(this.roomTimer);
+    cursorsEl.innerHTML = '';
+    root.innerHTML = '';
+  },
+
+  header() {
+    const el = h(`<header class="app-head"><h1>${GAME_NAME} <small>${VERSION}</small></h1><div class="settings">
+      <label title="背景音樂"><input type="checkbox" data-set="music" ${settings.music ? 'checked' : ''}> 🎵 音樂</label>
+      <label title="音效"><input type="checkbox" data-set="sfx" ${settings.sfx ? 'checked' : ''}> 🔊 音效</label></div></header>`);
+    el.addEventListener('change', e => { const k = e.target.dataset.set; if (k) { settings[k] = e.target.checked; applySettings(); unlock(); } });
+    return el;
+  },
+
+  // ---------------- 大廳 ----------------
+  showLobby(msg) {
+    this.clear();
+    this.screen = 'lobby';
+    this.fromMulti = false;
+    const el = h(`<div class="lobby"></div>`);
+    el.append(this.header());
+    const top = h(`<div class="lobby-top"><div class="panel id-box"><h3>遊戲 ID</h3></div>
+      <div class="panel lobby-btns">
+        <button class="primary big" data-a="solo">單人開始遊戲</button>
+        <button class="big" data-a="host">創建房間（房主）</button>
+        <div class="join"><input class="code-input" maxlength="6" placeholder="邀請碼" autocomplete="off" spellcheck="false"><button class="big" data-a="join">加入房間（訪客）</button></div>
+        <div class="lobby-msg">${esc(msg || '')}</div>
+      </div></div>`);
+    const idBox = top.querySelector('.id-box');
+    idBox.append(nameInput(me.name, v => { me.name = v; saveMe(); }));
+    const cp = () => colorPicker(me.color, [], c => { me.color = c; saveMe(); idBox.querySelector('.colors').replaceWith(cp()); });
+    idBox.append(cp());
+    el.append(top);
+    const panels = h(`<div class="lobby-panels"></div>`);
+    panels.append(charPanel(me.char, c => { me.char = c; }), arenaPanel(() => me.char));
+    el.append(panels, howto());
+    root.append(el);
+    const codeIn = top.querySelector('.code-input');
+    codeIn.value = store.get('lastCode', '') || '';
+    let composing = false;
+    codeIn.addEventListener('compositionstart', () => { composing = true; });
+    codeIn.addEventListener('compositionend', () => { composing = false; codeIn.value = clean(codeIn.value); });
+    const clean = v => v.toUpperCase().split('').filter(ch => CODE_CHARS.includes(ch) || /[A-Z0-9]/.test(ch)).join('').slice(0, 6);
+    codeIn.addEventListener('input', () => { if (!composing) codeIn.value = clean(codeIn.value); });
+    codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (composing || e.isComposing || e.keyCode === 229) return; this.joinRoom(codeIn.value); } });
+    top.addEventListener('click', e => {
+      const b = e.target.closest('button[data-a]'); if (!b) return;
+      play('click');
+      if (b.dataset.a === 'solo') this.startSolo();
+      if (b.dataset.a === 'host') this.createRoom();
+      if (b.dataset.a === 'join') this.joinRoom(codeIn.value);
+    });
+  },
+  lobbyMsg(t) { const m = root.querySelector('.lobby-msg'); if (m) m.textContent = t; },
+  busy(on) { for (const b of root.querySelectorAll('.lobby-btns button')) b.disabled = on; },
+
+  startSolo() {
+    this.session?.leave?.();
+    this.session = new LocalSession({ ...me, pid: 'me' });
+    this.session.on('game', () => this.view?.update());
+    this.fromMulti = false;
+    this.showGame();
+  },
+
+  async createRoom() {
+    this.busy(true); this.lobbyMsg('正在開房間…');
+    const s = new HostSession({ ...me });
+    try {
+      const code = await s.start();
+      this.session = s;
+      this.wire(s);
+      store.set('lastCode', code);
+      this.showRoom();
+      const ok = await copyText(code);
+      toast(ok ? '已複製邀請碼' : `邀請碼 ${code}（請手動複製）`);
+    } catch (e) {
+      console.error(e);
+      this.busy(false);
+      this.lobbyMsg(`開房間失敗：${e.type === 'network' || e.type === 'server-error' || e.type === 'timeout' ? '連不上連線伺服器，請稍後再試。' : e.message}`);
+    }
+  },
+
+  async joinRoom(code) {
+    code = (code || '').trim().toUpperCase();
+    if (code.length !== 6) { this.lobbyMsg('邀請碼是 6 個英文字母或數字。'); return; }
+    this.busy(true); this.lobbyMsg('正在加入…');
+    const s = new GuestSession({ ...me });
+    try {
+      this.wire(s);
+      await s.join(code);
+      this.session = s;
+      store.set('lastCode', code);
+      if (s.room?.phase === 'game' && s.game) this.showGame(); else this.showRoom();
+    } catch (e) {
+      console.error(e);
+      s.cleanup?.();
+      this.busy(false);
+      let t = '找不到這個房間，請確認邀請碼。';
+      if (e.type === 'rejected') {
+        t = { version: `版本不同，不能加入。${versionAdvice(VERSION, e.hostV || '?')}（房主 ${e.hostV}，你 ${VERSION}）`, countdown: '房間正在倒數開始，暫時不能加入。', ingame: '這個房間正在遊戲中，沒有空的席位。', full: `房間滿了（最多 ${RULES.MAX_PLAYERS} 人）。` }[e.reason] || '房主拒絕了加入。';
+      } else if (e.type === 'network' || e.type === 'server-error') t = '連不上連線伺服器，請稍後再試。';
+      this.lobbyMsg(t);
+    }
+  },
+
+  wire(s) {
+    s.on('room', () => {
+      if (this.session !== s) return;
+      if (s.room?.phase === 'game') { if (this.screen !== 'game' && s.game) this.showGame(); else this.view?.update(); }
+      else if (this.screen === 'room') this.updateRoom(); else if (this.screen !== 'room' && s.room) this.showRoom();
+    });
+    s.on('start', () => { if (this.session === s && this.screen !== 'game') this.showGame(); });
+    s.on('game', () => { if (this.session !== s) return; if (this.screen !== 'game') this.showGame(); else this.view?.update(); });
+    s.on('back', () => { if (this.session === s && this.screen !== 'room') this.showRoom(); });
+    s.on('chat', () => { this.roomChat?.render(); this.view?.chat?.render(); play('pop'); });
+    s.on('cursor', (pid, x, y) => this.showCursor(pid, x, y));
+    s.on('closed', () => { this.session = null; this.showLobby('房主關閉了房間。'); toast('房主關閉了房間'); });
+    s.on('reconnecting', () => toast('連線中斷，正在重新連線…', 4000));
+    s.on('reconnected', () => toast('重新連上了'));
+    s.on('hostLost', () => {
+      if (this.session !== s) return;
+      const g = s.game;
+      if (g && s.room?.phase === 'game' && g.phase !== 'ending') {
+        toast('房主斷線，其他玩家皆以AI代理', 4000);
+        const local = new LocalSession({ ...me, pid: s.myPid }, { state: g, offset: s.offset });
+        local.on('game', () => this.view?.update());
+        this.session = local;
+        this.fromMulti = true;
+        this.showGame();
+      } else {
+        this.session = null;
+        this.showLobby('房主斷線，房間解散了。');
+      }
+    });
+  },
+
+  leave() {
+    const s = this.session;
+    this.session = null;
+    s?.leave?.();
+    this.showLobby();
+  },
+
+  // ---------------- 房間 ----------------
+  showRoom() {
+    const s = this.session;
+    this.clear();
+    this.screen = 'room';
+    const el = h(`<div class="room"></div>`);
+    el.append(this.header());
+    const top = h(`<div class="room-top"><div class="code-box">邀請碼 <button class="code-btn big" data-copy>${s.room.code}</button><small>點一下複製</small></div>
+      <button data-a="exit">退出房間</button></div>`);
+    const main = h(`<div class="room-main"><section class="panel members"><h3>玩家</h3><div class="mlist"></div></section>
+      <section class="panel my"><h3>你的 ID 和顏色</h3><div class="my-name"></div><div class="my-colors"></div>
+      <div class="fill-ai"></div><button class="ready-btn big"></button></section></div>`);
+    const myM = () => s.room.members.find(m => m.pid === s.myPid);
+    main.querySelector('.my-name').append(nameInput(myM()?.name || me.name, v => { me.name = v; saveMe(); s.setName(v); }));
+    el.append(top, main);
+    const panels = h(`<div class="lobby-panels"></div>`);
+    panels.append(charPanel(me.char, c => { me.char = c; s.setChar(c); }), arenaPanel(() => me.char));
+    el.append(panels);
+    this.roomChat = chatBox(s, (pid, name, color) => this.nameOf(pid, name, color));
+    el.append(this.roomChat.el);
+    el.append(h(`<div class="room-cd"></div>`));
+    root.append(el);
+    // 同步一次自己的角色（可能在大廳改過）
+    s.setChar(me.char);
+
+    top.addEventListener('click', e => {
+      if (e.target.closest('[data-copy]')) copyText(s.room.code).then(() => toast('已複製邀請碼'));
+      if (e.target.closest('[data-a="exit"]')) { play('click'); this.leave(); }
+    });
+    main.querySelector('.ready-btn').addEventListener('click', () => {
+      const m = myM(); play('click'); s.setReady(!m?.ready);
+    });
+    main.querySelector('.fill-ai').addEventListener('change', e => { if (e.target.matches('input')) s.setFillAI(e.target.checked); });
+    this.roomParts = { el, main };
+    this.updateRoom();
+    // 滑鼠位置
+    let last = 0;
+    el.addEventListener('mousemove', e => {
+      const n = performance.now(); if (n - last < 60) return; last = n;
+      s.cursor(e.clientX / innerWidth, (e.clientY + scrollY) / document.documentElement.scrollHeight);
+    });
+    // 倒數
+    let lastN = null;
+    this.roomTimer = setInterval(() => {
+      const cd = s.room?.countdown;
+      const box = el.querySelector('.room-cd');
+      if (!cd) { box.classList.remove('show'); lastN = null; return; }
+      const n = Math.max(1, Math.ceil((cd.endsAt - s.now()) / 1000));
+      box.classList.add('show');
+      if (n !== lastN) { lastN = n; box.innerHTML = `<div class="countdown">${n}</div><p>倒數中，按「取消準備」可以停下來</p>`; play('beep'); }
+    }, 50);
+  },
+
+  updateRoom() {
+    const s = this.session;
+    if (!this.roomParts || !s?.room) return;
+    const { main } = this.roomParts;
+    const r = s.room;
+    const sfx = nameSuffixes(r.members);
+    const members = r.members.slice().sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0) || a.joinOrder - b.joinOrder);
+    main.querySelector('.members h3').textContent = `玩家 ${r.members.length} / ${RULES.MAX_PLAYERS}`;
+    main.querySelector('.mlist').innerHTML = members.map(m => `<div class="mrow ${m.pid === s.myPid ? 'me' : ''}">
+      ${m.isHost ? '<span title="房主">👑</span>' : '<span></span>'}${nameTag(m.name, m.color, sfx[m.pid])}${m.pid === s.myPid ? '<small>（你）</small>' : ''}
+      <span class="rd ${m.ready ? 'ok' : ''}">${m.ready ? '準備' : '未準備'}</span></div>`).join('');
+    const myM = r.members.find(m => m.pid === s.myPid);
+    const taken = r.members.filter(m => m.pid !== s.myPid).map(m => m.color);
+    main.querySelector('.my-colors').replaceChildren(colorPicker(myM?.color || me.color, taken, c => { me.color = c; saveMe(); s.setColor(c); }));
+    const fill = main.querySelector('.fill-ai');
+    const fillHtml = s.role === 'host'
+      ? `<label><input type="checkbox" ${r.fillAI ? 'checked' : ''} ${r.countdown ? 'disabled' : ''}> 不到 ${RULES.MAX_PLAYERS} 人時用電腦隊友補滿</label>`
+      : `<small>${r.fillAI ? `不到 ${RULES.MAX_PLAYERS} 人時會用電腦隊友補滿` : '不補電腦隊友'}</small>`;
+    if (fill.innerHTML !== fillHtml) fill.innerHTML = fillHtml;
+    const rb = main.querySelector('.ready-btn');
+    rb.textContent = myM?.ready ? '按下取消準備' : '準備開始';
+    rb.classList.toggle('readied', !!myM?.ready);
+    rb.classList.toggle('primary', !myM?.ready);
+    this.roomChat?.render();
+    // 移除已離開玩家的游標
+    for (const c of cursorsEl.children) if (!r.members.some(m => m.pid === c.dataset.pid)) c.remove();
+  },
+
+  showCursor(pid, x, y) {
+    if (this.screen !== 'room' || pid === this.session?.myPid) return;
+    const m = this.session?.room?.members.find(q => q.pid === pid);
+    if (!m) return;
+    let c = cursorsEl.querySelector(`[data-pid="${pid}"]`);
+    const col = COLORS.find(k => k.id === m.color);
+    if (!c) { c = h(`<div class="rcursor" data-pid="${pid}"><svg width="18" height="22" viewBox="0 0 18 22"><path d="M1 1 L1 19 L6 14 L10 21 L13 19.5 L9 13 L16 13 Z" stroke="#fff" stroke-width="1.5"/></svg><span></span></div>`); cursorsEl.append(c); }
+    c.querySelector('path').setAttribute('fill', col?.solid || col?.css || '#333');
+    const label = c.querySelector('span');
+    label.textContent = m.name + (nameSuffixes(this.session.room.members)[pid] || '');
+    label.style.background = col?.css || '#333';
+    c.style.left = `${x * innerWidth}px`;
+    c.style.top = `${y * document.documentElement.scrollHeight}px`;
+    c.dataset.t = Date.now();
+  },
+
+  // ---------------- 遊戲 ----------------
+  showGame() {
+    this.clear();
+    this.screen = 'game';
+    this.view = new GameView(root, this.session, this);
+  },
+};
+
+setInterval(() => { for (const c of [...cursorsEl.children]) if (Date.now() - +c.dataset.t > 6000) c.remove(); }, 2000);
+
+function howto() {
+  return h(`<section class="panel howto"><h3>怎麼玩</h3><ul>
+    <li>大家是一支<b>勇者團</b>，一起旅行到魔王出現、打完最後一戰，看會走到哪個結局。沒有輸贏。</li>
+    <li>每回合大家<b>同時擲骰</b>：中間 2 顆共用骰，每人 2 顆自己的骰。</li>
+    <li><b>落後的人先選</b>：從自己的骰子挑一個點數，走那麼多格。後面的人可以選一樣的點數。</li>
+    <li>別人的骰子裡也有你選的點數，就會被<b>拉進你的事件</b>。共用骰加自己骰子裡有幾顆這個點數，就是你的<b>骰數</b>，每顆 +3。</li>
+    <li>判定值 ＝ 能力 ＋ 骰數×3 ＋ 藥水。1.3 倍難度以上大成功、1 倍成功、0.7 倍失敗、更低大失敗。失敗時用配對的防禦能力減損。</li>
+    <li>每站 ${RULES.ROUNDS} 回合，結束後全隊看傳聞<b>投票</b>選下一站。世界上的勢力會在背後偷偷變化。</li>
+    <li>結局後角色會<b>轉生</b>：這局的大成功、大失敗會改變下一局的基礎數值。</li>
+  </ul></section>`);
+}
+
+app.showLobby();
+window.__app = app;
