@@ -15,7 +15,7 @@ export class Pager {
     this.maxH = maxH;
     el.classList.add('pager', fit === 'fixed' ? 'pg-fixed' : 'pg-auto');
     if (compact) el.classList.add('pg-compact');
-    el.innerHTML = `<div class="pg-body"></div><div class="pg-measure" aria-hidden="true"></div>
+    el.innerHTML = `<div class="pg-body pg-page"></div><div class="pg-measure pg-page" aria-hidden="true"></div>
       <div class="pg-nav"><button class="small pg-prev" data-pg="prev">◀ 上一頁</button><span class="pg-num"></span><span class="pg-hint"></span><button class="small pg-next" data-pg="next">下一頁 ▶</button></div>`;
     this.body = el.querySelector('.pg-body');
     this.measure = el.querySelector('.pg-measure');
