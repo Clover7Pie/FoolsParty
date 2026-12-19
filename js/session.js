@@ -1,6 +1,6 @@
 // 房間與遊戲的連線邏輯：房主（HostSession）、訪客（GuestSession）、單人或接手（LocalSession）
 import { VERSION } from './version.js';
-import { RULES, COLORS, ANIMALS, JOBS, MOD_CAP, baseOf, PAIRS } from './data.js';
+import { RULES, COLORS, ANIMALS, JOBS, MOD_CAP, baseOf, PAIR_OF, STATS } from './data.js';
 import { createGame, step, applyAction, shiftDeadlines, setAI, P } from './engine.js';
 import { openPeer, connectTo } from './net.js';
 import { genCode, genToken, store, cmpVersion } from './util.js';
@@ -23,9 +23,12 @@ function aiPlayers(n, taken) {
     // 電腦隊友隨機職業，自由點加在職業那一組能力
     const job = jobIds[Math.floor(Math.random() * jobIds.length)];
     const m = JOBS[job].main;
-    const pair = PAIRS[m] || Object.keys(PAIRS).find(x => PAIRS[x] === m);
+    const pair = PAIR_OF[m];
     const alloc = { str: 1, end: 1, int: 1, spi: 1, agi: 1, dex: 1 };
     alloc[m] += 3; alloc[pair] += 3;
+    // 剩下 2 點隨機加在其他能力
+    const others = STATS.filter(k => k !== m && k !== pair);
+    for (let n = 0; n < 2; n++) alloc[others[Math.floor(Math.random() * others.length)]]++;
     return { pid: `ai${i}`, name: `電腦${names[i]}`, color: free[i % free.length].id, isAI: true, job, mods: {}, base: baseOf(job, {}), alloc };
   });
 }
@@ -327,7 +330,9 @@ function validChar(c) {
     if (!Number.isInteger(md) || !Number.isInteger(a) || Math.abs(md) > MOD_CAP || a < 0) return false;
     sum += a;
   }
-  return sum <= RULES.FREE_POINTS;
+  if (sum > RULES.FREE_POINTS) return false;
+  const base = baseOf(c.job, c.mods);
+  return ['str', 'end', 'int', 'spi', 'agi', 'dex'].every(k => base[k] + (c.alloc?.[k] ?? 0) <= Math.max(RULES.CREATE_CAP, base[k]));
 }
 
 // 房主自己用職業＋轉生加減算基礎數值，不信任傳來的 base

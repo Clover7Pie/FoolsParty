@@ -1,22 +1,23 @@
 // 遊戲規則引擎：純邏輯，房主（或單人模式的本機）執行，訪客只收狀態。
+// 判定照「笨蛋冒險團 數值系統設計」：2D6 + 等級 + 能力÷3 +（骰數−1）×2 + 道具，對目標值 12 + 事件等級。
 import {
-  STATS, STAT_NAME, PAIRS, FACE_STAT, STAT_TITLE, RULES, POTIONS, RELICS, EVENTS, BOSS_EVENTS,
-  FACTIONS, LOCATIONS, LUCKY_EVENTS, TIER_NAME, JOBS, MOD_CAP,
+  STATS, STAT_NAME, PAIR_OF, FACE_STAT, STAT_TITLE, RULES, POTIONS, RELICS, EVENTS, BOSS_EVENTS,
+  FACTIONS, LOCATIONS, LUCKY_EVENTS, TIER_NAME, JOBS, MOD_CAP, LEVEL_EXP, DMG_NAME,
 } from './data.js';
 import { rollTable, initialShared } from './physics.js';
 
 export const TIMING = {
-  ROLL: 2400, PICK: 5000, REVEAL: 1800, POTION: 5000, RESULT: 3800, SHOP: 15000, SHOP_RESULT: 1500,
-  STOPEND: 7000, VOTE: 15000, BOSS_INTRO: 4500, ENDING_MIN: 0,
+  REVEAL: 1500, RESULT: 3800, SHOP_RESULT: 1500,
 };
-// 目前沒有任何限時：選點數、藥水、商店、投票、看結果、換站都等玩家自己按。
-// 上面只剩擲骰和翻牌這種純動畫的時間，以及只有電腦隊友參與時的自動前進。
+// 目前沒有任何限時：選點數、藥水、改骰子、商店、投票、看結果、換站都等玩家自己按。
+// 只有擲骰、翻牌這種純動畫的時間，以及只有電腦隊友參與時的自動前進。
 
 // ---------------- 等大家按確認 ----------------
 function openGate(s, kind) { s.gate = { id: s.seq++, kind, ok: {} }; }
 function gatePassed(s) { return !!s.gate && s.players.every(p => p.isAI || s.gate.ok[p.pid]); }
 export function doOk(s, pid, gid) {
   if (!s.gate || s.gate.id !== gid || !P(s, pid)) return false;
+  if (P(s, pid).growth?.length) return false; // 成長擲骰要先選完
   s.gate.ok[pid] = true;
   return true;
 }
@@ -26,6 +27,7 @@ const d6 = () => 1 + rnd(6);
 const pickOne = a => a[rnd(a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = rnd(i + 1); [r[i], r[j]] = [r[j], r[i]]; } return r; }
+const half = n => Math.ceil(n / 2);
 
 export function statsFrom(base, alloc) {
   const s = {};
@@ -33,13 +35,26 @@ export function statsFrom(base, alloc) {
   return s;
 }
 
-export function tierOf(ratio) {
-  if (ratio >= RULES.BIG_SUCCESS) return 'bigSuccess';
-  if (ratio >= 1) return 'success';
-  if (ratio >= RULES.FAIL) return 'fail';
+// ---------------- 數值公式 ----------------
+export const bonusOf = v => Math.floor(v / 3);
+export const hpMax = p => p.lv * 3 + p.stats.end;
+export const mpMax = p => p.lv * 3 + p.stats.spi;
+export const rerollCost = L => 2 * L + 4;
+export const expToNext = p => (p.lv >= RULES.MAX_LV ? null : LEVEL_EXP[p.lv + 1]);
+// 2D6 擲到 need 以上的機率
+const P2 = [1, 1, 1, 35 / 36, 33 / 36, 30 / 36, 26 / 36, 21 / 36, 15 / 36, 10 / 36, 6 / 36, 3 / 36, 1 / 36];
+export const chanceAtLeast = need => (need <= 2 ? 1 : need > 12 ? 0 : P2[need]);
+
+export function tierOf(a, b, total, tn) {
+  if (a === 6 && b === 6) return 'bigSuccess';
+  if (a === 1 && b === 1) return 'bigFail';
+  if (total >= tn + RULES.MARGIN) return 'bigSuccess';
+  if (total >= tn) return 'success';
+  if (total >= tn - RULES.MARGIN) return 'fail';
   return 'bigFail';
 }
 const isFailTier = t => t === 'fail' || t === 'bigFail';
+const ORDER = { bigFail: 0, fail: 1, miss: 1, success: 2, bigSuccess: 3 };
 
 function log(s, text, cls = '') {
   s.log.push({ t: text, c: cls, id: s.seq++ });
@@ -56,16 +71,21 @@ export function createGame(setup, now) {
     turnMode: setup.turnMode === 'simul' ? 'simul' : 'turn',
     tableShared: initialShared(2),
     factions: Object.fromEntries(Object.entries(FACTIONS).map(([k, f]) => [k, f.start])),
-    players: setup.players.map((pl, i) => ({
-      pid: pl.pid, name: pl.name, color: pl.color, isAI: !!pl.isAI, seat: i,
-      job: JOBS[pl.job] ? pl.job : null, mods: { ...(pl.mods || {}) },
-      base: { ...pl.base }, alloc: { ...pl.alloc }, stats: statsFrom(pl.base, pl.alloc),
-      coins: 5, potions: [], relics: [], pos: 0, arrived: false, arrivedOrder: 0, stuffed: 0,
-      marks: Object.fromEntries(STATS.map(k => [k, 0])),
-      c: { events: 0, pulled: 0, bigS: 0, bigF: 0, potions: 0, shops: 0, earned: 0, smoke: 0 },
-    })),
+    players: setup.players.map((pl, i) => {
+      const p = {
+        pid: pl.pid, name: pl.name, color: pl.color, isAI: !!pl.isAI, seat: i,
+        job: JOBS[pl.job] ? pl.job : 'warrior', mods: { ...(pl.mods || {}) },
+        base: { ...pl.base }, alloc: { ...pl.alloc }, stats: statsFrom(pl.base, pl.alloc),
+        lv: 1, exp: 0, hp: 0, mp: 0, fate: 1, fainted: false, growth: [], bsStop: 0,
+        coins: 5, potions: [], relics: [], pos: 0, arrived: false, arrivedOrder: 0, stuffed: 0,
+        marks: Object.fromEntries(STATS.map(k => [k, 0])),
+        c: { events: 0, pulled: 0, bigS: 0, bigF: 0, potions: 0, shops: 0, earned: 0, smoke: 0, ko: 0, fate: 0, mpUse: 0 },
+      };
+      p.hp = hpMax(p); p.mp = mpMax(p);
+      return p;
+    }),
     dice: null, pick: null, events: [], queue: [], log: [], vote: null, final: null, ending: null,
-    stop: null, lastMove: null, news: [], ai: {}, phaseEnd: 0, gate: null,
+    stop: null, lastMove: null, news: [], ai: {}, phaseEnd: 0, gate: null, jrollSeq: 0,
   };
   // 開局每人一瓶隨機能力藥水
   for (const p of s.players) p.potions.push(pickOne(['p_str', 'p_int', 'p_agi', 'p_end', 'p_spi', 'p_dex']));
@@ -118,12 +138,14 @@ function startStop(s, locId, now) {
   s.visited.push(locId);
   s.round = 1;
   s.events = []; s.queue = []; s.lastMove = null;
-  let order = 0;
-  for (const p of s.players) { p.pos = 0; p.arrived = false; p.arrivedOrder = 0; }
-  void order;
+  for (const p of s.players) {
+    p.pos = 0; p.arrived = false; p.arrivedOrder = 0;
+    // 每站開始：體力、魔力回滿，命運變轉回復
+    p.hp = hpMax(p); p.mp = mpMax(p); p.fate = 1; p.fainted = false; p.bsStop = 0;
+  }
   s.phase = 'stopIntro';
   openGate(s, 'stopIntro');
-  log(s, `第 ${s.stopNo} 站：${s.stop.emoji} ${s.stop.name}`, 'big');
+  log(s, `第 ${s.stopNo} 站：${s.stop.emoji} ${s.stop.name}（目標值 ${tnBase(s)}）`, 'big');
 }
 
 function startRoll(s, now) {
@@ -183,6 +205,7 @@ export function isLast(s, pid) {
 
 export function stepsFor(s, pid, value) {
   const p = P(s, pid);
+  if (p.fainted) return 1; // 昏倒：被隊友拖著走，只能走 1 格
   return value + (p.relics.includes('r_slipper') && isLast(s, pid) ? 1 : 0);
 }
 
@@ -191,10 +214,11 @@ export function pullsFor(s, pid, value) {
   return s.players.filter(q => q.pid !== pid && (s.dice.own[q.pid] || []).includes(value)).map(q => q.pid);
 }
 
-function eventDifficulty(s, stage) {
-  const base = 12 + 6 * (stage - 1) + rnd(5);
+// 事件等級 = 第幾站；目標值 = 12 + 事件等級 + 地點變化 + 魔王軍
+export function eventLevel(s) { return Math.max(1, s.stopNo); }
+export function tnBase(s) {
   const demon = s.factions.demon;
-  return base + (s.stop?.diff || 0) + (demon >= 65 ? 2 : demon >= 50 ? 1 : 0);
+  return RULES.TN_BASE + eventLevel(s) + (s.stop?.diff || 0) + (demon >= 65 ? 2 : demon >= 50 ? 1 : 0);
 }
 
 function makeShopOffers(s) {
@@ -203,6 +227,8 @@ function makeShopOffers(s) {
   const rels = shuffle(Object.keys(RELICS)).slice(0, 2).map(id => ({ kind: 'relic', id, price: Math.max(3, RELICS[id].price + mod) }));
   return pots.concat(rels);
 }
+// 靈巧折扣：每樣東西便宜 靈巧÷9 金幣，最低 1
+export const priceFor = (p, item) => Math.max(1, item.price - Math.floor(p.stats.dex / 9));
 
 function overlaps(s, ev) {
   const busy = new Set();
@@ -216,21 +242,37 @@ function startEvent(s, ev, now) {
   s.events.push(ev);
 }
 
+// 每個參加者這次做哪一種判定
+function roleFor(def, pid, owner) {
+  if (def.type === 'fight') return 'fight';
+  if (def.type === 'crisis') return 'crisis';
+  if (def.type === 'challenge' && def.nature === 'bad' && def.mode !== 'pool' && pid !== owner) return 'crisis'; // 被捲進別人的壞事件
+  return 'main';
+}
+
+function makeParts(s, pids, value, def, owner) {
+  return pids.map(pid => ({
+    pid, count: Math.max(1, countFor(s, pid, value)), potion: null, decided: false, done: false, bought: [],
+    role: def ? roleFor(def, pid, owner) : 'main', dice: null, rerolls: 0, fated: false, adjusted: false, noMp: false,
+  }));
+}
+
 function createEvent(s, owner, square, value, now) {
   const pids = [owner.pid, ...pullsFor(s, owner.pid, value)];
+  const def = square.type === 'shop' ? null : EVENTS[square.ev];
   const ev = {
     id: s.seq++, kind: square.type === 'shop' ? 'shop' : 'event', defId: square.ev || null, owner: owner.pid,
-    value, square: owner.pos, stage: 'queued', stageEnd: 0, diff: 0, results: null, summary: '',
-    parts: pids.map(pid => ({ pid, count: Math.max(1, countFor(s, pid, value)), potion: null, decided: false, done: false, bought: [] })),
+    value, square: owner.pos, stage: 'queued', stageEnd: 0, tn: 0, level: eventLevel(s), results: null, summary: '',
+    parts: makeParts(s, pids, value, def, owner.pid),
   };
   if (s.pick) {
     s.pick.joined ||= {};
     for (const pt of ev.parts) (s.pick.joined[pt.pid] ||= []).push(ev.square);
   }
   if (ev.kind === 'shop') ev.offers = makeShopOffers(s);
-  else ev.diff = eventDifficulty(s, s.stopNo);
+  else ev.tn = tnBase(s);
   const names = ev.parts.slice(1).map(pt => P(s, pt.pid).name);
-  const what = ev.kind === 'shop' ? '🛒 商店' : `${EVENTS[ev.defId].emoji} ${EVENTS[ev.defId].name}`;
+  const what = ev.kind === 'shop' ? '🛒 商店' : `${def.emoji} ${def.name}`;
   log(s, `${owner.name} 選 ${value} 點，踩到 ${what}${names.length ? `，拉進了 ${names.join('、')}` : ''}`);
   if (overlaps(s, ev) || s.queue.length) s.queue.push(ev);
   else startEvent(s, ev, now);
@@ -245,6 +287,11 @@ export function doPick(s, pid, value, now) {
   const p = P(s, pid);
   const steps = stepsFor(s, pid, value);
   const from = p.pos;
+  if (p.fainted) {
+    p.fainted = false;
+    p.hp = Math.max(1, Math.ceil(hpMax(p) / 2));
+    log(s, `💫 ${p.name} 被隊友拖著走了 1 格，醒過來了（體力 ${p.hp}）`, 'sys');
+  }
   p.pos = Math.min(p.pos + steps, RULES.PATH_LEN);
   s.pick.choices[pid] = value;
   s.lastMove = { pid, from, to: p.pos, value, at: now, id: s.seq++ };
@@ -269,55 +316,132 @@ export function doPick(s, pid, value, now) {
   return true;
 }
 
-// ---------------- 事件結算 ----------------
-function judgeValue(s, ev, pt, stat) {
+// ---------------- 判定 ----------------
+// 這個人這次用哪項能力
+export function statFor(ev, pt, p) {
+  const def = EVENTS[ev.defId];
+  if (pt.role === 'fight') return JOBS[p.job]?.atk || 'str';
+  if (pt.role === 'crisis' && def.type !== 'crisis') return PAIR_OF[def.stat];
+  return def.stat;
+}
+export function tnFor(ev, pt) {
+  return ev.tn + (pt.role === 'crisis' && pt.pid !== ev.owner ? RULES.PULLED_TN : 0);
+}
+// 基準值（2D6 以外的部分）和每一項加減，給 UI 顯示
+export function judgeInfo(s, ev, pt) {
   const p = P(s, pt.pid);
   const def = EVENTS[ev.defId];
-  let v = p.stats[stat] + pt.count * RULES.DIE_BONUS;
-  if (pt.potion && POTIONS[pt.potion].stat === stat) v += RULES.POTION_BONUS;
-  if (pt.potion === 'p_dice') v += RULES.DIE_BONUS;
-  if (stat === def.pair) {
-    if (p.relics.includes('r_nose') && def.animal) v += 3;
-    if (p.relics.includes('r_three') && ev.value === 3) v += 2;
-    if (p.relics.includes('r_flag') && ev.owner === pt.pid) v += 2 * (ev.parts.length - 1);
+  const stat = statFor(ev, pt, p);
+  const items = [['等級', p.lv], [`${STAT_NAME[stat]}${p.stats[stat]}÷3`, bonusOf(p.stats[stat])]];
+  const cnt = pt.count + (pt.potion === 'p_dice' ? 1 : 0);
+  if (cnt > 1) items.push([`骰數${cnt}`, (cnt - 1) * RULES.DIE_BONUS]);
+  if (pt.potion && POTIONS[pt.potion]?.stat === stat) items.push(['藥水', RULES.POTION_BONUS]);
+  if (pt.role !== 'crisis') {
+    if (p.relics.includes('r_nose') && def.animal) items.push(['豬鼻子', 2]);
+    if (p.relics.includes('r_three') && ev.value === 3) items.push(['三的護符', 1]);
+    if (p.relics.includes('r_flag') && ev.owner === pt.pid && ev.parts.length > 1) items.push(['號召旗', ev.parts.length - 1]);
   }
-  return v;
+  if (pt.role === 'fight' && def.monster) {
+    const r = def.monster.race === 'goblin' ? 0 : def.monster.resist?.[stat] || 0;
+    if (r) items.push(['怪物抗性', r]);
+  }
+  const base = items.reduce((a, [, v]) => a + v, 0);
+  return { stat, base, items, tn: tnFor(ev, pt) };
+}
+export function partTotal(s, ev, pt) {
+  if (!pt.dice) return null;
+  return pt.dice[0] + pt.dice[1] + judgeInfo(s, ev, pt).base;
+}
+export function partTier(s, ev, pt) {
+  if (!pt.dice) return null;
+  return tierOf(pt.dice[0], pt.dice[1], partTotal(s, ev, pt), tnFor(ev, pt));
+}
+// 判定骰全部翻面後會變成什麼
+export function fateTier(s, ev, pt) {
+  if (!pt.dice) return null;
+  const a = 7 - pt.dice[0], b = 7 - pt.dice[1];
+  return tierOf(a, b, a + b + judgeInfo(s, ev, pt).base, tnFor(ev, pt));
+}
+export function canReroll(s, ev, pt) {
+  const p = P(s, pt.pid);
+  return !pt.noMp && p.mp >= rerollCost(ev.level);
+}
+export function canFate(s, ev, pt) { return P(s, pt.pid).fate > 0 && !pt.fated; }
+
+function activeParts(ev) { return ev.parts.filter(pt => !(pt.potion === 'p_smoke' && pt.pid !== ev.owner)); }
+
+// 大家在判定骰桌上一起丟 2 顆判定骰
+function startJudgeRoll(s, ev, now) {
+  const def = EVENTS[ev.defId];
+  const act = activeParts(ev);
+  if (def.monster?.race === 'demon') {
+    // 恐懼：開戰前先做精神判定，失敗的人這場不能用魔力重丟
+    for (const pt of act) {
+      const p = P(s, pt.pid);
+      const a = d6(), b = d6();
+      const t = tierOf(a, b, a + b + p.lv + bonusOf(p.stats.spi), ev.tn);
+      pt.fear = { a, b, ok: !isFailTier(t) };
+      if (isFailTier(t)) pt.noMp = true;
+    }
+  }
+  const r = rollTable([], act.map(pt => ({ pid: pt.pid, edge: P(s, pt.pid).seat, n: 2 })));
+  for (const pt of act) pt.dice = r.own[pt.pid].map(d => d.v);
+  ev.jroll = { id: ++s.jrollSeq, pos: { shared: [], own: r.own }, track: r.track, hits: r.hits };
+  ev.stage = 'jroll';
+  ev.stageEnd = now + Math.round(r.dur * 1000) + 500;
+}
+function syncJudgeDice(ev, pt) {
+  const pos = ev.jroll?.pos?.own?.[pt.pid];
+  if (pos && pt.dice) pos.forEach((d, k) => { d.v = pt.dice[k]; });
 }
 
-// 每次事件依結果長的能力 [攻擊, 防禦]
-const GROWTH = { bigSuccess: [3, 1], success: [2, 1], fail: [1, 1], miss: [1, 0], bigFail: [0, 0] };
-
-function deltaFrom(outcome) {
-  return { coins: outcome?.coins || 0, stats: { ...(outcome?.stats || {}) } };
+// ---------------- 經驗、體力、魔力 ----------------
+function raiseStat(p, k, n = 1) {
+  p.stats[k] += n;
+  if (k === 'end') p.hp += n;
+  if (k === 'spi') p.mp += n;
 }
-function halveLosses(d) {
-  if (d.coins < 0) d.coins = Math.trunc(d.coins / 2);
-  for (const k in d.stats) if (d.stats[k] < 0) d.stats[k] = Math.trunc(d.stats[k] / 2);
-}
-function lossesOnly(d) {
-  const o = { coins: Math.min(0, d.coins), stats: {} };
-  for (const k in d.stats) if (d.stats[k] < 0) o.stats[k] = d.stats[k];
-  return o;
-}
-function stripLosses(d) {
-  if (d.coins < 0) d.coins = 0;
-  for (const k in d.stats) if (d.stats[k] < 0) d.stats[k] = 0;
-}
-function applyDelta(s, p, d, changes) {
-  if (d.coins) {
-    const before = p.coins;
-    p.coins = Math.max(0, p.coins + d.coins);
-    const real = p.coins - before;
-    if (real > 0) p.c.earned += real;
-    if (real) changes.push(`${real > 0 ? '+' : ''}${real} 金幣`);
+function addExp(s, p, n, changes) {
+  if (!n) return;
+  p.exp += n;
+  changes.push(`經驗 +${n}`);
+  while (p.lv < RULES.MAX_LV && p.exp >= LEVEL_EXP[p.lv + 1]) {
+    p.lv++;
+    const main = JOBS[p.job].main;
+    const k = p.lv % 2 === 1 ? main : PAIR_OF[main];
+    p.hp += 3; p.mp += 3;
+    raiseStat(p, k);
+    changes.push(`⬆️ 升到 ${p.lv} 級（${STAT_NAME[k]} +1）`);
+    log(s, `⬆️ ${p.name} 升到 ${p.lv} 級！${STAT_NAME[k]} +1`, 'good');
   }
-  for (const k in d.stats) {
-    if (!d.stats[k]) continue;
-    const before = p.stats[k];
-    p.stats[k] = Math.max(1, p.stats[k] + d.stats[k]);
-    const real = p.stats[k] - before;
-    if (real) changes.push(`${STAT_NAME[k]} ${real > 0 ? '+' : ''}${real}`);
-  }
+}
+function faint(s, p, changes) {
+  if (p.hp > 0 || p.fainted) { p.hp = Math.max(0, p.hp); return; }
+  p.hp = 0; p.fainted = true; p.c.ko++;
+  changes.push('💫 昏倒了！下次輪到你只能走 1 格');
+  log(s, `💫 ${p.name} 昏倒了`, 'bad');
+}
+// 扣體力（魔法、精神類先扣魔力，不夠的部分魔力透支 × 2 扣體力）
+function applyDamage(s, p, dmg, type, changes) {
+  if (dmg <= 0) return;
+  let hpLoss = dmg;
+  if (type === 'spi') {
+    const take = Math.min(p.mp, dmg);
+    p.mp -= take;
+    const over = dmg - take;
+    hpLoss = over * 2;
+    if (take) changes.push(`魔力 −${take}`);
+    if (over) changes.push(`魔力透支 ${over}，體力 −${hpLoss}`);
+  } else changes.push(`體力 −${hpLoss}`);
+  if (hpLoss) { p.hp -= hpLoss; faint(s, p, changes); }
+}
+function addCoins(s, p, n, changes) {
+  if (!n) return;
+  const before = p.coins;
+  p.coins = Math.max(0, p.coins + n);
+  const real = p.coins - before;
+  if (real > 0) p.c.earned += real;
+  if (real) changes.push(`${real > 0 ? '+' : ''}${real} 金幣`);
 }
 function giveRelic(s, p, changes) {
   const pool = Object.keys(RELICS).filter(r => !p.relics.includes(r));
@@ -335,105 +459,171 @@ function givePotion(s, p, n, changes) {
   }
 }
 
+// 每種結果的金幣與經驗（L = 事件等級）
+export const COINS_BY_TIER = { bigSuccess: L => 2 + L, success: L => 1 + half(L), fail: () => 0, bigFail: L => -half(L), miss: () => 0 };
+export const EXP_BY_TIER = { bigSuccess: L => L + 1, success: L => L, fail: L => half(L), bigFail: () => 1, miss: L => half(L) };
+
+// ---------------- 事件結算 ----------------
 function resolveEvent(s, ev) {
   const def = EVENTS[ev.defId];
-  const atk = def.pair, dfs = PAIRS[def.pair];
-  const active = ev.parts.filter(pt => !(pt.potion === 'p_smoke' && pt.pid !== ev.owner));
+  const L = ev.level;
+  const act = activeParts(ev);
   const results = [];
-  for (const pt of ev.parts) if (!active.includes(pt)) {
+  for (const pt of ev.parts) if (!act.includes(pt)) {
     results.push({ pid: pt.pid, tier: 'escaped', text: '丟出煙霧彈，溜走了。', changes: [] });
     P(s, pt.pid).c.smoke++;
   }
-  const n = active.length;
-  const tiers = {};
-  const vals = {};
-  let groupTier = 'success';
-  let diffShown = ev.diff;
-  if (def.mode === 'pool') {
-    const total = active.reduce((a, pt) => a + (vals[pt.pid] = judgeValue(s, ev, pt, atk)), 0);
-    const diff = Math.round(ev.diff * (1 + 0.6 * (n - 1)));
-    diffShown = diff;
-    groupTier = tierOf(total / diff);
-    ev.total = total;
-    for (const pt of active) tiers[pt.pid] = groupTier;
-  } else if (def.mode === 'each') {
-    for (const pt of active) { vals[pt.pid] = judgeValue(s, ev, pt, atk); tiers[pt.pid] = tierOf(vals[pt.pid] / ev.diff); }
-    groupTier = tiers[ev.owner] || tiers[active[0]?.pid] || 'fail';
+  // 每個人自己的判定結果
+  const own = {}, totals = {};
+  for (const pt of act) {
+    if (def.type === 'free') { own[pt.pid] = pt.count >= 3 ? 'bigSuccess' : 'success'; continue; }
+    totals[pt.pid] = partTotal(s, ev, pt);
+    own[pt.pid] = partTier(s, ev, pt);
+  }
+  // 照事件方式決定每個人拿哪一種結果（reward）
+  const reward = {};
+  let groupTier = null;
+  const mains = act.filter(pt => pt.role === 'main' || pt.role === 'fight');
+  if (def.type === 'free') { for (const pt of act) reward[pt.pid] = own[pt.pid]; groupTier = 'success'; }
+  else if (def.type === 'fight') {
+    // 獲勵看全隊最好的結果；全部失敗就各自照自己的結果
+    const best = act.reduce((b, pt) => (ORDER[own[pt.pid]] > ORDER[b] ? own[pt.pid] : b), 'bigFail');
+    groupTier = best;
+    for (const pt of act) reward[pt.pid] = isFailTier(best) ? own[pt.pid] : best;
+  } else if (def.type === 'crisis') {
+    for (const pt of act) reward[pt.pid] = own[pt.pid];
+    groupTier = own[ev.owner] || own[act[0]?.pid] || 'fail';
+  } else if (def.mode === 'pool') {
+    // 合力：達成值最高的人當代表，其他人達成值 ≥ 目標值 − 4 每人幫 +1（最多 +3）
+    const key = pt => (pt.dice[0] === 6 && pt.dice[1] === 6 ? 999 : totals[pt.pid]);
+    const rep = mains.slice().sort((a, b) => key(b) - key(a))[0];
+    if (rep) {
+      const helpers = Math.min(3, mains.filter(pt => pt !== rep && totals[pt.pid] >= tnFor(ev, pt) - RULES.MARGIN).length);
+      const val = totals[rep.pid] + helpers;
+      groupTier = tierOf(rep.dice[0], rep.dice[1], val, ev.tn);
+      ev.pool = { rep: rep.pid, helpers, val };
+    } else groupTier = 'fail';
+    for (const pt of mains) reward[pt.pid] = groupTier;
   } else if (def.mode === 'race') {
-    const order = active.slice().sort((a, b) => b.count - a.count || judgeValue(s, ev, b, atk) - judgeValue(s, ev, a, atk));
+    // 搶：照骰數多到少的順序判，第一個成功的人拿走獎勵
+    const order = mains.slice().sort((a, b) => b.count - a.count || totals[b.pid] - totals[a.pid]);
     let winner = null;
     for (const pt of order) {
-      vals[pt.pid] = judgeValue(s, ev, pt, atk);
-      const t = tierOf(vals[pt.pid] / ev.diff);
-      if (!winner && !isFailTier(t)) { winner = pt.pid; tiers[pt.pid] = t; }
+      if (!winner && !isFailTier(own[pt.pid])) { winner = pt.pid; reward[pt.pid] = own[pt.pid]; }
+      else reward[pt.pid] = winner && !isFailTier(own[pt.pid]) ? 'miss' : own[pt.pid];
     }
-    for (const pt of order) if (pt.pid !== winner) tiers[pt.pid] = winner ? 'miss' : tierOf(vals[pt.pid] / ev.diff);
-    groupTier = winner ? tiers[winner] : 'fail';
+    groupTier = winner ? own[winner] : (own[ev.owner] || 'fail');
     ev.order = order.map(pt => pt.pid);
-  } else { // free
-    for (const pt of active) tiers[pt.pid] = pt.count >= 3 ? 'bigSuccess' : 'success';
-    groupTier = 'success';
+  } else { // each
+    for (const pt of mains) reward[pt.pid] = own[pt.pid];
+    groupTier = own[ev.owner] || own[mains[0]?.pid] || 'fail';
   }
+  for (const pt of act) if (!(pt.pid in reward)) reward[pt.pid] = own[pt.pid]; // 被捲入的危機判定
   ev.groupTier = groupTier;
-  ev.diffShown = diffShown;
 
   const pending = [];
-  for (const pt of active) {
+  for (const pt of act) {
     const p = P(s, pt.pid);
-    const tier = tiers[pt.pid];
-    const outcome = def.outcomes[tier];
-    const d = deltaFrom(outcome);
+    const tier = reward[pt.pid];
+    const mine = own[pt.pid];
+    const crisisRole = pt.role === 'crisis';
+    const outcome = crisisRole && def.type !== 'crisis' ? null : def.outcomes[tier];
     const changes = [];
-    let defended = false, defVal = null;
-    if (isFailTier(tier) && def.mode !== 'free') {
-      defVal = judgeValue(s, ev, pt, dfs);
-      const per = def.mode === 'pool' ? ev.diff : ev.diff;
-      if (defVal >= per * RULES.DEFENSE_RATIO) { halveLosses(d); defended = true; }
-      if (pt.potion === 'p_cure') halveLosses(d);
-      if (p.relics.includes('r_rod') && pt.pid !== ev.owner && def.nature === 'bad') halveLosses(d);
-      if (def.rabbit && p.relics.includes('r_carrot')) { stripLosses(d); changes.push('兔子放過你了'); }
-      if (pt.potion === 'p_blame') {
-        const others = active.filter(o => o.pid !== pt.pid);
+    const pulled = pt.pid !== ev.owner;
+    let coins = 0, dmg = 0, dmgType = null, exp = 0;
+    // 好處
+    if (def.type === 'free') {
+      coins = outcome?.coins || 0; exp = 1;
+    } else if (crisisRole) {
+      exp = EXP_BY_TIER[mine](L); // 危機只給經驗（躲過就是賺到）
+      const stat = statFor(ev, pt, p);
+      if (isFailTier(mine)) {
+        if (def.lossCoins) coins = mine === 'bigFail' ? -(L + 1) : -half(L);
+        else { dmg = mine === 'bigFail' ? 2 * L + 4 : L + 2; dmgType = stat; }
+      }
+    } else {
+      exp = EXP_BY_TIER[tier](L);
+      coins = outcome?.noCoins ? 0 : COINS_BY_TIER[tier](L);
+      if (def.hoard && tier === 'bigSuccess') coins *= 2; // 龍的寶庫：大成功金幣翻倍
+      coins += outcome?.coinsAdd || 0;
+      if (def.type === 'fight' && mine !== 'bigSuccess') {
+        // 受傷：怪物攻擊力 2L+6，成功減半、失敗照算、大失敗 +L+2，再減防禦÷3，最少 1
+        const m = def.monster;
+        const atk = 2 * L + 6 + (m.race === 'goblin' ? 2 : 0);
+        let base = mine === 'success' ? Math.floor(atk / 2) : mine === 'fail' ? atk : atk + L + 2;
+        if (mine === 'bigFail' && m.race === 'dragon') base = Math.floor(base * 1.5);
+        dmgType = m.dmg;
+        dmg = Math.max(1, base - bonusOf(p.stats[m.dmg]));
+        if (mine === 'bigFail' && m.race === 'goblin') coins -= 1;
+      }
+      if (def.boss) {
+        // 魔王戰：只算分數，不給金幣；合力失敗大家一起受傷（用配對的防禦能力那一種）
+        coins = 0;
+        if (isFailTier(tier)) { dmg = tier === 'bigFail' ? 2 * L + 4 : L + 2; dmgType = PAIR_OF[def.stat]; }
+      }
+    }
+    const losing = coins < 0 || dmg > 0;
+    if (losing) {
+      if (pt.potion === 'p_cure') { coins = coins < 0 ? Math.trunc(coins / 2) : coins; dmg = Math.floor(dmg / 2); changes.push('萬能藥：損失減半'); }
+      if (p.relics.includes('r_rod') && pulled && def.nature === 'bad') { coins = coins < 0 ? Math.trunc(coins / 2) : coins; dmg = Math.floor(dmg / 2); }
+      if (def.rabbit && p.relics.includes('r_carrot')) { if (coins < 0) coins = 0; dmg = 0; changes.push('兔子放過你了'); }
+      if (pt.potion === 'p_blame' && (coins < 0 || dmg > 0)) {
+        const others = act.filter(o => o.pid !== pt.pid);
         if (others.length) {
           const target = pickOne(others);
-          pending.push({ to: target.pid, from: p.name, d: lossesOnly(d) });
-          stripLosses(d);
+          pending.push({ to: target.pid, from: p.name, coins: Math.min(0, coins), dmg, dmgType });
+          if (coins < 0) coins = 0;
+          dmg = 0;
           changes.push(`把損失甩給 ${P(s, target.pid).name}`);
         }
       }
+    } else if (pt.potion === 'p_cure') { p.hp = Math.max(p.hp, hpMax(p)); changes.push('萬能藥：體力回滿'); }
+    if (coins > 0 && pulled && def.nature === 'good' && p.relics.includes('r_ride')) coins = Math.ceil(coins * 1.5);
+    if (coins > 0 && s.stop?.coinBonus && def.type !== 'free') coins += s.stop.coinBonus;
+    addCoins(s, p, coins, changes);
+    if (dmg > 0) applyDamage(s, p, dmg, dmgType, changes);
+    if (outcome?.heal === 'hp') { p.hp = Math.max(p.hp, hpMax(p)); if (p.fainted) p.fainted = false; }
+    if (outcome?.heal === 'mp') p.mp = Math.max(p.mp, mpMax(p));
+    if (!crisisRole) {
+      if (outcome?.potion) givePotion(s, p, outcome.potion, changes);
+      if (outcome?.relic) giveRelic(s, p, changes);
+      if (def.type !== 'free' && tier === 'bigSuccess' && !outcome?.relic && !outcome?.potion) {
+        // 大成功：挑戰抽 1 瓶藥水；戰鬥掉戰利品（三分之一是遺物）
+        if (def.type === 'fight' && Math.random() < 1 / 3) giveRelic(s, p, changes);
+        else givePotion(s, p, 1, changes);
+      }
+      if (outcome?.stuffed) p.stuffed = 1;
     }
-    if (!isFailTier(tier) && pt.pid !== ev.owner && def.nature === 'good' && p.relics.includes('r_ride') && d.coins > 0) {
-      d.coins = Math.ceil(d.coins * 1.5);
-    }
-    if (!isFailTier(tier) && s.stop?.coinBonus && d.coins > 0) d.coins += s.stop.coinBonus;
-    // 成長：照事件用到的能力配對長能力（文件：每站大約多 20 點）
-    if (!def.boss && def.mode !== 'free') {
-      const g = GROWTH[tier];
-      if (g) { d.stats[atk] = (d.stats[atk] || 0) + g[0]; d.stats[dfs] = (d.stats[dfs] || 0) + g[1]; }
-    }
-    applyDelta(s, p, d, changes);
-    if (outcome?.potion) givePotion(s, p, outcome.potion, changes);
-    if (outcome?.relic) giveRelic(s, p, changes);
-    if (outcome?.stuffed) p.stuffed = 1;
-    // 轉生標記
-    if (def.mode !== 'free' && !def.boss) {
-      if (tier === 'bigSuccess') p.marks[atk]++;
-      if (tier === 'bigFail') p.marks[atk]--;
+    addExp(s, p, exp, changes);
+    // 轉生標記：用到的能力大成功 +1、大失敗 −1
+    if (def.type !== 'free' && !def.boss && pt.dice) {
+      const stat = statFor(ev, pt, p);
+      if (mine === 'bigSuccess') p.marks[stat]++;
+      if (mine === 'bigFail') p.marks[stat]--;
     }
     if (outcome?.marks) for (const k in outcome.marks) p.marks[k] += outcome.marks[k];
     // 統計
     p.c.events++;
-    if (pt.pid !== ev.owner) p.c.pulled++;
-    if (tier === 'bigSuccess') p.c.bigS++;
-    if (tier === 'bigFail') p.c.bigF++;
+    if (pulled) p.c.pulled++;
+    if (mine === 'bigSuccess') { p.c.bigS++; p.bsStop++; }
+    if (mine === 'bigFail') p.c.bigF++;
     if (pt.potion) p.c.potions++;
-    results.push({ pid: pt.pid, tier, val: vals[pt.pid] ?? null, defVal, defended, potion: pt.potion, count: pt.count, text: outcome?.text || '', changes });
+    const text = crisisRole && def.type !== 'crisis'
+      ? (isFailTier(mine) ? '被捲進去，跟著倒楣了。' : '被捲進去，還好躲開了。')
+      : outcome?.text || '';
+    const info = pt.dice ? judgeInfo(s, ev, pt) : null;
+    results.push({
+      pid: pt.pid, tier: mine, reward: tier, val: totals[pt.pid] ?? null, tn: info?.tn ?? null, stat: info?.stat ?? null,
+      dice: pt.dice ? pt.dice.slice() : null, role: pt.role, potion: pt.potion, count: pt.count, text, changes,
+      fear: pt.fear || null,
+    });
   }
   for (const pd of pending) {
     const r = results.find(x => x.pid === pd.to);
     const p = P(s, pd.to);
     const ch = [];
-    applyDelta(s, p, pd.d, ch);
+    addCoins(s, p, pd.coins, ch);
+    if (pd.dmg) applyDamage(s, p, pd.dmg, pd.dmgType, ch);
     if (r) r.changes.push(`被 ${pd.from} 甩鍋：${ch.join('、') || '沒事'}`);
   }
   // 勢力
@@ -441,7 +631,7 @@ function resolveEvent(s, ev) {
   if (fx) for (const k in fx) s.factions[k] = clamp(s.factions[k] + fx[k], 0, 100);
   ev.results = results;
   const owner = P(s, ev.owner);
-  const summary = def.mode === 'pool' || def.mode === 'free' ? TIER_NAME[groupTier]
+  const summary = def.mode === 'pool' || def.type === 'free' ? TIER_NAME[groupTier]
     : results.map(r => `${P(s, r.pid).name}${TIER_NAME[r.tier]}`).join('、');
   log(s, `${def.emoji} ${def.name}（${owner.name}）：${summary}`, isFailTier(groupTier) ? 'bad' : 'good');
 }
@@ -464,8 +654,44 @@ export function doPotion(s, pid, eid, potion) {
     if (potion === 'p_smoke' && pid === ev.owner) return false;
     p.potions.splice(i, 1);
     pt.potion = potion;
+    if (potion === 'p_hourglass') p.fate++;
   }
   pt.decided = true;
+  return true;
+}
+
+export function doReroll(s, pid, eid, k) {
+  const ev = s.events.find(e => e.id === eid);
+  if (!ev || ev.stage !== 'adjust') return false;
+  const pt = ev.parts.find(x => x.pid === pid);
+  if (!pt || pt.adjusted || !pt.dice || (k !== 0 && k !== 1) || !canReroll(s, ev, pt)) return false;
+  const p = P(s, pid);
+  p.mp -= rerollCost(ev.level);
+  pt.dice[k] = d6();
+  pt.rerolls++; p.c.mpUse++;
+  syncJudgeDice(ev, pt);
+  return true;
+}
+
+export function doFate(s, pid, eid) {
+  const ev = s.events.find(e => e.id === eid);
+  if (!ev || ev.stage !== 'adjust') return false;
+  const pt = ev.parts.find(x => x.pid === pid);
+  if (!pt || pt.adjusted || !pt.dice || !canFate(s, ev, pt)) return false;
+  const p = P(s, pid);
+  p.fate--; p.c.fate++;
+  pt.dice = pt.dice.map(v => 7 - v);
+  pt.fated = true;
+  syncJudgeDice(ev, pt);
+  return true;
+}
+
+export function doAdjustDone(s, pid, eid) {
+  const ev = s.events.find(e => e.id === eid);
+  if (!ev || ev.stage !== 'adjust') return false;
+  const pt = ev.parts.find(x => x.pid === pid);
+  if (!pt || pt.adjusted) return false;
+  pt.adjusted = true;
   return true;
 }
 
@@ -476,10 +702,12 @@ export function doBuy(s, pid, eid, idx) {
   if (!pt || pt.done) return false;
   const item = ev.offers[idx];
   const p = P(s, pid);
-  if (!item || p.coins < item.price) return false;
+  if (!item) return false;
+  const price = priceFor(p, item);
+  if (p.coins < price) return false;
   if (item.kind === 'potion' && p.potions.length >= RULES.MAX_POTIONS) return false;
   if (item.kind === 'relic' && p.relics.includes(item.id)) return false;
-  p.coins -= item.price;
+  p.coins -= price;
   if (item.kind === 'potion') p.potions.push(item.id); else p.relics.push(item.id);
   pt.bought.push({ kind: item.kind, id: item.id });
   if (pt.bought.length === 1) p.c.shops++;
@@ -511,15 +739,42 @@ export function doVote(s, pid, locId) {
   return true;
 }
 
+// 成長擲骰：兩顆骰子各對應一項能力，選一項 +1
+export function doGrow(s, pid, gid, k) {
+  const p = P(s, pid);
+  if (!p) return false;
+  const g = p.growth.find(x => x.id === gid);
+  if (!g || (FACE_STAT[g.a] !== k && FACE_STAT[g.b] !== k)) return false;
+  p.growth.splice(p.growth.indexOf(g), 1);
+  raiseStat(p, k);
+  log(s, `🌱 ${p.name} 的成長擲骰（${g.a}・${g.b}）：${STAT_NAME[k]} +1`);
+  return true;
+}
+function addGrowth(s, p, why) {
+  const a = d6(), b = d6();
+  const g = { id: s.seq++, a, b, why };
+  if (FACE_STAT[a] === FACE_STAT[b]) {
+    raiseStat(p, FACE_STAT[a]);
+    log(s, `🌱 ${p.name} 的成長擲骰（${a}・${b}）：${STAT_NAME[FACE_STAT[a]]} +1`);
+    return;
+  }
+  p.growth.push(g);
+  if (p.isAI) doGrow(s, p.pid, g.id, aiGrowPick(p, g));
+}
+
 export function applyAction(s, pid, a, now) {
   switch (a?.type) {
     case 'pick': return doPick(s, pid, a.value, now);
     case 'potion': return doPotion(s, pid, a.eid, a.potion || null);
+    case 'reroll': return doReroll(s, pid, a.eid, a.k);
+    case 'fate': return doFate(s, pid, a.eid);
+    case 'adjustDone': return doAdjustDone(s, pid, a.eid);
     case 'buy': return doBuy(s, pid, a.eid, a.idx);
     case 'shopDone': return doShopDone(s, pid, a.eid);
     case 'vote': return doVote(s, pid, a.locId);
     case 'ok': return doOk(s, pid, a.gid);
     case 'ack': return doAck(s, pid, a.eid);
+    case 'grow': return doGrow(s, pid, a.gid, a.k);
     default: return false;
   }
 }
@@ -555,22 +810,45 @@ function aiPotion(s, ev, pt) {
   const def = EVENTS[ev.defId];
   if (!p.potions.length) return null;
   if (pt.pid !== ev.owner && def.nature === 'bad' && p.potions.includes('p_smoke') && Math.random() < 0.6) return 'p_smoke';
-  const val = judgeValue(s, ev, pt, def.pair);
-  const need = def.mode === 'pool' ? ev.diff : ev.diff;
-  const ratio = val / need;
-  if (ratio < 1.05 && ratio > 0.6) {
-    const statPot = p.potions.find(x => POTIONS[x].stat === def.pair);
+  const info = judgeInfo(s, ev, pt);
+  const ch = chanceAtLeast(info.tn - info.base);
+  if (ch < 0.85 && ch > 0.25) {
+    const statPot = p.potions.find(x => POTIONS[x].stat === info.stat);
     if (statPot) return statPot;
     if (p.potions.includes('p_dice')) return 'p_dice';
   }
-  if (ratio < 0.85 && p.potions.includes('p_cure')) return 'p_cure';
-  if (ratio < 0.85 && ev.parts.length > 1 && p.potions.includes('p_blame')) return 'p_blame';
+  if (ch < 0.5 && p.fate === 0 && p.potions.includes('p_hourglass')) return 'p_hourglass';
+  if (ch < 0.4 && p.potions.includes('p_cure')) return 'p_cure';
+  if (ch < 0.4 && ev.parts.length > 1 && p.potions.includes('p_blame')) return 'p_blame';
   return null;
+}
+
+// 失敗時：魔力夠就重丟比較小的那顆（3 以下），還是失敗而翻面會變好就用命運變轉
+function aiAdjustStep(s, ev, pt) {
+  const t = partTier(s, ev, pt);
+  if (isFailTier(t)) {
+    const lo = pt.dice[0] <= pt.dice[1] ? 0 : 1;
+    if (canReroll(s, ev, pt) && pt.dice[lo] <= 3) return doReroll(s, pt.pid, ev.id, lo);
+    if (canFate(s, ev, pt) && ORDER[fateTier(s, ev, pt)] > ORDER[t]) return doFate(s, pt.pid, ev.id);
+  }
+  return doAdjustDone(s, pt.pid, ev.id);
+}
+// 還有沒有東西可以改：沒有就不用讓真人等
+function hasAdjustOptions(s, ev, pt) {
+  if (partTier(s, ev, pt) === 'bigSuccess') return false;
+  return canReroll(s, ev, pt) || canFate(s, ev, pt);
+}
+
+function aiGrowPick(p, g) {
+  const ka = FACE_STAT[g.a], kb = FACE_STAT[g.b];
+  const atk = JOBS[p.job]?.atk;
+  const gain = k => (bonusOf(p.stats[k] + 1) - bonusOf(p.stats[k])) * 10 + (k === atk ? 3 : 0) - p.stats[k] * 0.1;
+  return gain(ka) >= gain(kb) ? ka : kb;
 }
 
 function aiShop(s, ev, pt) {
   const p = P(s, pt.pid);
-  const opts = ev.offers.map((o, i) => ({ ...o, i }))
+  const opts = ev.offers.map((o, i) => ({ ...o, i, price: priceFor(p, o) }))
     .filter(o => o.price <= p.coins - 1)
     .filter(o => (o.kind === 'potion' ? p.potions.length < RULES.MAX_POTIONS : !p.relics.includes(o.id)));
   const relic = opts.find(o => o.kind === 'relic');
@@ -580,27 +858,45 @@ function aiShop(s, ev, pt) {
 }
 
 // ---------------- 主迴圈 ----------------
-function humansIn(s, pids) { return pids.filter(pid => !P(s, pid).isAI); }
-
 function stepEvents(s, now) {
   let changed = false;
   for (const ev of s.events.slice()) {
     const def = ev.defId ? EVENTS[ev.defId] : null;
     if (ev.stage === 'reveal' && now >= ev.stageEnd) {
       changed = true;
-      if (ev.kind === 'shop') { ev.stage = 'shop'; ev.stageEnd = now + TIMING.SHOP; }
-      else if (def.mode === 'free') { resolveEvent(s, ev); ev.stage = 'result'; ev.stageEnd = now + TIMING.RESULT; }
-      else { ev.stage = 'potion'; ev.stageEnd = now + TIMING.POTION; }
+      if (ev.kind === 'shop') ev.stage = 'shop';
+      else if (def.type === 'free') { resolveEvent(s, ev); ev.stage = 'result'; ev.stageEnd = now + TIMING.RESULT; }
+      else {
+        ev.stage = 'potion';
+        // 沒有藥水的人不用按「不用」
+        for (const pt of ev.parts) if (!P(s, pt.pid).potions.length) pt.decided = true;
+      }
     }
     if (ev.stage === 'potion') {
       for (const pt of ev.parts) {
         const p = P(s, pt.pid);
-        if (!pt.decided && p.isAI && aiReady(s, `pot${ev.id}${pt.pid}`, now, 500, 2200)) {
+        if (!pt.decided && p.isAI && aiReady(s, `pot${ev.id}${pt.pid}`, now, 500, 1600)) {
           doPotion(s, pt.pid, ev.id, aiPotion(s, ev, pt)); changed = true;
         }
       }
-      if (ev.parts.every(pt => pt.decided)) {
-        for (const pt of ev.parts) pt.decided = true;
+      if (ev.parts.every(pt => pt.decided)) { startJudgeRoll(s, ev, now); changed = true; }
+    }
+    if (ev.stage === 'jroll' && now >= ev.stageEnd) {
+      delete ev.jroll.track; delete ev.jroll.hits;
+      ev.stage = 'adjust';
+      for (const pt of activeParts(ev)) if (!hasAdjustOptions(s, ev, pt)) pt.adjusted = true;
+      for (const pt of ev.parts) if (!activeParts(ev).includes(pt)) pt.adjusted = true;
+      changed = true;
+    }
+    if (ev.stage === 'adjust') {
+      for (const pt of ev.parts) {
+        if (pt.adjusted) continue;
+        const p = P(s, pt.pid);
+        if (p.isAI) {
+          if (aiReady(s, `adj${ev.id}${pt.pid}${pt.rerolls}${pt.fated}`, now, 500, 1200)) { aiAdjustStep(s, ev, pt); changed = true; }
+        } else if (!hasAdjustOptions(s, ev, pt)) { pt.adjusted = true; changed = true; }
+      }
+      if (ev.parts.every(pt => pt.adjusted)) {
         resolveEvent(s, ev);
         ev.stage = 'result'; ev.stageEnd = now + TIMING.RESULT; changed = true;
       }
@@ -616,6 +912,7 @@ function stepEvents(s, now) {
       }
       if (ev.parts.every(pt => pt.done)) {
         for (const pt of ev.parts) pt.done = true;
+        for (const pt of ev.parts) addExp(s, P(s, pt.pid), 1, []); // 商店也給 1 經驗
         finishShop(s, ev);
         ev.stage = 'result'; ev.stageEnd = now + TIMING.SHOP_RESULT; changed = true;
       }
@@ -638,12 +935,8 @@ function stepEvents(s, now) {
 
 function endRound(s, now) {
   for (const p of s.players) {
-    if (p.arrived) {
-      const face = (s.dice.own[p.pid] || [])[0] || d6();
-      const k = FACE_STAT[face];
-      p.stats[k]++;
-      log(s, `🎲 ${p.name} 在終點擲出 ${face}：${STAT_NAME[k]} +1`);
-    }
+    // 已經到終點的人：每回合丟 2 顆成長骰選 1
+    if (p.arrived) addGrowth(s, p, '在終點休息');
     if (p.relics.includes('r_bank')) { p.coins++; p.c.earned++; }
   }
   s.round++;
@@ -652,9 +945,19 @@ function endRound(s, now) {
     openGate(s, 'stopEnd');
     const late = s.players.filter(p => !p.arrived);
     log(s, `📍 ${s.stop.name} 結束。${late.length ? `${late.map(p => p.name).join('、')} 沒走到終點。` : '大家都到了！'}`, 'big');
+    const L = eventLevel(s);
+    const exp = {};
+    for (const p of s.players) {
+      // 到站結算：經驗 3 + 第幾站（沒走到終點拿一半），再丟成長骰
+      const n = p.arrived ? 3 + L : Math.floor((3 + L) / 2);
+      exp[p.pid] = n;
+      addExp(s, p, n, []);
+      addGrowth(s, p, '這站結束');
+      if (p.bsStop >= 2) addGrowth(s, p, '這站大成功 2 次以上，多丟一次');
+    }
     s.stopSummary = {
       name: s.stop.name, emoji: s.stop.emoji,
-      players: s.players.map(p => ({ pid: p.pid, arrived: p.arrived, order: p.arrivedOrder, pos: p.pos })),
+      players: s.players.map(p => ({ pid: p.pid, arrived: p.arrived, order: p.arrivedOrder, pos: p.pos, exp: exp[p.pid] })),
     };
   } else { s.phase = 'ready'; openGate(s, 'roll'); }
 }
@@ -702,12 +1005,15 @@ function finishVote(s, now) {
   startStop(s, chosen, now);
 }
 
+export function bossTn(s) { return RULES.BOSS_TN + Math.max(0, Math.floor((s.factions.demon - 60) / 10)); }
+
 function startFinal(s, now) {
   s.phase = 'final';
   s.final = { round: 0, score: 0, sub: 'intro', subEnd: 0, rounds: [] };
+  for (const p of s.players) { p.hp = hpMax(p); p.mp = mpMax(p); p.fate = 1; p.fainted = false; }
   openGate(s, 'boss');
   s.events = []; s.queue = [];
-  log(s, '😈 魔王出現了！最後一戰在魔王城。', 'big');
+  log(s, `😈 魔王出現了！最後一戰在魔王城（目標值 ${bossTn(s)}）。`, 'big');
 }
 
 function stepFinal(s, now) {
@@ -718,15 +1024,14 @@ function stepFinal(s, now) {
   if (fi.sub === 'roll' && now >= fi.subEnd) {
     dropTrack(s);
     const defId = BOSS_EVENTS[fi.round];
-    const stage = s.stopNo;
+    const def = EVENTS[defId];
     const ev = {
       id: s.seq++, kind: 'event', defId, owner: s.players[0].pid, value: 0, square: 0, boss: true,
-      stage: 'queued', stageEnd: 0, results: null,
-      diff: 12 + 6 * (stage - 1) + Math.max(0, Math.floor((s.factions.demon - 60) / 4)),
-      parts: s.players.map(p => {
+      stage: 'queued', stageEnd: 0, results: null, level: eventLevel(s), tn: bossTn(s),
+      parts: makeParts(s, s.players.map(p => p.pid), 0, def, s.players[0].pid).map(pt => {
         let best = 1;
-        for (let v = 1; v <= 6; v++) best = Math.max(best, countFor(s, p.pid, v));
-        return { pid: p.pid, count: best, potion: null, decided: false, done: false, bought: [] };
+        for (let v = 1; v <= 6; v++) best = Math.max(best, countFor(s, pt.pid, v));
+        return { ...pt, count: best };
       }),
     };
     startEvent(s, ev, now);
@@ -775,10 +1080,12 @@ function makeEnding(s, now) {
     { key: 'pulled', adj: '被全隊拖下水的', story: n => `被拉進別人的事件 ${n} 次` },
     { key: 'bigF', adj: '一路搞砸的', story: n => `大失敗 ${n} 次` },
     { key: 'bigS', adj: '傳說中的', story: n => `大成功 ${n} 次` },
+    { key: 'ko', adj: '最常昏倒的', story: n => `昏倒 ${n} 次` },
     { key: 'potions', adj: '藥罐子', story: n => `喝了 ${n} 瓶藥水` },
     { key: 'earned', adj: '很會賺錢的', story: n => `一共賺了 ${n} 金幣` },
     { key: 'shops', adj: '購物狂', story: n => `逛街買了 ${n} 次東西` },
     { key: 'smoke', adj: '最會落跑的', story: n => `丟煙霧彈溜走 ${n} 次` },
+    { key: 'mpUse', adj: '魔力用光光的', story: n => `花魔力重丟 ${n} 次` },
   ];
   const personal = s.players.map(p => {
     const topStat = STATS.slice().sort((a, b) => p.stats[b] - p.stats[a])[0];
@@ -787,12 +1094,12 @@ function makeEnding(s, now) {
       const mine = p.c[ft.key] || 0;
       if (!mine) continue;
       const avg = s.players.reduce((a, q) => a + (q.c[ft.key] || 0), 0) / s.players.length;
-      const sc = mine / Math.max(0.5, avg) + mine * 0.05;
+      const sc = mine / Math.max(0.5, avg) + Math.min(mine, 10) * 0.05;
       if (sc > bestScore) { bestScore = sc; best = ft; }
     }
     const adj = best ? best.adj : '平凡的';
     const title = `${adj}${STAT_TITLE[topStat]}勇者`;
-    const story = `${STAT_NAME[topStat]}最高（${p.stats[topStat]}）${best ? `，這局${best.story(p.c[best.key])}` : ''}。`;
+    const story = `${p.lv} 級，${STAT_NAME[topStat]}最高（${p.stats[topStat]}）${best ? `，這局${best.story(p.c[best.key])}` : ''}。`;
     return { pid: p.pid, title, story, rebirth: rebirthMods(p), marks: { ...p.marks } };
   });
   const bests = {};
@@ -849,7 +1156,13 @@ export function shiftDeadlines(s, dt) {
   if (s.lastMove) s.lastMove.at += dt;
 }
 
-export function setAI(s, pid, on) { const p = P(s, pid); if (p) p.isAI = on; }
+// AI 代理接手時：還沒選的成長擲骰也幫忙選
+export function setAI(s, pid, on) {
+  const p = P(s, pid);
+  if (!p) return;
+  p.isAI = on;
+  if (on) for (const g of p.growth.slice()) doGrow(s, pid, g.id, aiGrowPick(p, g));
+}
 
 // 目前輪到誰需要做什麼（給 UI 用）
 export function pendingFor(s, pid) {
@@ -859,12 +1172,15 @@ export function pendingFor(s, pid) {
     const pt = ev.parts.find(x => x.pid === pid);
     if (!pt) continue;
     if (ev.stage === 'potion' && !pt.decided) out.push({ type: 'potion', eid: ev.id });
+    if (ev.stage === 'adjust' && !pt.adjusted) out.push({ type: 'adjust', eid: ev.id });
     if (ev.stage === 'shop' && !pt.done) out.push({ type: 'shop', eid: ev.id });
     if (ev.stage === 'result' && ev.kind !== 'shop' && !pt.ack) out.push({ type: 'ack', eid: ev.id });
   }
+  const p = P(s, pid);
+  if (p?.growth.length) out.push({ type: 'grow' });
   if (s.gate && !s.gate.ok[pid]) out.push({ type: 'ok', gid: s.gate.id, kind: s.gate.kind });
   if (s.phase === 'vote' && s.vote && !s.vote.votes[pid]) out.push({ type: 'vote' });
   return out;
 }
 
-export { judgeValue };
+export { isFailTier, DMG_NAME };

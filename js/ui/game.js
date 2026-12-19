@@ -1,6 +1,9 @@
 // 遊戲畫面
-import { STATS, STAT_NAME, PAIRS, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf } from '../data.js';
-import { stepsFor, pullsFor, countFor, judgeValue, P } from '../engine.js';
+import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF } from '../data.js';
+import {
+  stepsFor, pullsFor, countFor, P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCost,
+  hpMax, mpMax, bonusOf, expToNext, priceFor, chanceAtLeast, tnBase, bossTn, isFailTier,
+} from '../engine.js';
 import { esc, nameTag, copyText, toast, h } from '../util.js';
 import { play } from '../audio.js';
 import { DiceTray } from './dice.js';
@@ -26,6 +29,7 @@ export class GameView {
           <div class="board-wrap"><div class="board"></div><div class="tokens"></div></div>
           <div class="dice-wrap"><canvas class="dice"></canvas></div>
           <div class="g-action"></div>
+          <div class="judge-wrap"><div class="jw-head"></div><canvas class="jdice"></canvas></div>
           <div class="g-events"></div>
         </div>
         <aside class="g-side"><div class="g-players"></div><div class="g-log"></div></aside>
@@ -34,6 +38,7 @@ export class GameView {
     </div>`;
     this.el = sel => root.querySelector(sel);
     this.tray = new DiceTray(this.el('canvas.dice'));
+    this.jtray = new DiceTray(this.el('canvas.jdice'));
     if (session.role !== 'solo') {
       this.chat = chatBox(session, (pid, name, color) => app.nameOf(pid, name, color));
       root.querySelector('.game').append(this.chat.el);
@@ -41,7 +46,7 @@ export class GameView {
     root.addEventListener('click', e => this.onClick(e));
     root.addEventListener('mouseover', e => { const b = e.target.closest('[data-hl]'); this.tray.highlight(b ? +b.dataset.hl : this.defaultHl()); });
     root.addEventListener('mouseout', e => { if (e.target.closest('[data-hl]')) this.tray.highlight(this.defaultHl()); });
-    this.onResize = () => { this.tray.resize(); this.cache.delete('tray'); this.update(); };
+    this.onResize = () => { this.tray.resize(); this.jtray.resize(); this.cache.delete('tray'); this.cache.delete('jtray'); this.update(); };
     window.addEventListener('resize', this.onResize);
     this.raf = requestAnimationFrame(() => this.tickTimers());
     this.update();
@@ -60,6 +65,7 @@ export class GameView {
     const gt = g.gate;
     if (!gt) return '';
     const waiting = g.players.filter(p => !p.isAI && !gt.ok[p.pid]);
+    if (this.me && !this.me.isAI && !gt.ok[this.s.myPid] && this.me.growth?.length) return `<div class="muted gate-wait">先選完上面的成長擲骰</div>`;
     if (this.me && !this.me.isAI && !gt.ok[this.s.myPid]) return `<button class="primary big-btn" data-ok="${gt.id}">${label}</button>`;
     return `<div class="muted gate-wait">${waiting.length ? `等 ${waiting.map(p => this.tag(p.pid)).join('')} 按下去…` : '馬上開始…'}</div>`;
   }
@@ -88,6 +94,7 @@ export class GameView {
     this.renderBoard(g);
     this.renderTray(g);
     this.renderAction(g);
+    this.renderJudge(g);
     this.renderEvents(g);
     this.renderPlayers(g);
     this.renderLog(g);
@@ -136,7 +143,7 @@ export class GameView {
       <div class="gt-stop">${g.stop.emoji} 第 ${g.stopNo} 站・${esc(g.stop.name)}</div>
       ${g.phase === 'final' || g.phase === 'ending' ? '<div class="gt-round">魔王城</div>' : `<div class="gt-round">回合 ${Math.min(g.round, g.stop.maxRounds)} / ${g.stop.maxRounds}</div>`}
       <div class="gt-phase">${phase}</div>
-      ${me ? `<div class="gt-me">💰 ${me.coins}</div>` : ''}
+      ${me ? `<div class="gt-me">Lv${me.lv} ❤️${me.hp}/${hpMax(me)} 🔷${me.mp}/${mpMax(me)} ${'⭐'.repeat(me.fate)}${me.fainted ? ' 💫' : ''} 💰 ${me.coins}</div>` : ''}
       ${this.s.room ? `<button class="small code-btn" data-copy="${this.s.room.code}" title="點一下複製邀請碼">邀請碼 ${this.s.room.code}</button>` : ''}
       <button class="small" data-act="exit">離開</button>`);
   }
@@ -226,7 +233,7 @@ export class GameView {
           return `<button class="pick-btn" data-pick="${v}" data-hl="${v}"><b class="pv">${v}</b><span>走 ${to - me.pos} 格 → 第 ${to} 格 ${where}</span>
             <small>${info}</small></button>`;
         }).join('');
-        html += `<div class="pick-me"><div class="label">輪到你了！選一顆自己的骰子（慢慢想，沒有限時）</div><div class="pick-btns">${btns}</div></div>`;
+        html += `<div class="pick-me"><div class="label">輪到你了！選一顆自己的骰子（慢慢想，沒有限時）${me.fainted ? '<br>💫 你昏倒了，這次不管選幾點都只能被拖著走 1 格，走完會醒來（體力回到一半）' : ''}</div><div class="pick-btns">${btns}</div></div>`;
       } else if (cur) {
         html += `<div class="pick-wait">等 ${this.tag(cur)} 選點數…</div>`;
         if (me?.arrived) html += '<div class="hint">你已經到終點了，回合結束時會擲骰加能力，但還是可能被拉進別人的事件。</div>';
@@ -238,9 +245,10 @@ export class GameView {
     }
     else if (g.phase === 'final' && g.final) {
       const fi = g.final;
-      html = `<div class="final-bar">😈 最後一戰 第 ${Math.min(fi.round + 1, 3)} / 3 回合　目前戰果 ${fi.rounds.map(r => `${EVENTS[r.defId].emoji}${TIER_NAME[r.tier]}`).join(' ') || '—'}</div>`;
-      if (fi.sub === 'roll') html += '<div class="pick-wait">大家擲骰，每人取自己出現最多的點數當骰數。</div>';
+      html = `<div class="final-bar">😈 最後一戰 第 ${Math.min(fi.round + 1, 3)} / 3 回合（目標值 ${bossTn(g)}，全隊合力）　目前戰果 ${fi.rounds.map(r => `${EVENTS[r.defId].emoji}${TIER_NAME[r.tier]}`).join(' ') || '—'}</div>`;
+      if (fi.sub === 'roll') html += '<div class="pick-wait">大家擲骰，每人取自己出現最多的點數當骰數（每多 1 顆 +2）。</div>';
     }
+    if (me?.growth?.length && g.phase !== 'stopEnd') html = this.growthBox(me) + html;
     this.set('.g-action', html);
   }
 
@@ -251,37 +259,117 @@ export class GameView {
     el.classList.toggle('split', g.events.length > 1);
   }
 
+  growthBox(me) {
+    return me.growth.map(gr => {
+      const ka = FACE_STAT[gr.a], kb = FACE_STAT[gr.b];
+      const btn = k => `<button class="grow-btn" data-grow="${gr.id}" data-k="${k}">${STAT_NAME[k]} ${me.stats[k]} → ${me.stats[k] + 1}${bonusOf(me.stats[k] + 1) > bonusOf(me.stats[k]) ? ' <small>加成 +1！</small>' : ''}</button>`;
+      return `<div class="grow-box"><div class="label">🌱 成長擲骰（${esc(gr.why)}）：擲出 <span class="die-chip">${gr.a}</span><span class="die-chip">${gr.b}</span>，選一項 +1</div>${btn(ka)}${btn(kb)}</div>`;
+    }).join('');
+  }
+
+  // 判定骰桌：顯示最近一個正在判定的事件
+  renderJudge(g) {
+    const wrap = this.el('.judge-wrap');
+    const list = g.events.filter(ev => ev.jroll);
+    const ev = list.find(e => e.parts.some(pt => pt.pid === this.s.myPid)) || list[list.length - 1];
+    wrap.classList.toggle('show', !!ev);
+    if (!ev) { this.cache.delete('jtray'); return; }
+    const def = EVENTS[ev.defId];
+    const head = `🎲 判定骰・${def.emoji} ${esc(def.name)}${ev.stage === 'jroll' ? '　大家一起丟！' : ''}`;
+    const hd = this.el('.jw-head'); if (hd.innerHTML !== head) hd.innerHTML = head;
+    const look = {};
+    for (const p of g.players) look[p.pid] = { fill: colorSolid(p.color), pip: '#fff' };
+    const players = ev.parts.filter(pt => pt.dice).map(pt => { const p = P(g, pt.pid); return { seat: p.seat, color: colorSolid(p.color), label: p.name + (p.pid === this.s.myPid ? '（你）' : '') }; });
+    const key = JSON.stringify([ev.jroll.id, ev.jroll.pos, players, ev.stage === 'jroll', this.jtray.W]);
+    if (this.cache.get('jtray') === key) return;
+    this.cache.set('jtray', key);
+    this.jtray.set({ dice: ev.jroll, look, players, rollId: ev.jroll.id, animate: ev.stage === 'jroll' });
+  }
+
+  // 一個人這次判定的說明：2D6 + 等級 + 能力÷3 + …
+  formula(g, ev, pt) {
+    const info = judgeInfo(g, ev, pt);
+    const parts = info.items.map(([n, v]) => `${esc(n)} ${v >= 0 ? '+' : '−'}${Math.abs(v)}`).join(' ');
+    const need = info.tn - info.base;
+    const pct = Math.round(chanceAtLeast(need) * 100);
+    return { info, text: `2D6 ${parts} ＝ 2D6 ${info.base >= 0 ? '+' : '−'} ${Math.abs(info.base)}，目標值 ${info.tn}，要擲 ${need} 以上（約 ${pct}%）` };
+  }
+
+  diceChips(d) { return d ? d.map(v => `<span class="die-chip">${v}</span>`).join('') : ''; }
+
   eventCard(g, ev) {
     const me = this.s.myPid;
     const mine = ev.parts.find(pt => pt.pid === me);
     const owner = P(g, ev.owner);
     if (ev.kind === 'shop') return this.shopCard(g, ev, mine);
     const def = EVENTS[ev.defId];
-    const atk = def.pair, dfs = PAIRS[def.pair];
-    const modeTxt = { pool: '合力挑戰（大家加總）', each: '各自判定', race: '搶先（骰數多的先出手）', free: '不用判定' }[def.mode];
-    const stage = { reveal: '翻開事件', potion: '決定要不要用藥水', result: '結果' }[ev.stage] || '';
-    const parts = ev.parts.map(pt => `<span class="ep">${this.tag(pt.pid)}<small>骰數 ${pt.count}${ev.stage === 'potion' ? (pt.decided ? ' ✓' : ' …') : ''}</small></span>`).join('');
-    const diffTxt = def.mode === 'free' ? '' : def.mode === 'pool' ? `難度 ${ev.diffShown || Math.round(ev.diff * (1 + 0.6 * (ev.parts.length - 1)))}（${ev.diff} × 人數調整）` : `難度 ${ev.diff}`;
+    const stage = { reveal: '翻開事件', potion: '決定要不要用藥水', jroll: '擲判定骰', adjust: '可以改骰子', result: '結果' }[ev.stage] || '';
+    // 事件說明
+    let meta = '';
+    if (def.type === 'free') meta = '不用判定・經驗 +1';
+    else if (def.type === 'fight') {
+      const m = def.monster;
+      const rs = m.race === 'goblin' ? '抗性全是 +0' : `抗性 ${['str', 'int', 'agi'].map(k => `${STAT_NAME[k]}${(m.resist[k] || 0) >= 0 ? '+' : ''}${m.resist[k] || 0}`).join(' ')}`;
+      const atk = 2 * ev.level + 6 + (m.race === 'goblin' ? 2 : 0);
+      meta = `<b>戰鬥</b>：每人照職業攻擊一次（戰士、騎士用力量，法師、僧侶用智慧，遊俠、盜賊用敏捷）・${rs}・攻擊力 ${atk}，${DMG_NAME[m.dmg]}傷害（${STAT_NAME[m.dmg]}÷3 減傷${m.dmg === 'spi' ? '，先扣魔力' : ''}）・獎勵看全隊最好的結果，不是大成功的人都會受傷`;
+      if (m.race) meta += `<br><small>🧬 ${esc(RACE_TRAITS[m.race])}</small>`;
+    } else if (def.type === 'crisis') {
+      meta = `<b>危機</b>：用 <b>${STAT_NAME[def.stat]}</b> 判定，躲過拿經驗；失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}`}・被拉進來的人目標值 −2`;
+    } else {
+      const modeTxt = { pool: '合力（最高的人當代表，其他人差 4 以內每人幫 +1）', each: '各自判定', race: '搶先（骰數多的先出手）' }[def.mode];
+      meta = `<b>挑戰</b>：用 <b>${STAT_NAME[def.stat]}</b>・${modeTxt}`;
+      if (def.nature === 'bad' && def.mode !== 'pool') meta += `・被拉進來的人做 ${STAT_NAME[PAIR_OF[def.stat]]} 危機判定（目標值 −2）`;
+    }
+    if (def.type !== 'free') meta += `・目標值 <b>${ev.tn}</b>`;
+    const parts = ev.parts.map(pt => {
+      let st = `骰數 ${pt.count}`;
+      if (ev.stage === 'potion') st += pt.decided ? ' ✓' : ' …';
+      if (ev.stage === 'adjust' && pt.dice) st = `${pt.dice.join('+')} ${pt.adjusted ? '✓' : '…'}`;
+      return `<span class="ep">${this.tag(pt.pid)}<small>${st}</small></span>`;
+    }).join('');
     let body = '';
+    const meP = P(g, me);
     if (ev.stage === 'potion' && mine && !mine.decided) {
-      const meP = P(g, me);
-      const val = judgeValue(g, ev, mine, atk);
+      const f = this.formula(g, ev, mine);
       const pots = meP.potions.map((id, i) => {
         const pdef = POTIONS[id];
         const dis = id === 'p_smoke' && ev.owner === me;
-        const useful = pdef.stat ? (pdef.stat === atk || pdef.stat === dfs) : true;
+        const useful = pdef.stat ? pdef.stat === f.info.stat : true;
         return `<button class="pot ${useful ? '' : 'meh'}" data-potion="${id}" data-eid="${ev.id}" data-i="${i}" ${dis ? 'disabled' : ''} title="${esc(pdef.desc)}">${pdef.emoji} ${pdef.name}</button>`;
       }).join('');
-      body += `<div class="ev-me">你的${STAT_NAME[atk]}判定值 <b>${val}</b>（${STAT_NAME[atk]} ${meP.stats[atk]} ＋ 骰數 ${mine.count}×${RULES.DIE_BONUS}）
+      body += `<div class="ev-me">你這次用 <b>${STAT_NAME[f.info.stat]}</b>：${f.text}
         <div class="pots">${pots}<button class="pot none" data-potion="" data-eid="${ev.id}">不用</button></div></div>`;
-    } else if (ev.stage === 'potion' && mine) body += '<div class="ev-me muted">你決定好了，等其他人…</div>';
+    } else if (ev.stage === 'potion' && mine) {
+      body += `<div class="ev-me muted">${this.formula(g, ev, mine).text}<br>等其他人決定藥水…</div>`;
+    }
+    if (ev.stage === 'jroll') body += '<div class="ev-me muted">🎲 大家在判定骰桌上一起丟 2 顆判定骰…</div>';
+    if (ev.stage === 'adjust') {
+      const rows = ev.parts.filter(pt => pt.dice).map(pt => {
+        const t = partTier(g, ev, pt), tot = partTotal(g, ev, pt), tn = judgeInfo(g, ev, pt).tn;
+        return `<div class="er ${pt.pid === me ? 'me' : ''}">${this.tag(pt.pid)} ${this.diceChips(pt.dice)} <small>${tot} / ${tn}</small><span class="tb tier-${t}">${TIER_NAME[t]}</span>${pt.fear && !pt.fear.ok ? '<small>😱 嚇到了，不能用魔力</small>' : ''}${pt.adjusted ? '<small>✓</small>' : ''}</div>`;
+      }).join('');
+      body += rows;
+      if (mine && mine.dice && !mine.adjusted) {
+        const cost = rerollCost(ev.level);
+        const ft = fateTier(g, ev, mine);
+        const rr = canReroll(g, ev, mine);
+        const btns = mine.dice.map((v, k) => `<button class="small" data-reroll="${k}" data-eid="${ev.id}" ${rr ? '' : 'disabled'}>🔷 花 ${cost} 魔力重丟 ${v}</button>`).join('')
+          + `<button class="small" data-fate="${ev.id}" ${canFate(g, ev, mine) ? '' : 'disabled'}>⭐ 命運變轉（翻成 ${mine.dice.map(v => 7 - v).join('+')}，會變${TIER_NAME[ft]}）</button>`
+          + `<button class="primary small" data-adjdone="${ev.id}">就這樣</button>`;
+        body += `<div class="ev-me">要改骰子嗎？魔力 ${meP.mp}${mine.noMp ? '（這場嚇到了，不能用魔力）' : ''}・命運變轉剩 ${meP.fate} 次（每站 1 次）<div class="pots">${btns}</div></div>`;
+      } else if (mine && !mine.adjusted) body += '';
+      else if (mine) body += '<div class="ev-me muted">你決定好了，等其他人…</div>';
+    }
     if (ev.stage === 'result' && ev.results) {
-      const group = def.mode === 'pool' ? `<div class="ev-tier tier-${ev.groupTier}">${TIER_NAME[ev.groupTier]}！<small>合計 ${ev.total} ÷ 難度 ${ev.diffShown}</small></div>` : '';
+      let group = '';
+      if (def.mode === 'pool' && ev.pool) group = `<div class="ev-tier tier-${ev.groupTier}">${TIER_NAME[ev.groupTier]}！<small>代表 ${esc(P(g, ev.pool.rep).name)} 加上 ${ev.pool.helpers} 個幫手 ＝ ${ev.pool.val} / ${ev.tn}</small></div>`;
+      else if (def.type === 'fight') group = `<div class="ev-tier tier-${ev.groupTier}">全隊最好：${TIER_NAME[ev.groupTier]}${isFailTier(ev.groupTier) ? '（全部失敗，各自照自己的結果）' : '，大家都拿這個獎勵'}</div>`;
       const rows = ev.results.map(r => `<div class="er ${r.pid === me ? 'me' : ''}">${this.tag(r.pid)}
+        ${this.diceChips(r.dice)}
         <span class="tb tier-${r.tier}">${TIER_NAME[r.tier]}</span>
-        ${r.val != null && def.mode !== 'pool' ? `<small>${r.val}/${ev.diff}</small>` : ''}
+        ${r.reward && r.reward !== r.tier ? `<small>拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}
+        ${r.val != null ? `<small>${STAT_NAME[r.stat]} ${r.val}/${r.tn}${r.role === 'crisis' && def.type !== 'crisis' ? '（危機判定）' : ''}</small>` : ''}
         ${r.potion ? `<small>${POTIONS[r.potion].emoji}</small>` : ''}
-        ${r.defended ? `<small class="def">${STAT_NAME[dfs]}減損</small>` : ''}
         <div class="er-t">${esc(r.text)}</div>
         ${r.changes.length ? `<div class="er-c">${r.changes.map(esc).join('、')}</div>` : ''}</div>`).join('');
       body += group + rows;
@@ -292,12 +380,10 @@ export class GameView {
         body += `<div class="ev-ack muted">${left.length ? `等 ${left.map(pt => this.tag(pt.pid)).join('')} 看完…` : ''}</div>`;
       }
     }
-    const tEnd = '';
     return `<div class="ev-card ${ev.boss ? 'boss' : ''} ${mine ? 'mine' : ''} stage-${ev.stage}">
       <div class="ev-head"><span class="ev-emoji">${def.emoji}</span><b>${esc(def.name)}</b>${ev.boss ? '' : `<small>${esc(owner.name)} 的事件</small>`}<span class="ev-stage">${stage}</span></div>
-      ${tEnd}
       <div class="ev-intro">${esc(def.intro)}</div>
-      <div class="ev-meta">${def.mode === 'free' ? '' : `判定 <b>${STAT_NAME[atk]}</b>，失敗時用 <b>${STAT_NAME[dfs]}</b> 減損 · `}${modeTxt}${diffTxt ? ` · ${diffTxt}` : ''}</div>
+      <div class="ev-meta">${meta}</div>
       <div class="ev-parts">${parts}</div>
       ${body}</div>`;
   }
@@ -310,9 +396,10 @@ export class GameView {
       const d = o.kind === 'potion' ? POTIONS[o.id] : RELICS[o.id];
       const owned = o.kind === 'relic' && meP?.relics.includes(o.id);
       const full = o.kind === 'potion' && meP?.potions.length >= RULES.MAX_POTIONS;
-      const can = canShop && meP.coins >= o.price && !owned && !full;
+      const price = meP ? priceFor(meP, o) : o.price;
+      const can = canShop && meP.coins >= price && !owned && !full;
       return `<div class="si ${o.kind}"><span class="si-e">${d.emoji}</span><b>${d.name}</b><small>${o.kind === 'relic' ? '遺物' : '藥水'} · ${esc(d.desc)}</small>
-        ${canShop ? `<button class="small" data-buy="${i}" data-eid="${ev.id}" ${can ? '' : 'disabled'}>${owned ? '已有' : full ? '滿了' : `買 💰${o.price}`}</button>` : `<span class="price">💰${o.price}</span>`}</div>`;
+        ${canShop ? `<button class="small" data-buy="${i}" data-eid="${ev.id}" ${can ? '' : 'disabled'}>${owned ? '已有' : full ? '滿了' : `買 💰${price}`}</button>` : `<span class="price">💰${price}</span>`}</div>`;
     }).join('');
     const who = ev.parts.map(pt => `<span class="ep">${this.tag(pt.pid)}<small>${pt.bought.length ? pt.bought.map(b => (b.kind === 'potion' ? POTIONS[b.id] : RELICS[b.id]).emoji).join('') : ''}${pt.done ? ' ✓' : ''}</small></span>`).join('');
     return `<div class="ev-card shop ${mine ? 'mine' : ''}">
@@ -324,14 +411,18 @@ export class GameView {
 
   renderPlayers(g) {
     const html = g.players.map(p => {
-      const stats = STATS.map(k => `<span class="ps" title="${STAT_NAME[k]}">${STAT_NAME[k][0]}<b>${p.stats[k]}</b></span>`).join('');
+      const stats = STATS.map(k => `<span class="ps" title="${STAT_NAME[k]} ${p.stats[k]}，判定加成 +${bonusOf(p.stats[k])}">${STAT_NAME[k][0]}<b>${p.stats[k]}</b><i>+${bonusOf(p.stats[k])}</i></span>`).join('');
       const pots = p.potions.map(id => `<span title="${esc(POTIONS[id].name + '：' + POTIONS[id].desc)}">${POTIONS[id].emoji}</span>`).join('');
       const rels = p.relics.map(id => `<span title="${esc(RELICS[id].name + '：' + RELICS[id].desc)}">${RELICS[id].emoji}</span>`).join('');
       const member = this.s.room?.members.find(m => m.pid === p.pid);
       const off = member && !member.connected && !p.isAI;
+      const hm = hpMax(p), mm = mpMax(p), nx = expToNext(p);
+      const bar = (cls, v, max, label) => `<div class="bar ${cls}" title="${label} ${v}/${max}"><i style="width:${Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))}%"></i><span>${label} ${v}/${max}</span></div>`;
       return `<div class="pc ${p.pid === this.s.myPid ? 'me' : ''}" style="--pc:${colorSolid(p.color)}">
-        <div class="pc-h">${this.tag(p.pid)}${p.job ? `<span class="badge job">${JOBS[p.job].emoji}${JOBS[p.job].name}</span>` : ''}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}
+        <div class="pc-h">${this.tag(p.pid)}${p.job ? `<span class="badge job">${JOBS[p.job].emoji}${JOBS[p.job].name}</span>` : ''}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}${p.fainted ? '<span class="badge off">昏倒</span>' : ''}
         <span class="pc-pos">${p.arrived ? `🏁${p.arrivedOrder}` : `第 ${p.pos} 格`}</span><span class="pc-coin">💰${p.coins}</span></div>
+        <div class="pc-lv"><b>Lv${p.lv}</b> <small>經驗 ${p.exp}${nx ? ` / ${nx}` : '（滿級）'}</small> <span title="命運變轉：兩顆判定骰翻面，每站 1 次">${'⭐'.repeat(p.fate) || '<small>☆</small>'}</span></div>
+        <div class="pc-bars">${bar('hp', p.hp, hm, '體力')}${bar('mp', p.mp, mm, '魔力')}</div>
         <div class="pc-stats">${stats}</div>
         <div class="pc-items">${pots || '<small>沒有藥水</small>'}<span class="sep"></span>${rels}</div></div>`;
     }).join('');
@@ -346,12 +437,13 @@ export class GameView {
     let html = '';
     const pz = this.s.room?.pause;
     if (pz && this.s.role !== 'solo') html = this.pauseOverlay(g, pz);
-    else if (g.phase === 'stopIntro') html = `<div class="ov-card intro"><div class="big-emoji">${g.stop.emoji}</div><h2>第 ${g.stopNo} 站</h2><h1>${esc(g.stop.name)}</h1><p>${g.stop.maxRounds} 回合內走到終點 🏁</p>${this.gateBox(g, '出發！')}</div>`;
+    else if (g.phase === 'stopIntro') html = `<div class="ov-card intro"><div class="big-emoji">${g.stop.emoji}</div><h2>第 ${g.stopNo} 站</h2><h1>${esc(g.stop.name)}</h1><p>${g.stop.maxRounds} 回合內走到終點 🏁</p><p class="muted">這站的目標值 ${tnBase(g)}（12 + 第 ${g.stopNo} 站${g.stop.diff ? `，地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : ''}${g.factions.demon >= 50 ? '，魔王軍 +' + (g.factions.demon >= 65 ? 2 : 1) : ''}）・體力、魔力回滿，命運變轉回復 1 次</p>${this.gateBox(g, '出發！')}</div>`;
     else if (g.phase === 'stopEnd') {
-      const rows = g.stopSummary.players.map(x => `<li>${this.tag(x.pid)} ${x.arrived ? `第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}</li>`).join('');
-      html = `<div class="ov-card"><h2>${g.stopSummary.emoji} ${esc(g.stopSummary.name)} 結束</h2><ul class="plain">${rows}</ul><p class="muted">世界在你們看不到的地方悄悄變化……</p>${this.gateBox(g, '繼續')}</div>`;
+      const rows = g.stopSummary.players.map(x => { const p = P(g, x.pid); return `<li>${this.tag(x.pid)} ${x.arrived ? `第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}・經驗 +${x.exp ?? 0}・Lv${p.lv}${p.growth.length ? '・選成長中…' : ''}</li>`; }).join('');
+      const grow = this.me?.growth?.length ? this.growthBox(this.me) : '';
+      html = `<div class="ov-card"><h2>${g.stopSummary.emoji} ${esc(g.stopSummary.name)} 結束</h2><ul class="plain">${rows}</ul>${grow}<p class="muted">世界在你們看不到的地方悄悄變化……</p>${this.gateBox(g, '繼續')}</div>`;
     } else if (g.phase === 'vote' && g.vote) html = this.voteOverlay(g);
-    else if (g.phase === 'final' && g.final?.sub === 'intro' && g.final.round === 0) html = '<div class="ov-card boss"><div class="big-emoji">😈</div><h1>魔王出現了！</h1><p>最後一戰在魔王城。三回合全隊合力，看能打出什麼結局。</p>' + this.gateBox(g, '開打！') + '</div>';
+    else if (g.phase === 'final' && g.final?.sub === 'intro' && g.final.round === 0) html = '<div class="ov-card boss"><div class="big-emoji">😈</div><h1>魔王出現了！</h1><p>最後一戰在魔王城。三回合全隊合力（目標值 ' + bossTn(g) + '），看能打出什麼結局。體力、魔力回滿。</p>' + this.gateBox(g, '開打！') + '</div>';
     else if (g.phase === 'ending' && g.ending) html = this.endingOverlay(g);
     const el = this.set('.g-overlay', html);
     el.classList.toggle('show', !!html);
@@ -396,7 +488,7 @@ export class GameView {
       const crowns = STATS.filter(k => e.bests[k].includes(x.pid)).map(k => STAT_NAME[k]).join('、');
       return `<div class="end-p ${x.pid === this.s.myPid ? 'me' : ''}">${this.tag(x.pid)}<b class="end-title">「${esc(x.title)}」</b><div>${esc(x.story)}</div>
         ${crowns ? `<small>👑 ${crowns} 第一名</small>` : ''}
-        <div class="stats-mini">${STATS.map(k => `${STAT_NAME[k]} ${p.stats[k]}`).join(' · ')}</div></div>`;
+        <div class="stats-mini">Lv${p.lv} · ${STATS.map(k => `${STAT_NAME[k]} ${p.stats[k]}`).join(' · ')}</div></div>`;
     }).join('');
     const mine = e.personal.find(x => x.pid === this.s.myPid);
     const me = this.me;
@@ -422,6 +514,10 @@ export class GameView {
     if (d.copy) { copyText(d.copy).then(() => toast('已複製邀請碼')); return; }
     if (d.pick) { play('click'); this.s.act({ type: 'pick', value: +d.pick }); return; }
     if (d.potion !== undefined && d.eid) { play('click'); this.s.act({ type: 'potion', eid: +d.eid, potion: d.potion || null }); return; }
+    if (d.reroll !== undefined && d.eid) { play('roll'); this.s.act({ type: 'reroll', eid: +d.eid, k: +d.reroll }); return; }
+    if (d.fate) { play('great'); this.s.act({ type: 'fate', eid: +d.fate }); return; }
+    if (d.adjdone) { play('click'); this.s.act({ type: 'adjustDone', eid: +d.adjdone }); return; }
+    if (d.grow) { play('good'); this.s.act({ type: 'grow', gid: +d.grow, k: d.k }); return; }
     if (d.buy !== undefined && d.eid) { play('coin'); this.s.act({ type: 'buy', eid: +d.eid, idx: +d.buy }); return; }
     if (d.shopdone) { play('click'); this.s.act({ type: 'shopDone', eid: +d.shopdone }); return; }
     if (d.ok) { play('click'); this.s.act({ type: 'ok', gid: +d.ok }); return; }
