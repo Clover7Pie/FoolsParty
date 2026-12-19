@@ -554,3 +554,4 @@ canvas.jdice { position: absolute; inset: 0; width: 100%; height: 100%; display:
 .ov-card .end-list { display: block; }
 .ov-card .end-p { margin-bottom: 8px; }
 .ov-card .countdown { font-size: 90px; }
+.g-col .corner { align-self: stretch; grid-column: auto; grid-row: auto; }
