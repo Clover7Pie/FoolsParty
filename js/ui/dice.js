@@ -44,7 +44,7 @@ export class DiceTray {
     this.resize();
   }
   resize() {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (window.devicePixelRatio || 1) * (window.__stageScale || 1); // 整個畫面會縮放，畫布解析度跟著調
     const w = this.canvas.clientWidth || 600, hgt = this.canvas.clientHeight || 240;
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(hgt * dpr)) {
       this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(hgt * dpr);

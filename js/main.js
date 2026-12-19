@@ -5,9 +5,20 @@ import { settings, applySettings, unlock, play } from './audio.js';
 import { LocalSession, HostSession, GuestSession, versionAdvice } from './session.js';
 import { nameInput, colorPicker, charPanel, arenaPanel, chatBox, loadChar, saveChar } from './ui/widgets.js';
 import { GameView } from './ui/game.js';
+import { Pager } from './ui/pager.js';
 
 const root = document.getElementById('app');
 const cursorsEl = document.getElementById('cursors');
+
+// v0.4.0：整個遊戲是一張 1440×810（16:9）的固定畫面，視窗大小變了就整體縮放，不用捲動。
+export const STAGE_W = 1440, STAGE_H = 810;
+function fitStage() {
+  const s = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H) || 1;
+  window.__stageScale = s;
+  root.style.setProperty('--s', s);
+}
+fitStage();
+window.addEventListener('resize', fitStage); // 要比遊戲畫面的 resize 先跑
 
 const saved = store.get('me', {});
 const me = {
@@ -44,9 +55,11 @@ const app = {
 
   header() {
     const el = h(`<header class="app-head"><h1>${GAME_NAME} <small>${VERSION}</small></h1><div class="settings">
+      <button class="small" data-howto>📖 怎麼玩</button>
       <label title="背景音樂"><input type="checkbox" data-set="music" ${settings.music ? 'checked' : ''}> 🎵 音樂</label>
       <label title="音效"><input type="checkbox" data-set="sfx" ${settings.sfx ? 'checked' : ''}> 🔊 音效</label></div></header>`);
     el.addEventListener('change', e => { const k = e.target.dataset.set; if (k) { settings[k] = e.target.checked; applySettings(); unlock(); } });
+    el.querySelector('[data-howto]').addEventListener('click', () => { play('click'); showHowto(); });
     return el;
   },
 
@@ -57,7 +70,8 @@ const app = {
     this.fromMulti = false;
     const el = h(`<div class="lobby"></div>`);
     el.append(this.header());
-    const top = h(`<div class="lobby-top"><div class="panel id-box"><h3>遊戲 ID</h3></div>
+    // 三欄排成一頁：左邊 ID 和開始按鈕、中間創角色、右邊事件試玩場
+    const top = h(`<div class="lobby-col"><div class="panel id-box"><h3>遊戲 ID</h3></div>
       <div class="panel lobby-btns">
         <button class="primary big" data-a="solo">單人開始遊戲</button>
         <button class="big" data-a="host">創建房間（房主）</button>
@@ -68,10 +82,9 @@ const app = {
     idBox.append(nameInput(me.name, v => { me.name = v; saveMe(); }));
     const cp = () => colorPicker(me.color, [], c => { me.color = c; saveMe(); idBox.querySelector('.colors').replaceWith(cp()); });
     idBox.append(cp());
-    el.append(top);
-    const panels = h(`<div class="lobby-panels"></div>`);
-    panels.append(charPanel(me.char, c => { me.char = c; }), arenaPanel(() => me.char));
-    el.append(panels, howto());
+    const grid = h(`<div class="lobby-grid"></div>`);
+    grid.append(top, charPanel(me.char, c => { me.char = c; }), arenaPanel(() => me.char));
+    el.append(grid);
     root.append(el);
     const codeIn = top.querySelector('.code-input');
     codeIn.value = store.get('lastCode', '') || '';
@@ -186,19 +199,20 @@ const app = {
     this.screen = 'room';
     const el = h(`<div class="room"></div>`);
     el.append(this.header());
-    const top = h(`<div class="room-top"><div class="code-box">邀請碼 <button class="code-btn big" data-copy>${s.room.code}</button><small>點一下複製</small></div>
-      <button data-a="exit">退出房間</button></div>`);
+    // 三欄排成一頁：左邊房間（邀請碼、玩家、自己的設定、聊天）、中間創角色、右邊事件試玩場
+    const col = h(`<div class="lobby-col room-col"></div>`);
+    const top = h(`<div class="room-top panel"><div class="code-box">邀請碼 <button class="code-btn big" data-copy>${s.room.code}</button><small>點一下複製</small></div>
+      <button class="small" data-a="exit">退出房間</button></div>`);
     const main = h(`<div class="room-main"><section class="panel members"><h3>玩家</h3><div class="mlist"></div></section>
-      <section class="panel my"><h3>你的 ID 和顏色</h3><div class="my-name"></div><div class="my-colors"></div>
+      <section class="panel my"><div class="my-name"></div><div class="my-colors"></div>
       <div class="fill-ai"></div><button class="ready-btn big"></button></section></div>`);
     const myM = () => s.room.members.find(m => m.pid === s.myPid);
     main.querySelector('.my-name').append(nameInput(myM()?.name || me.name, v => { me.name = v; saveMe(); s.setName(v); }));
-    el.append(top, main);
-    const panels = h(`<div class="lobby-panels"></div>`);
-    panels.append(charPanel(me.char, c => { me.char = c; s.setChar(c); }), arenaPanel(() => me.char));
-    el.append(panels);
     this.roomChat = chatBox(s, (pid, name, color) => this.nameOf(pid, name, color));
-    el.append(this.roomChat.el);
+    col.append(top, main, this.roomChat.el);
+    const grid = h(`<div class="lobby-grid"></div>`);
+    grid.append(col, charPanel(me.char, c => { me.char = c; s.setChar(c); }), arenaPanel(() => me.char));
+    el.append(grid);
     el.append(h(`<div class="room-cd"></div>`));
     root.append(el);
     // 同步一次自己的角色（可能在大廳改過）
@@ -221,7 +235,8 @@ const app = {
     let last = 0;
     el.addEventListener('mousemove', e => {
       const n = performance.now(); if (n - last < 60) return; last = n;
-      s.cursor(e.clientX / innerWidth, (e.clientY + scrollY) / document.documentElement.scrollHeight);
+      const r = root.getBoundingClientRect();
+      s.cursor((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
     });
     // 倒數
     let lastN = null;
@@ -277,8 +292,9 @@ const app = {
     const label = c.querySelector('span');
     label.textContent = m.name + (nameSuffixes(this.session.room.members)[pid] || '');
     label.style.background = col?.css || '#333';
-    c.style.left = `${x * innerWidth}px`;
-    c.style.top = `${y * document.documentElement.scrollHeight}px`;
+    const r = root.getBoundingClientRect();
+    c.style.left = `${r.left + x * r.width}px`;
+    c.style.top = `${r.top + y * r.height}px`;
     c.dataset.t = Date.now();
   },
 
@@ -292,9 +308,8 @@ const app = {
 
 setInterval(() => { for (const c of [...cursorsEl.children]) if (Date.now() - +c.dataset.t > 6000) c.remove(); }, 2000);
 
-function howto() {
-  return h(`<section class="panel howto"><h3>怎麼玩</h3><ul>
-    <li>大家是一支<b>勇者團</b>，一起旅行到魔王出現、打完最後一戰，看會走到哪個結局。沒有輸贏。</li>
+// 怎麼玩：按大廳右上角的按鈕才彈出來，字多就分頁
+const HOWTO = `<li>大家是一支<b>勇者團</b>，一起旅行到魔王出現、打完最後一戰，看會走到哪個結局。沒有輸贏。</li>
     <li>先<b>選職業</b>：主打的能力 14、配對的能力 10、其他 6，再自由分配 12 點（每項最多 17）。戰士、騎士用力量打怪，法師、僧侶用智慧，遊俠、盜賊用敏捷。</li>
     <li>每回合大家<b>一起擲骰</b>：每人從自己那一邊把 2 顆骰子丟上桌。桌上的 2 顆<b>共用骰</b>（金框）一直留著，被撞到才會翻成新點數。</li>
     <li><b>落後的人先選</b>：從自己的骰子挑一個點數，走那麼多格，事件結束才換下一個人選。後面的人可以選一樣的點數。</li>
@@ -304,8 +319,15 @@ function howto() {
     <li>事件有三種：<b>挑戰</b>用指定能力；<b>戰鬥</b>每人照職業攻擊（目標值多 2），獎勵看全隊最好的結果，不是大成功的人都會受傷；<b>危機</b>用耐力、精神或靈巧躲。被拉進別人的壞事件只做危機判定。</li>
     <li>事件給<b>經驗</b>和金幣，大約每站升 1 級：所有判定 +1，單數級主能力 +1、雙數級配對能力 +1。每站結束丟 2 顆<b>成長骰</b>，選一項能力 +1。體力歸零會昏倒，下次只能走 1 格。</li>
     <li>每站 ${RULES.ROUNDS} 回合，結束後全隊看傳聞<b>投票</b>選下一站。世界上的勢力會在背後偷偷變化。</li>
-    <li>結局後角色會<b>轉生</b>：這局的大成功、大失敗會留下加減（每項最多 ±3），跟著角色走，換職業也一樣。</li>
-  </ul></section>`);
+    <li>結局後角色會<b>轉生</b>：這局的大成功、大失敗會留下加減（每項最多 ±3），跟著角色走，換職業也一樣。</li>`;
+function showHowto() {
+  const old = root.querySelector('.modal'); if (old) old.remove();
+  const m = h(`<div class="modal show"><div class="ov-card wide howto"><button class="small modal-x" data-close>✕ 關閉</button><h2>怎麼玩</h2><div class="ov-pager"></div></div></div>`);
+  root.append(m);
+  const pager = new Pager(m.querySelector('.ov-pager'), { fit: 'auto', maxH: 560 });
+  const blocks = [...h(`<ul>${HOWTO}</ul>`).children].map(li => `<div class="howto-li">${li.innerHTML}</div>`);
+  pager.update('howto', [{ id: 'a', blocks }]);
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) { play('click'); m.remove(); } });
 }
 
 app.showLobby();
