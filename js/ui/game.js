@@ -9,6 +9,8 @@ import { play } from '../audio.js';
 import { DiceTray } from './dice.js';
 import { chatBox, loadChar, saveChar } from './widgets.js';
 import { VERSION } from '../version.js';
+import { jobFace, ART_CREDIT } from '../art.js';
+import { sceneHtml } from './scene.js';
 
 const COLS = 7;
 function cellOf(i) {
@@ -22,17 +24,23 @@ export class GameView {
     this.root = root; this.s = session; this.app = app;
     this.cache = new Map();
     this.prev = { diceId: null, turn: false, moveId: null, results: new Set(), phase: null, saved: false, countdownBeep: null };
+    this.sceneHidden = new Set(); // 玩家自己收起來的事件畫面（事件 id）
+    this.sceneShown = new Set(); // 輪到自己選點數時自動收起，但玩家又打開的事件
     root.innerHTML = `<div class="game">
       <header class="g-top"></header>
       <div class="g-main">
         <div class="g-left">
-          <div class="board-wrap"><div class="board"></div><div class="tokens"></div></div>
+          <div class="board-stage">
+            <div class="corner c0"></div><div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div>
+            <div class="board-wrap"><div class="board"></div><div class="tokens"></div></div>
+            <div class="scene-pop"></div>
+          </div>
           <div class="dice-wrap"><canvas class="dice"></canvas></div>
           <div class="g-action"></div>
           <div class="judge-wrap"><div class="jw-head"></div><canvas class="jdice"></canvas></div>
           <div class="g-events"></div>
         </div>
-        <aside class="g-side"><div class="g-players"></div><div class="g-log"></div></aside>
+        <aside class="g-side"><div class="g-players"></div><div class="g-log"></div><div class="g-credit">${esc(ART_CREDIT)}</div></aside>
       </div>
       <div class="g-overlay"></div>
     </div>`;
@@ -92,6 +100,8 @@ export class GameView {
     this.sounds(g);
     this.renderTop(g);
     this.renderBoard(g);
+    this.renderCorners(g);
+    this.renderScene(g);
     this.renderTray(g);
     this.renderAction(g);
     this.renderJudge(g);
@@ -188,6 +198,64 @@ export class GameView {
         t.style.top = `${sq.offsetTop + sq.offsetHeight - 26 - Math.floor(k / 2) * 18}px`;
       }
     }
+  }
+
+  // 四角頭像：照座位順序放在棋盤四個角落
+  renderCorners(g) {
+    const ev = this.featuredEvent(g);
+    const inEv = new Set(ev ? ev.parts.map(pt => pt.pid) : []);
+    const cur = g.phase === 'pick' && g.pick ? g.pick.order[g.pick.idx] : null;
+    for (let i = 0; i < 4; i++) {
+      const p = g.players[i];
+      let html = '';
+      if (p) {
+        const face = jobFace(p.job);
+        const job = JOBS[p.job];
+        const hm = hpMax(p), mm = mpMax(p);
+        const pct = (v, m) => Math.max(0, Math.min(100, (v / Math.max(1, m)) * 100));
+        html = `<div class="cn ${p.pid === this.s.myPid ? 'me' : ''} ${inEv.has(p.pid) ? 'in-ev' : ''} ${cur === p.pid ? 'turn' : ''} ${p.fainted ? 'faint' : ''}" style="--pc:${colorSolid(p.color)}">
+          ${face ? `<img src="${face}" alt="" draggable="false">` : `<div class="cn-noart">${esc(p.name.slice(0, 1))}</div>`}
+          <div class="cn-tag"><b>${esc(p.name)}${p.pid === this.s.myPid ? '（你）' : ''}</b><small>${job ? job.name : ''} Lv${p.lv}</small>
+            <div class="cn-bars"><i class="hp" style="width:${pct(p.hp, hm)}%"></i></div><div class="cn-bars"><i class="mp" style="width:${pct(p.mp, mm)}%"></i></div></div>
+          ${p.fainted ? '<span class="cn-badge">💫</span>' : cur === p.pid ? '<span class="cn-badge">▶</span>' : ''}</div>`;
+      }
+      this.set(`.corner.c${i}`, html);
+    }
+  }
+
+  // 畫面上要演的事件：有自己的那個優先，不然就第一個
+  featuredEvent(g) {
+    return g.events.find(ev => ev.parts.some(pt => pt.pid === this.s.myPid)) || g.events[0] || null;
+  }
+
+  // 事件畫面：事件開始時從棋盤上方彈出來，演出被捲進來的角色和怪物或商店
+  renderScene(g) {
+    const ev = this.featuredEvent(g);
+    let html = '';
+    if (ev) {
+      const pk = g.pick;
+      const myPickTurn = g.phase === 'pick' && pk && pk.order[pk.idx] === this.s.myPid && g.turnMode === 'simul';
+      const hidden = this.sceneHidden.has(ev.id) || (myPickTurn && !this.sceneShown.has(ev.id));
+      const heroes = ev.parts.map(pt => P(g, pt.pid)).filter(Boolean).map(p => ({ name: p.name, color: p.color, job: p.job }));
+      const owner = P(g, ev.owner);
+      const locId = g.phase === 'final' || ev.boss ? 'final' : g.stop.locId;
+      if (hidden) html = `<button class="sc-show" data-scene="show" data-sid="${ev.id}">▼ 顯示事件畫面</button>`;
+      else if (ev.kind === 'shop') {
+        html = sceneHtml({ locId, kind: 'shop', heroes, emoji: '🛒', title: '商店', sub: owner ? `${owner.name} 踩到的・大家一起逛` : '', toggle: `<button class="sc-hide" data-scene="hide" data-sid="${ev.id}" title="收起事件畫面">▲ 收起</button>` });
+      } else {
+        const def = EVENTS[ev.defId];
+        const tier = ev.stage === 'result' ? (ev.groupTier || ev.results?.find(r => r.pid === this.s.myPid)?.tier || ev.results?.[0]?.tier) : null;
+        html = sceneHtml({
+          locId, kind: def.type === 'fight' ? 'fight' : 'event', boss: !!ev.boss, defId: ev.defId, heroes,
+          emoji: def.emoji, title: def.name, sub: ev.boss ? '最後一戰' : owner ? `${owner.name} 的事件` : '',
+          tier, tierName: tier ? `${TIER_NAME[tier]}！` : '',
+          toggle: `<button class="sc-hide" data-scene="hide" data-sid="${ev.id}" title="收起事件畫面">▲ 收起</button>`,
+        });
+      }
+      html = `<div class="sp-in ${hidden ? 'tab' : ''}" data-ev="${ev.id}">${html}</div>`;
+    }
+    const el = this.set('.scene-pop', html);
+    el.classList.toggle('show', !!html);
   }
 
   renderTray(g) {
@@ -512,6 +580,7 @@ export class GameView {
     if (!b) return;
     const d = b.dataset;
     if (d.copy) { copyText(d.copy).then(() => toast('已複製邀請碼')); return; }
+    if (d.scene) { const id = +d.sid; if (d.scene === 'hide') { this.sceneHidden.add(id); this.sceneShown.delete(id); } else { this.sceneHidden.delete(id); this.sceneShown.add(id); } this.cache.delete('.scene-pop'); this.update(); return; }
     if (d.pick) { play('click'); this.s.act({ type: 'pick', value: +d.pick }); return; }
     if (d.potion !== undefined && d.eid) { play('click'); this.s.act({ type: 'potion', eid: +d.eid, potion: d.potion || null }); return; }
     if (d.reroll !== undefined && d.eid) { play('roll'); this.s.act({ type: 'reroll', eid: +d.eid, k: +d.reroll }); return; }

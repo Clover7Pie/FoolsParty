@@ -1,45 +1,56 @@
 # 素材來源與授權
 
-目前只有 `layout-preview.html`（畫面版面預覽）用到這些圖，正式遊戲還沒有用。
+遊戲畫面（四角頭像、事件畫面、事件試玩場）用到的圖都放在 `assets/art/`，每張圖用在哪裡寫在 `js/art.js`。換圖只要把新圖放進 `assets/art/`、改 `js/art.js` 的檔名，再把這份檔案更新成新圖的來源。
 
 ## 角色、怪物、店員：ジュエルセイバーFREE
 
-**表記：ジュエルセイバーFREE（http://www.jewel-s.jp/）**
+**表記：ジュエルセイバーFREE（http://www.jewel-s.jp/）**（遊戲右側欄最下面和事件試玩場都有顯示）
 
-來自已結束的手機卡牌遊戲《星宝転生ジュエルセイバー》，由株式会社ブリリアントサービス在 2014 年免費開放（素材包 `jewel-s-free101j.zip`）。規約重點（全文在 `assets/preview/licenses/JewelSaberFREE-readme.txt`）：
+來自已結束的手機卡牌遊戲《星宝転生ジュエルセイバー》，由株式会社ブリリアントサービス在 2014 年免費開放（素材包 `jewel-s-free101j.zip`）。規約重點（全文在 `assets/art/licenses/JewelSaberFREE-readme.txt`）：
 
 - 商用、非商用都可以免費使用，可以複製、公開傳送、改編、二次創作。
-- 作品裡一定要寫出標題「ジュエルセイバーFREE」和網址 http://www.jewel-s.jp/ （預覽頁下方已經寫了）。
+- 作品裡一定要寫出標題「ジュエルセイバーFREE」和網址 http://www.jewel-s.jp/ 。
 - 作品公開後 4 週內要用官方表單回報一次（表單網址在規約全文裡）。
 - 只能用素材包裡的檔案；不能用在違反日本法律或猥褻的內容。
 
-官方網站在這個環境連不到，所以檔案是從 GitHub 上 makoto-unity/NewAssetBundleSample（commit `da38ade`）裡收錄的完整 `jewel-s-free101j` 資料夾取得，裡面附有官方說明書和規約。圖有縮小和裁切（頭像是從角色圖裁出臉部），轉成 WebP；名字和職業是我們自己配的。
+官方網站在這個環境連不到，所以檔案是從 GitHub 上 makoto-unity/NewAssetBundleSample（commit `da38ade`）裡收錄的完整 `jewel-s-free101j` 資料夾取得，裡面附有官方說明書和規約。圖有縮小和裁切（頭像是從角色圖裁出臉部），轉成 WebP；遊戲裡的職業和怪物是我們自己配的。
 
-| 檔案（assets/preview/） | 原始檔案 | 原本的角色 |
-|---|---|---|
-| portrait_p1.webp、hero_p1.webp | character/f244.png | 鳥谷 茜+ |
-| portrait_p2.webp、hero_p2.webp | character/f285.png | 吾妻 晴子+ |
-| portrait_p3.webp、hero_p3.webp | character/f160.png | 若草 友樹+ |
-| portrait_p4.webp、hero_p4.webp | character/f167.png | 天草 水樹 |
-| keeper.webp | character/f304.png | 柳 蒼天 |
-| monster_blue_dragon.webp | character/f184.png | ストーングリフォン |
-| monster_red_beast.webp | character/f187.png | フレイムファクス |
-| monster_golem.webp | character/f202.png | 暴食の星喰い |
-| monster_fish.webp | character/f275.png | レヴィアタン |
-| monster_gold_dragon.webp | character/f181.png | 金龍 |
+| 檔案（assets/art/） | 用在 | 原始檔案（image/character/） | 原本的角色 |
+|---|---|---|---|
+| job_warrior.webp、job_warrior_face.webp | 戰士 | f244.png | 鳥谷 茜+ |
+| job_knight.webp、job_knight_face.webp | 騎士 | f142.png | 子代 風信+ |
+| job_mage.webp、job_mage_face.webp | 法師 | f285.png | 吾妻 晴子+ |
+| job_monk.webp、job_monk_face.webp | 僧侶 | f167.png | 天草 水樹 |
+| job_ranger.webp、job_ranger_face.webp | 遊俠 | f160.png | 若草 友樹+ |
+| job_rogue.webp、job_rogue_face.webp | 盜賊 | f076.png | （f076） |
+| shop_keeper.webp | 商店店員 | f304.png | 柳 蒼天 |
+| mon_boar.webp | 暴走野豬 | f187.png | フレイムファクス |
+| mon_scout.webp | 魔王軍斥候 | f053.png | （f053） |
+| mon_wisp.webp | 精靈的幻影狼 | f039.png | （f039） |
+| mon_slime.webp | 大史萊姆 | f202.png | 暴食の星喰い |
+| mon_goblins.webp | 哥布林搶匪 | f325.png | （f325） |
+| mon_salamander.webp | 火蜥蜴 | f184.png | ストーングリフォン |
+| mon_thugs.webp | 巷子裡的流氓 | f096.png | （f096） |
+| mon_pirates.webp | 海盜上岸 | f289.png | （f289） |
+| mon_whelp.webp | 守寶的幼龍 | f269.png | （f269） |
+| mon_boss.webp | 魔王 | f319.png | （f319） |
+| mon_default.webp | 還沒配圖的戰鬥 | f275.png | レヴィアタン |
 
 ## 背景
 
-| 檔案（assets/preview/） | 來源 | 作者 | 授權 |
-|---|---|---|---|
-| bg_park.jpg | Ren'Py 範例遊戲 The Question 的 `bg uni.jpg`（https://github.com/renpy/renpy ，commit `e54619c`） | Ren'Py 範例美術 | 跟 Ren'Py 相同的 MIT 授權（`licenses/RenPy-MIT.txt`） |
-| bg_forest.jpg | Valyria Tear `forest_background.png`（https://github.com/ValyriaTear/ValyriaTear ，commit `1c882ef`） | Tamara Ramsay（vectorgurl.com，OpenGameArt：https://opengameart.org/content/forest-background-art ） | CC-BY-SA 3.0 |
-| bg_village.jpg | Valyria Tear `mountain_village.png` | Hero of Allacrost 團隊 | GPLv2 或更新版 |
-| bg_plains.jpg | Valyria Tear `plains_background.png` | JAP（OpenGameArt：https://opengameart.org/content/oil-painting-landscapes ） | CC0 |
+| 檔案（assets/art/） | 用在 | 來源 | 作者 | 授權 |
+|---|---|---|---|---|
+| bg_park.jpg | 哥布林市集、預設 | Ren'Py 範例遊戲 The Question 的 `bg uni.jpg`（https://github.com/renpy/renpy ，commit `e54619c`） | Ren'Py 範例美術 | 跟 Ren'Py 相同的 MIT 授權（`licenses/RenPy-MIT.txt`） |
+| bg_forest.jpg | 迷霧森林 | Valyria Tear `forest_background.png`（https://github.com/ValyriaTear/ValyriaTear ，commit `1c882ef`） | Tamara Ramsay（vectorgurl.com，OpenGameArt：https://opengameart.org/content/forest-background-art ） | CC-BY-SA 3.0 |
+| bg_mountain.jpg | 龍之巢 | Valyria Tear `mountain_background.png` | Tamara Ramsay（OpenGameArt：https://opengameart.org/content/forest-background-art-2 ） | CC-BY-SA 3.0 |
+| bg_village.jpg | 新手村 | Valyria Tear `mountain_village.png` | Hero of Allacrost 團隊 | GPLv2 或更新版 |
+| bg_shrine.jpg | 王都、古代遺跡 | Valyria Tear `mountain_shrine.png` | Guido Bos（OpenGameArt），Bertram 改成戰鬥背景 | CC-BY-SA 3.0（也可用 GPLv3） |
+| bg_cave.jpg | 火山礦坑、魔王城 | Valyria Tear `desert_cave/desert_cave.png` | Hero of Allacrost 團隊＋Bertram | GPLv2 或更新版 |
+| bg_plains.jpg | 港口小鎮 | Valyria Tear `plains_background.png` | JAP（OpenGameArt：https://opengameart.org/content/oil-painting-landscapes ） | CC0 |
 
-背景從 PNG 轉成 JPG；彈窗裡的背景有加一點模糊。授權全文放在 `assets/preview/licenses/`。
+背景從 PNG 轉成 JPG；事件畫面裡會加一點模糊。授權全文放在 `assets/art/licenses/`。
 
 ## 其他
 
-- 商店的室內、架子和櫃台是 CSS 畫的暫代品；道具用的是表情符號。
-- GPL 和 CC-BY-SA 都是「相同方式分享」：這兩張背景（村莊、森林）如果要用在不公開的版本，最好換掉。
+- 商店的室內、架子和櫃台是 CSS 畫的；道具用的是表情符號。
+- GPL 和 CC-BY-SA 都是「相同方式分享」：這幾張背景如果要用在不公開的版本，最好換掉。

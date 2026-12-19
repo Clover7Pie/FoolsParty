@@ -3,6 +3,8 @@ import { STATS, STAT_NAME, STAT_DESC, PAIR_OF, RULES, COLORS, EVENTS, POTIONS, T
 import { statsFrom, tierOf, bonusOf, chanceAtLeast } from '../engine.js';
 import { strWidth, truncWidth, esc, store, nameTag, h } from '../util.js';
 import { play } from '../audio.js';
+import { sceneHtml } from './scene.js';
+import { ART_CREDIT } from '../art.js';
 
 // ---------------- 名字輸入（支援注音、倉頡、日文選字） ----------------
 export function nameInput(value, onCommit) {
@@ -191,10 +193,15 @@ export function arenaPanel(getChar) {
       res = `<div class="ar-result tier-${tier}">判定骰 <span class="die-chip">${a}</span><span class="die-chip">${b}</span> ＋ ${k.base} ＝ ${total} / ${k.tn}：<b>${TIER_NAME[tier]}</b><br>${esc(ev.outcomes[tier]?.text || '')}${extra ? `<br><small>${extra}</small>` : ''}
         <div class="pots"><button class="small" data-reroll>🔷 重丟比較小的那顆（${mpCost} 魔力，已花 ${st.mpUsed}）</button><button class="small" data-fate ${st.fate ? 'disabled' : ''}>⭐ 命運變轉（翻成 ${7 - a}+${7 - b}）</button></div></div>`;
     }
+    let tierNow = null;
+    if (st.jd) { const k = calc(); tierNow = tierOf(st.jd[0], st.jd[1], st.jd[0] + st.jd[1] + k.base, k.tn); }
+    const scene = sceneHtml({ locId: 'village', kind: ev.type === 'fight' ? 'fight' : 'event', defId: st.ev, heroes: [{ name: '你', color: 'blue', job: getChar().job }],
+      emoji: ev.emoji, title: ev.name, sub: `第 ${st.stop} 站`, tier: tierNow, tierName: tierNow ? `${TIER_NAME[tierNow]}！` : '' });
     body.innerHTML = `<div class="ar-row"><select data-ev>${opts}</select><select data-stop>${stops}</select>
       <button class="small" data-roll>擲走路骰</button><button class="small" data-reset>刷新</button></div>
+      <div class="ar-scene">${scene}</div>
       <div class="ar-intro">${ev.emoji} ${esc(ev.intro)}</div>
-      ${dice}${cl}${res}`;
+      ${dice}${cl}${res}<div class="g-credit">${esc(ART_CREDIT)}</div>`;
   };
   body.addEventListener('change', e => {
     if (e.target.matches('[data-ev]')) { st.ev = e.target.value; st.jd = null; }
