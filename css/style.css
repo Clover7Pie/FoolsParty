@@ -287,18 +287,7 @@ canvas.dice { width: 100%; height: 250px; display: block; }
 .rebirth { background: #e6f0fa; border-radius: 10px; padding: 8px; margin-bottom: 12px; }
 .end-btns { display: flex; gap: 10px; justify-content: center; align-items: center; }
 
-/* ---------- 窄螢幕 ---------- */
-@media (max-width: 900px) {
-  .lobby-top, .lobby-panels, .room-main, .g-main { grid-template-columns: 1fr; }
-  .g-events.split { grid-template-columns: 1fr; }
-  .cp-desc { display: none; }
-  .cp-row { grid-template-columns: 3em 2em 28px 2.5em 28px 2.5em; }
-  .chat { width: calc(100% - 24px); }
-  .chat-log { height: 120px; }
-  .sq { height: 52px; }
-  .sq-i { font-size: 18px; }
-  #app { padding-bottom: 260px; }
-}
+
 
 /* v0.0.1：沒有限時，改成按按鈕往下走 */
 .big-btn { font-size: 1.25rem; padding: 12px 34px; margin-top: 12px; }
@@ -389,11 +378,179 @@ canvas.jdice { width: 100%; height: 220px; display: block; }
 .sc-counter { position: absolute; left: 30%; right: 30%; bottom: 0; height: 30%; z-index: 1; background: linear-gradient(#b07a43, #8a5a2c); border-top: 10px solid #d49a5a; border-radius: 6px 6px 0 0; box-shadow: 0 6px 14px rgba(0,0,0,.5); }
 .g-credit { font-size: 11px; color: var(--muted); text-align: center; }
 .ar-scene .scene { min-height: 140px; }
-@media (max-width: 700px) {
-  .board-stage { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .board-stage .board-wrap { grid-column: 1 / span 4; grid-row: 2; }
-  .corner.c0, .corner.c1, .corner.c2, .corner.c3 { grid-row: 1; align-self: start; }
-  .corner.c0 { grid-column: 1; } .corner.c1 { grid-column: 2; } .corner.c2 { grid-column: 3; } .corner.c3 { grid-column: 4; }
-  .sc-cap { font-size: 13px; }
-  .sc-name { font-size: 10px; }
+
+
+/* ======================================================================
+   v0.4.0：整個遊戲是一張 1440×810（16:9）的固定畫面，視窗變大變小就整體縮放。
+   所有畫面都不捲動；字太多就分頁（上一頁／下一頁），字不縮小。
+   ====================================================================== */
+html, body { height: 100%; overflow: hidden; }
+body { min-height: 0; background: #2b2018; }
+#app {
+  position: absolute; left: 50%; top: 50%; width: 1440px; height: 810px; max-width: none; margin: 0; padding: 10px;
+  transform: translate(-50%, -50%) scale(var(--s, 1)); transform-origin: center;
+  background: var(--bg) radial-gradient(circle at 20% 10%, #fff6e3 0, transparent 40%); overflow: hidden;
 }
+#rotate { position: fixed; inset: 0; z-index: 200; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #2b2018; color: #fff; text-align: center; padding: 24px; }
+#rotate div { font-size: 64px; }
+#rotate p { font-size: 22px; font-weight: bold; margin: 0; }
+#rotate small { color: #e8d9b8; }
+@media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+
+/* ---------- 分頁框 ---------- */
+.pager { position: relative; }
+.pg-measure { position: absolute; left: 0; top: 0; visibility: hidden; overflow: hidden; pointer-events: none; }
+.pg-fixed { display: flex; flex-direction: column; height: 100%; }
+.pg-fixed .pg-body { flex: 1; min-height: 0; overflow: hidden; cursor: pointer; }
+.pg-nav { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; height: 36px; }
+.pg-num { font-weight: bold; color: var(--muted); min-width: 3.5em; text-align: center; }
+.pg-hint { color: var(--accent-d); font-size: 13px; font-weight: bold; }
+.pg-fixed:not(.pg-many) .pg-nav > * { visibility: hidden; }
+.pg-auto .pg-body { overflow: hidden; }
+.pg-auto:not(.pg-many) .pg-nav { display: none; }
+.pg-auto.pg-many .pg-body { cursor: pointer; }
+.pg-next.pulse { animation: pgpulse 1s ease-in-out infinite; background: #fff3dc; border-color: var(--accent); }
+@keyframes pgpulse { 50% { box-shadow: 0 0 0 4px rgba(232, 116, 59, .35); } }
+/* 訊息框用的小分頁框：翻頁按鈕排在右邊 */
+.pg-compact { display: grid; grid-template-columns: minmax(0, 1fr) auto; height: 100%; gap: 10px; }
+.pg-compact .pg-body { min-height: 0; overflow: hidden; }
+.pg-compact .pg-nav { flex-direction: column; justify-content: center; height: auto; width: 92px; gap: 4px; }
+.pg-compact .pg-hint { display: none; }
+
+/* ---------- 大廳和房間：三欄排成一頁 ---------- */
+.lobby, .room { height: 100%; display: flex; flex-direction: column; }
+.app-head { margin-bottom: 8px; flex: none; }
+.app-head h1 { font-size: 26px; }
+.settings { align-items: center; }
+.lobby-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 400px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.lobby-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.lobby-grid > .panel { min-height: 0; overflow: hidden; }
+.lobby-btns { gap: 10px; }
+.colors { grid-template-columns: repeat(6, 34px); gap: 6px; }
+.swatch { width: 34px; height: 34px; }
+.cp-row { padding: 3px 0; }
+.ar-scene .scene { min-height: 0; max-height: 210px; }
+.room-top { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 8px 12px; }
+.room-main { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.room-main .panel { padding: 8px 12px; }
+.mrow { padding: 4px; }
+.my .colors { margin: 6px 0; }
+.fill-ai { margin-bottom: 8px; font-size: 14px; }
+.room-col .chat { position: static; width: auto; flex: 1; min-height: 120px; box-shadow: none; }
+.chat-log { overflow: hidden; }
+.room-col .chat-log { flex: 1; height: auto; min-height: 0; }
+.modal { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; background: rgba(62, 39, 35, .45); }
+.modal .ov-card { position: relative; text-align: left; }
+.modal-x { position: absolute; right: 12px; top: 12px; }
+.howto-li { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 16px; }
+
+/* ---------- 遊戲畫面 ---------- */
+.game { height: 100%; display: flex; flex-direction: column; gap: 8px; }
+.g-top { flex: none; margin: 0; padding: 6px 12px; }
+.g-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 10px; }
+.g-play { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.g-field { flex: 1; min-height: 0; display: grid; grid-template-columns: 170px minmax(0, 1fr) 170px; gap: 8px; }
+.g-col { display: flex; flex-direction: column; justify-content: space-between; min-height: 0; }
+.g-center { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.board-wrap { flex: none; }
+.sq { height: 58px; }
+.dice-wrap { flex: 1; min-height: 0; position: relative; }
+canvas.dice { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cn { cursor: pointer; }
+.cn.peeking { outline: 3px solid var(--accent); outline-offset: 1px; }
+.cn-tag small { display: block; }
+
+/* 最下面的訊息框（日式 RPG 那種）：選點數、擲骰、成長 */
+.g-box { flex: none; height: 158px; background: var(--paper); border: 3px solid var(--ink); border-radius: 14px; padding: 8px 12px; box-shadow: 0 4px 0 rgba(62, 39, 35, .25); animation: boxin .3s ease; }
+@keyframes boxin { from { transform: translateY(16px); opacity: 0; } }
+.box-pager { height: 100%; }
+.g-box .pg-body > * + * { margin-top: 6px; }
+.box-say { font-size: 18px; font-weight: bold; color: var(--accent-d); }
+.box-say.big { font-size: 22px; text-align: center; padding-top: 30px; }
+.box-line { font-size: 16px; }
+.g-box .pick-order { margin: 0; }
+.g-box .pick-btns { margin: 0; flex-wrap: nowrap; }
+.g-box .pick-btn { min-width: 0; }
+.g-box .ready-box { padding: 0; }
+.gate-row { text-align: center; }
+.g-box .big-btn { margin: 0; }
+.g-box .grow-box { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.g-box .final-bar { margin: 0; }
+.g-box .gate-wait { margin: 0; }
+
+/* 事件彈窗：蓋住頭像、場地、骰桌和訊息框，上面是圖，下面是文字和按鈕 */
+.ev-pop { position: absolute; inset: 0; z-index: 20; display: none; flex-direction: column; background: var(--paper); border: 4px solid #d7a93a; outline: 2px solid #6b4a12; border-radius: 12px; overflow: hidden; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
+.ev-pop.show { display: flex; animation: scenein .35s cubic-bezier(.2, 1.3, .4, 1); transform-origin: top center; }
+.pop-tabs { flex: none; display: flex; gap: 6px; padding: 6px 10px; background: #f3e6c8; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pop-tabs:empty { display: none; }
+.pop-tabs button.on { background: var(--ink); color: #fff; }
+.pop-img { flex: none; height: 330px; position: relative; background: #222; }
+.ev-pop.tabs .pop-img { height: 300px; }
+.pop-scene { position: absolute; inset: 0; }
+.pop-img .scene { height: 100%; aspect-ratio: auto; min-height: 0; max-height: none; border: none; outline: none; border-radius: 0; box-shadow: none; }
+.pop-img .sc-cap { font-size: 20px; }
+.pop-img .sc-tier { font-size: 30px; top: 12px; }
+canvas.jdice { position: absolute; inset: 0; width: 100%; height: 100%; display: none; background: #efe3cf; }
+.ev-pop.rolling canvas.jdice { display: block; }
+.ev-pop.rolling .pop-scene { visibility: hidden; }
+.pop-jhead { position: absolute; left: 12px; top: 8px; z-index: 3; font-weight: bold; font-size: 16px; background: rgba(255, 250, 240, .9); border-radius: 8px; padding: 2px 10px; }
+.pop-jhead:empty { display: none; }
+.pop-img .sc-hide { position: absolute; right: 10px; top: 10px; z-index: 6; font-size: 14px; padding: 4px 12px; }
+.pop-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 16px; border-bottom: 1px dashed var(--line); font-size: 18px; }
+.pop-head .ev-emoji { font-size: 26px; }
+.pop-head b { font-size: 20px; }
+.pop-head .ev-stage { margin-left: auto; font-size: 13px; }
+.pop-pager { flex: 1; min-height: 0; padding: 8px 18px 6px; font-size: 17px; }
+.pop-pager .pg-body > * + * { margin-top: 8px; }
+.pop-pager .ev-intro { font-size: 19px; margin: 0; }
+.pop-pager .ev-meta { font-size: 16px; color: var(--ink); margin: 0; }
+.pop-pager .ev-parts { margin: 0; }
+.pop-pager .ev-me { margin: 0; }
+.pop-pager .er { padding: 6px 0; font-size: 17px; }
+.pop-pager .ev-tier { margin: 0; }
+.sec-t { font-weight: bold; font-size: 18px; color: var(--accent-d); }
+.ev-wait { color: var(--muted); font-size: 17px; }
+.choice { background: #fff3dc; border: 2px solid var(--accent); border-radius: 10px; padding: 8px 10px; }
+.choice-t { font-weight: bold; margin-bottom: 6px; }
+.choice .pots button { font-size: 16px; }
+.er-t.big { font-size: 19px; }
+.er-c.big { font-size: 17px; }
+.ev-ack { text-align: right; }
+.ev-pop .shop-items { margin: 0; }
+.ev-pop .si { font-size: 16px; }
+.ev-pop.boss { background: #2d1b2e; color: #fff; border-color: #7b2d8b; }
+.ev-pop.boss .pop-head small, .ev-pop.boss .ev-meta, .ev-pop.boss .pg-num { color: #d8c2dd; }
+.ev-pop.boss .choice, .ev-pop.boss .ev-me { color: var(--ink); }
+.ev-pop.boss .er-c { color: #ffb37a; }
+.pop-tab { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 19; display: none; background: rgba(30, 20, 8, .85); color: #ffe9b0; border-color: #d7a93a; }
+.pop-tab.show { display: block; }
+
+/* 點頭像看完整能力 */
+.peek { position: absolute; z-index: 25; width: 310px; display: none; }
+.peek.show { display: block; animation: popin .2s ease; }
+.peek .pc { box-shadow: 0 8px 20px rgba(0, 0, 0, .35); }
+.peek-x { position: absolute; right: 6px; top: 6px; z-index: 2; }
+.peek.at0 { left: 178px; top: 0; } .peek.at1 { right: 178px; top: 0; }
+.peek.at2 { left: 178px; bottom: 166px; } .peek.at3 { right: 178px; bottom: 166px; }
+.pc-names { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* 右邊窄欄：你自己的能力、藥水和紀錄（多人時再加聊天室） */
+.g-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.g-me { flex: none; }
+.g-log { flex: 1; min-height: 0; max-height: none; overflow: hidden; }
+.g-chat { display: none; flex: none; height: 230px; }
+.g-side.multi .g-chat { display: block; }
+.g-chat .chat { position: static; width: auto; height: 100%; box-shadow: none; }
+.g-chat .chat-log { flex: 1; height: auto; min-height: 0; }
+.g-chat .chat.open { display: flex; }
+
+/* 中間跳出的卡片：高度跟著內容，太多就分頁 */
+.g-overlay { padding: 20px; }
+.ov-card { max-height: none; overflow: hidden; }
+.ov-card .pg-body > * { margin-top: 0; }
+.ov-card .se-row { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.ov-card .pg-nav { justify-content: center; margin-top: 8px; }
+.ov-card .vote-opts { margin-top: 4px; }
+.ov-card .end-list { display: block; }
+.ov-card .end-p { margin-bottom: 8px; }
+.ov-card .countdown { font-size: 90px; }
