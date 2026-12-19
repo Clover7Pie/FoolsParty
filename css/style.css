@@ -312,7 +312,7 @@ canvas.dice { width: 100%; height: 250px; display: block; }
 .judge-wrap { display: none; background: #efe3cf; border-radius: var(--radius); padding: 4px 0 0; }
 .judge-wrap.show { display: block; }
 .jw-head { font-size: 13px; font-weight: bold; color: var(--ink); padding: 0 10px; }
-canvas.jdice { width: 100%; height: 170px; display: block; }
+canvas.jdice { width: 100%; height: 220px; display: block; }
 .pc-lv { font-size: 12px; display: flex; gap: 6px; align-items: center; }
 .pc-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 3px 0; }
 .bar { position: relative; height: 16px; background: #eadfcb; border-radius: 8px; overflow: hidden; }
