@@ -6,7 +6,7 @@
 <title>笨蛋冒險團｜畫面版面預覽</title>
 <style>
   html, body { margin: 0; height: 100%; background: #1b1f17; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; overflow: hidden; }
-  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #wrap { position: fixed; left: 0; right: 0; top: 0; bottom: var(--ctrl, 60px); display: flex; align-items: center; justify-content: center; }
   /* 固定 1600×900 的舞台，再依視窗縮放 */
   #stage { position: relative; width: 1600px; height: 900px; flex: none; transform-origin: center center; overflow: hidden;
     background: url(assets/preview/bg_plains.jpg) center/cover; box-shadow: 0 0 40px #000; }
@@ -48,7 +48,7 @@
     border: 6px solid #d7a93a; outline: 3px solid #6b4a12; border-radius: 4px; overflow: hidden; background: #000;
     box-shadow: 0 14px 40px rgba(0,0,0,.6); transform-origin: top center; transition: transform .35s cubic-bezier(.2,1.4,.4,1), opacity .25s; }
   #popup.hide { transform: scaleY(0); opacity: 0; pointer-events: none; }
-  #scene { position: absolute; inset: 0; background: center 70%/cover; }
+  #scene { position: absolute; inset: 0; background: center 40%/cover; }
   #scene .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(transparent, rgba(0,0,0,.25)); }
   .actor { position: absolute; bottom: 18px; transform-origin: bottom center; filter: drop-shadow(0 8px 6px rgba(0,0,0,.45)); }
   .actor img { display: block; height: 100%; }
@@ -248,7 +248,9 @@ document.querySelectorAll('#ctrl button').forEach(b => b.onclick = () => { ev = 
 document.querySelectorAll('#ctrl input, #ctrl select').forEach(x => x.onchange = render);
 
 function fit() {
-  const s = Math.min(innerWidth / 1600, (innerHeight - 4) / 900);
+  const h = document.getElementById('ctrl').offsetHeight + 16;
+  document.documentElement.style.setProperty('--ctrl', h + 'px');
+  const s = Math.min(innerWidth / 1600, (innerHeight - h - 4) / 900);
   document.getElementById('stage').style.transform = `scale(${s})`;
 }
 addEventListener('resize', fit); fit();
