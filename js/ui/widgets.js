@@ -154,7 +154,7 @@ export function arenaPanel(getChar) {
     const cnt = st.dice.shared.filter(v => v === st.pick).length + st.dice.own.filter(v => v === st.pick).length;
     const resist = ev.type === 'fight' && ev.monster.race !== 'goblin' ? ev.monster.resist[stat] || 0 : 0;
     const base = st.stop + bonusOf(stats[stat]) + (cnt - 1) * RULES.DIE_BONUS + (st.potion ? RULES.POTION_BONUS : 0) + resist;
-    const tn = RULES.TN_BASE + st.stop;
+    const tn = RULES.TN_BASE + st.stop + (ev.type === 'fight' ? RULES.FIGHT_TN : 0);
     return { ev, stats, stat, cnt, resist, base, tn };
   };
   const render = () => {

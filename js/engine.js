@@ -270,7 +270,7 @@ function createEvent(s, owner, square, value, now) {
     for (const pt of ev.parts) (s.pick.joined[pt.pid] ||= []).push(ev.square);
   }
   if (ev.kind === 'shop') ev.offers = makeShopOffers(s);
-  else ev.tn = tnBase(s);
+  else ev.tn = tnBase(s) + (def?.type === 'fight' ? RULES.FIGHT_TN : 0);
   const names = ev.parts.slice(1).map(pt => P(s, pt.pid).name);
   const what = ev.kind === 'shop' ? '🛒 商店' : `${def.emoji} ${def.name}`;
   log(s, `${owner.name} 選 ${value} 點，踩到 ${what}${names.length ? `，拉進了 ${names.join('、')}` : ''}`);
@@ -379,7 +379,7 @@ function startJudgeRoll(s, ev, now) {
     for (const pt of act) {
       const p = P(s, pt.pid);
       const a = d6(), b = d6();
-      const t = tierOf(a, b, a + b + p.lv + bonusOf(p.stats.spi), ev.tn);
+      const t = tierOf(a, b, a + b + p.lv + bonusOf(p.stats.spi), ev.tn - RULES.FIGHT_TN);
       pt.fear = { a, b, ok: !isFailTier(t) };
       if (isFailTier(t)) pt.noMp = true;
     }

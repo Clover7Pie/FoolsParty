@@ -320,7 +320,7 @@ export class GameView {
       meta = `<b>挑戰</b>：用 <b>${STAT_NAME[def.stat]}</b>・${modeTxt}`;
       if (def.nature === 'bad' && def.mode !== 'pool') meta += `・被拉進來的人做 ${STAT_NAME[PAIR_OF[def.stat]]} 危機判定（目標值 −2）`;
     }
-    if (def.type !== 'free') meta += `・目標值 <b>${ev.tn}</b>`;
+    if (def.type !== 'free') meta += `・目標值 <b>${ev.tn}</b>${def.type === 'fight' && !ev.boss ? `（戰鬥 +${RULES.FIGHT_TN}）` : ''}`;
     const parts = ev.parts.map(pt => {
       let st = `骰數 ${pt.count}`;
       if (ev.stage === 'potion') st += pt.decided ? ' ✓' : ' …';

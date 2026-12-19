@@ -58,7 +58,8 @@ export const RULES = {
   DIE_BONUS: 2,       // （骰數 − 1）× 2
   POTION_BONUS: 2,    // 能力藥水 +2
   PULLED_TN: -2,      // 被捲進壞事件的人危機判定目標值 −2
-  BOSS_TN: 22,
+  FIGHT_TN: 2,        // 戰鬥的目標值比一般事件高 2（PP 2026-12-19 決定）
+  BOSS_TN: 26,        // 魔王戰目標值（PP 2026-12-19 從 22 改成 26）
   MAX_LV: 8,
 };
 // 累計經驗：LEVEL_EXP[等級] = 升到這一級要的累計經驗
