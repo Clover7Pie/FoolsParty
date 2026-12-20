@@ -614,12 +614,15 @@ export class GameView {
       else secs.push({ id: 'sum', blocks: ['<div class="sec-t">結果</div>', group, ...rows] });
       const sorted = ev.results.slice().sort((a, b) => (b.pid === me) - (a.pid === me));
       const tb = [`<div class="sec-t">${def.type === 'free' ? '結果' : '發生了什麼'}</div>`];
-      const shown = new Set();
+      // 同一段故事的人排在一起（你那段先），故事和它的人放在同一塊，不會被分頁拆開
+      const groups = [];
       for (const r of sorted) {
-        if (r.text && !shown.has(r.text)) { shown.add(r.text); tb.push(div('er-t big', esc(r.text))); }
-        tb.push(`<div class="er-c-row ${r.pid === me ? 'me' : ''}">${this.tag(r.pid)}${r.pid === me ? '<b>（你）</b>' : ''}${def.type === 'free' ? '' : ` <span class="tb tier-${r.tier}">${TIER_NAME[r.tier]}</span>`}
+        let gp = groups.find(x => x.text === (r.text || ''));
+        if (!gp) groups.push(gp = { text: r.text || '', rows: [] });
+        gp.rows.push(`<div class="er-c-row ${r.pid === me ? 'me' : ''}">${this.tag(r.pid)}${r.pid === me ? '<b>（你）</b>' : ''}${def.type === 'free' ? '' : ` <span class="tb tier-${r.tier}">${TIER_NAME[r.tier]}</span>`}
           <span class="er-c">${r.changes.length ? r.changes.map(esc).join('、') : '沒有變化'}</span></div>`);
       }
+      for (const gp of groups) tb.push(`<div class="er-grp">${gp.text ? div('er-t big', esc(gp.text)) : ''}${gp.rows.join('')}</div>`);
       tb.push(ack);
       secs.push({ id: 'tale', blocks: tb });
     }

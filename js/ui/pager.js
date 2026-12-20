@@ -50,9 +50,16 @@ export class Pager {
       this.key = key; this.idx = 0; this.seen = 0; this.at = Date.now();
     } else if (old) {
       // 留在同一段的同一頁
-      let i = this.pages.findIndex(p => this.has(p, old.sec, old.k));
-      if (i < 0) i = this.pages.findIndex(p => this.has(p, old.sec));
+      // 以這頁最後一段為準（一頁有好幾段時，最後一段才是剛在看的）
+      const tail = old.parts[old.parts.length - 1];
+      let i = this.pages.findIndex(p => this.has(p, tail.sec, tail.k));
+      if (i < 0) i = this.pages.findIndex(p => this.has(p, tail.sec));
       if (i < 0) i = Math.min(this.idx, this.pages.length - 1);
+      // 前面的內容變短，原本看的段落跑到前面的頁：不往回翻。有要你選的就翻到那頁，不然留在原本的頁數
+      if (i < this.idx) {
+        const gi = this.pages.findIndex(p => p.gate);
+        i = gi >= 0 ? gi : Math.min(this.idx, this.pages.length - 1);
+      }
       this.idx = Math.max(0, i);
       // 停在最後一頁一陣子了，後面又多了新的段落：自動翻過去
       const oldSecs = new Set(old.parts.map(q => q.sec));
@@ -83,16 +90,22 @@ export class Pager {
       cur = []; parts = []; gate = false; m.innerHTML = '';
     };
     for (const s of sections) {
-      let k = 0, started = false;
+      let k = 0, started = false, at = 0; // at：這段在這頁的第一塊是 cur 的第幾個
       for (const b of s.blocks.filter(Boolean)) {
         m.insertAdjacentHTML('beforeend', b);
         if (m.scrollHeight > hgt + 1 && cur.length) {
+          // 小標題不留在頁尾：跟著下一塊一起換頁
+          const last = cur.length - 1;
+          const head = started && last > 0 && last >= at && /^<div class="sec-t"/.test(cur[last]) ? cur.pop() : null;
+          const onlyHead = head && last === at; // 這段在舊頁上只剩小標題
+          if (onlyHead) parts.pop();
           flush();
-          m.innerHTML = b;
-          if (started) k++;
+          m.innerHTML = (head || '') + b;
+          if (started && !onlyHead) k++;
           started = false;
+          if (head) { parts.push({ sec: s.id, k }); started = true; at = 0; cur.push(head); }
         }
-        if (!started) { parts.push({ sec: s.id, k }); started = true; }
+        if (!started) { parts.push({ sec: s.id, k }); started = true; at = cur.length; }
         cur.push(b);
       }
       if (s.gate && started) { gate = true; flush(); }
@@ -136,6 +149,8 @@ export class Pager {
     // 後面的頁有要你選的：提醒往下翻
     const later = this.pages.some((q, j) => j > this.idx && q.gate);
     this.nav.querySelector('.pg-hint').textContent = blocked && this.idx < n - 1 ? '先在上面選好' : later ? '下一頁有要你選的 ▶' : '';
+    // 窄的訊息框沒有提示欄：被擋住時把頁碼換成「先選好」
+    if (this.el.classList.contains('pg-compact') && blocked && this.idx < n - 1) this.nav.querySelector('.pg-num').textContent = '先選好';
     // 窄的訊息框沒有提示欄：被擋住時把頁碼換成「先選好」
     if (this.el.classList.contains('pg-compact') && blocked && this.idx < n - 1) this.nav.querySelector('.pg-num').textContent = '先選好';
   }

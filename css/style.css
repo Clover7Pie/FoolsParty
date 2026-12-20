@@ -885,3 +885,6 @@ h3 small, h1 small { font-size: 13px; }
 .fx-list span { white-space: nowrap; }
 .fx-list b { margin-left: 2px; }
 .fx-hi { color: #1b5e20; } .fx-lo { color: #b71c1c; }
+
+/* v0.8.1：同一段故事的人排在一起 */
+.er-grp + .er-grp { margin-top: 10px; padding-top: 6px; border-top: 1px dashed rgba(90,60,30,.25); }
