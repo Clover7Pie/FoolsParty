@@ -124,7 +124,7 @@ export class DiceTray {
     ctx.fillStyle = grd;
     roundRect(ctx, ox, oy, tw, th, 8); ctx.fill();
     // 每個人丟骰的那一邊寫名字
-    ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     for (const pl of this.players) {
       const edge = EDGE[pl.seat % 4];
       ctx.save();

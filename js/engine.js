@@ -17,7 +17,8 @@ function openGate(s, kind) { s.gate = { id: s.seq++, kind, ok: {} }; }
 function gatePassed(s) { return !!s.gate && s.players.every(p => p.isAI || s.gate.ok[p.pid]); }
 export function doOk(s, pid, gid) {
   if (!s.gate || s.gate.id !== gid || !P(s, pid)) return false;
-  if (P(s, pid).growth?.length) return false; // 成長擲骰要先選完
+  // 成長擲骰要先選完：v0.8.0 起只有「這站結束」要先選完，在終點休息的成長骰留到這站結束一起選
+  if (P(s, pid).growth?.length && s.gate.kind === 'stopEnd') return false;
   s.gate.ok[pid] = true;
   return true;
 }
@@ -866,6 +867,13 @@ export function doGrow(s, pid, gid, k) {
   log(s, `🌱 ${p.name} 的成長擲骰（${g.a}・${g.b}）：${STAT_NAME[k]} +1`);
   return true;
 }
+// 還沒選的成長骰全部照電腦隊友的選法選掉（加成會變高的優先，再來是攻擊能力）
+function doGrowAuto(s, pid) {
+  const p = P(s, pid);
+  if (!p || !p.growth.length) return false;
+  for (const g of p.growth.slice()) doGrow(s, pid, g.id, aiGrowPick(p, g));
+  return true;
+}
 function addGrowth(s, p, why) {
   const a = d6(), b = d6();
   const g = { id: s.seq++, a, b, why };
@@ -892,6 +900,7 @@ export function applyAction(s, pid, a, now) {
     case 'ok': return doOk(s, pid, a.gid);
     case 'ack': return doAck(s, pid, a.eid);
     case 'grow': return doGrow(s, pid, a.gid, a.k);
+    case 'growAuto': return doGrowAuto(s, pid);
     case 'levelUp': return doLevelUp(s, pid);
     default: return false;
   }
@@ -1119,6 +1128,8 @@ function finishVote(s, now) {
   const top = Object.keys(tally).filter(k => tally[k] === max);
   const chosen = pickOne(top);
   log(s, `🗳️ 投票結果：前往 ${LOCATIONS[chosen].emoji} ${s.vote.options.find(o => o.locId === chosen).name}`, 'big');
+  // 下一站開頭的卡片會寫出投票結果
+  s.lastVote = { chosen, tie: top.length > 1, tally: s.vote.options.map(o => ({ locId: o.locId, emoji: o.emoji, name: o.name, n: tally[o.locId] })) };
   s.vote = null;
   startStop(s, chosen, now);
 }

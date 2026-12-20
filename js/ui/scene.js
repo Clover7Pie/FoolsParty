@@ -5,16 +5,17 @@ import { colorSolid } from '../data.js';
 import { esc } from '../util.js';
 
 // 角色站位（左緣佔畫面寬度的百分比）：第 1、3 人在左，第 2、4 人在右，右邊的人轉身面向中間
-const SLOTS = [
-  { left: 13, back: false, flip: false },
-  { left: 63, back: false, flip: true },
-  { left: 0, back: true, flip: false },
-  { left: 76, back: true, flip: true },
-];
+// v0.8.0：照人數排站位，三、四個人時後排往中間靠，不會被畫面左邊切掉
+const SLOTS_BY_N = {
+  1: [{ left: 13 }],
+  2: [{ left: 13 }, { left: 63, flip: true }],
+  3: [{ left: 15 }, { left: 64, flip: true }, { left: 2, back: true }],
+  4: [{ left: 15 }, { left: 64, flip: true }, { left: 2, back: true }, { left: 77, back: true, flip: true }],
+};
 
-function hero(p, i, anim) {
-  const s = SLOTS[i] || SLOTS[i % 4];
-  const src = jobBody(p.job);
+function hero(p, i, anim, n) {
+  const s = (SLOTS_BY_N[n] || SLOTS_BY_N[4])[i] || {};
+  const src = jobBody(p.job, p.v || 0);
   const c = colorSolid(p.color);
   const img = src ? `<img src="${src}" alt="" draggable="false">` : `<div class="sc-noart" style="background:${c}">${esc(p.name.slice(0, 1))}</div>`;
   return `<div class="sc-actor ${s.back ? 'back' : ''} ${s.flip ? 'flip' : ''} ${anim}" style="left:${s.left}%;--c:${c};animation-delay:${i * 0.2}s">
@@ -25,7 +26,8 @@ function hero(p, i, anim) {
 export function sceneHtml(o) {
   const fight = o.kind === 'fight' || o.boss;
   const anim = fight ? 'lunge' : 'bob';
-  const heroes = o.heroes.slice(0, 4).map((p, i) => hero(p, i, anim)).join('');
+  const n = Math.min(4, o.heroes.length);
+  const heroes = o.heroes.slice(0, 4).map((p, i) => hero(p, i, anim, n)).join('');
   let middle = '', bg = '';
   if (o.kind === 'shop') {
     const k = artUrl(SHOP_ART.keeper);
@@ -34,7 +36,8 @@ export function sceneHtml(o) {
   } else {
     bg = `<div class="sc-bg" style="background-image:url(${bgArt(o.locId)})"></div><div class="sc-floor"></div>`;
     if (fight) {
-      middle = `<div class="sc-monster bob"><img src="${monsterArt(o.defId, o.boss)}" alt="" draggable="false"></div>`
+      const mon = monsterArt(o.defId, o.boss);
+      middle = (mon ? `<div class="sc-monster bob"><img src="${mon}" alt="" draggable="false"></div>` : `<div class="sc-sign bob">${o.emoji || '❓'}</div>`)
         + (o.heroes.length ? '<div class="sc-spark" style="left:36%"></div>' : '') + (o.heroes.length > 1 ? '<div class="sc-spark" style="left:55%;animation-delay:.2s"></div>' : '');
     } else middle = `<div class="sc-sign bob">${o.emoji || '❓'}</div>`;
   }

@@ -1,5 +1,5 @@
 // 遊戲畫面（v0.4.0：整個畫面固定 16:9，不用捲動；事件、選擇和說明都用彈窗＋上一頁／下一頁）
-import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF, SKILLS, skillsForJob, LEVEL_EXP } from '../data.js';
+import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF, SKILLS, skillsForJob, LEVEL_EXP, FACTIONS } from '../data.js';
 import {
   stepsFor, pullsFor, countFor, P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCostFor,
   hpMax, mpMax, bonusOf, expToNext, priceFor, chanceAtLeast, tnBase, bossTn, isFailTier, pendingLevels, canLevelUp, tnLevelUp,
@@ -9,7 +9,7 @@ import { play } from '../audio.js';
 import { DiceTray } from './dice.js';
 import { chatBox, loadChar, saveChar } from './widgets.js';
 import { VERSION } from '../version.js';
-import { jobFace, ART_CREDIT } from '../art.js';
+import { jobFace, jobVariant, ART_CREDIT, BOSS_ART, artUrl } from '../art.js';
 import { sceneHtml } from './scene.js';
 import { Pager } from './pager.js';
 
@@ -90,7 +90,7 @@ export class GameView {
     const gt = g.gate;
     if (!gt) return '';
     const waiting = g.players.filter(p => !p.isAI && !gt.ok[p.pid]);
-    if (this.me && !this.me.isAI && !gt.ok[this.s.myPid] && this.me.growth?.length) return `<div class="muted gate-wait">先選完上面的成長擲骰</div>`;
+    if (this.me && !this.me.isAI && !gt.ok[this.s.myPid] && this.me.growth?.length && gt.kind === 'stopEnd') return `<div class="muted gate-wait">先選完上面的成長擲骰</div>`;
     if (this.me && !this.me.isAI && !gt.ok[this.s.myPid]) return `<div class="gate-row"><button class="primary big-btn" data-ok="${gt.id}">${label}</button></div>`;
     return `<div class="muted gate-wait">${waiting.length ? `等 ${waiting.map(p => this.tag(p.pid)).join('')} 按下去…` : '馬上開始…'}</div>`;
   }
@@ -205,14 +205,15 @@ export class GameView {
       let t = tokens.querySelector(`[data-pid="${p.pid}"]`);
       if (!t) { t = h(`<div class="token" data-pid="${p.pid}" title="${esc(p.name)}"></div>`); tokens.append(t); }
       t.style.background = colorSolid(p.color);
-      t.textContent = p.name.slice(0, 1);
+      // 電腦隊友的名字都是「電腦○○」，棋子上改寫第三個字才分得出來
+      t.textContent = p.isAI && p.name.startsWith('電腦') && p.name.length > 2 ? p.name.slice(2, 3) : p.name.slice(0, 1);
       t.classList.toggle('me', p.pid === this.s.myPid);
       const sq = board.querySelector(`[data-i="${p.pos}"]`);
       if (sq) {
         const same = g.players.filter(q => q.pos === p.pos);
         const k = same.indexOf(p);
-        t.style.left = `${sq.offsetLeft + 3 + (k % 2) * 16}px`;
-        t.style.top = `${sq.offsetTop + sq.offsetHeight - 19 - Math.floor(k / 2) * 13}px`;
+        t.style.left = `${sq.offsetLeft + 3 + (k % 2) * 18}px`;
+        t.style.top = `${sq.offsetTop + sq.offsetHeight - 21 - Math.floor(k / 2) * 14}px`;
       }
     }
   }
@@ -226,7 +227,7 @@ export class GameView {
       const p = g.players[i];
       let html = '';
       if (p) {
-        const face = jobFace(p.job);
+        const face = jobFace(p.job, jobVariant(g.players, p.pid));
         const job = JOBS[p.job];
         const hm = hpMax(p), mm = mpMax(p);
         const pct = (v, m) => Math.max(0, Math.min(100, (v / Math.max(1, m)) * 100));
@@ -259,8 +260,8 @@ export class GameView {
     return `<div class="pc ${p.pid === this.s.myPid ? 'me' : ''}" style="--pc:${colorSolid(p.color)}">
       <div class="pc-h">${this.tag(p.pid)}${p.job ? `<span class="badge job">${JOBS[p.job].emoji}${JOBS[p.job].name}</span>` : ''}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}${p.fainted ? '<span class="badge off">昏倒</span>' : ''}
       </div>
-      <div class="pc-lv"><b>Lv${p.lv}</b> <small>經驗 ${p.exp}${nx ? `/${nx}` : '（滿級）'}</small> <span title="命運變轉：兩顆判定骰翻面，每站 1 次">${'⭐'.repeat(p.fate) || '<small>☆</small>'}</span>
-        <span class="pc-pos">${p.arrived ? `🏁${p.arrivedOrder}` : `第${p.pos}格`}</span><span class="pc-coin">💰${p.coins}</span></div>
+      <div class="pc-lv"><b>Lv${p.lv}</b> <small>經驗 ${p.exp}${nx ? `/${nx}` : '（滿級）'}</small> <span class="pc-fate" title="命運變轉：兩顆判定骰翻面，每站 1 次">${'⭐'.repeat(p.fate) || '☆'}</span></div>
+      <div class="pc-lv2"><span class="pc-pos">${p.arrived ? `🏁 第${p.arrivedOrder}個到` : `第${p.pos}格`}</span><span class="pc-coin">💰${p.coins}</span><span class="pc-pot" title="藥水最多 ${RULES.MAX_POTIONS} 瓶">🧪${p.potions.length}/${RULES.MAX_POTIONS}</span></div>
       <div class="pc-bars">${bar('hp', p.hp, hm, '體力')}${bar('mp', p.mp, mm, '魔力')}</div>
       <div class="pc-stats">${stats}</div>
       <div class="pc-items">${pots || '<small>沒有藥水</small>'}<span class="sep"></span>${rels}</div>
@@ -353,7 +354,8 @@ export class GameView {
     const secs = [];
     const lvRollIds = new Set((this.lvShow?.rolls || []).map(r => r.id));
     const boxGrow = me?.growth?.filter(x => !lvRollIds.has(x.id)) || [];
-    if (boxGrow.length && g.phase !== 'stopEnd') secs.push({ id: 'grow', blocks: this.growthBlocks({ ...me, growth: boxGrow }), gate: true });
+    // v0.8.0：在終點休息的成長骰不打斷你，這站結束時一起選
+    if (boxGrow.length && g.phase !== 'stopEnd') secs.push({ id: 'grow', blocks: [`<div class="hint">🌱 在終點休息的成長骰已經有 ${boxGrow.length} 次，這站結束時一起選。</div>`] });
     const blocks = [];
     let gate = false;
     if (g.phase === 'pick' && g.pick) {
@@ -403,8 +405,9 @@ export class GameView {
       if (fi.sub === 'roll') blocks.push('<div class="box-line">大家擲骰，每人取自己出現最多的點數當骰數（每多 1 顆 +2）。</div>');
     } else blocks.push(`<div class="box-line muted">${{ stopIntro: '抵達新地點', stopEnd: '這站結束', vote: '投票選下一站', ending: '旅程結束' }[g.phase] || ''}</div>`);
     if (g.queue.length) blocks.push(`<div class="ev-queue">排隊中的事件：${g.queue.map(ev => `${ev.kind === 'shop' ? '🛒 商店' : `${EVENTS[ev.defId].emoji} ${EVENTS[ev.defId].name}`}（${esc(P(g, ev.owner).name)}）`).join('、')}　<small>有人還在別的事件裡，等他結束再開始。</small></div>`);
+    // v0.8.0：升級提示放在最後，不會把選點數的按鈕擠到下一頁
     if (me && pendingLevels(me)) {
-      blocks.unshift(canLevelUp(g, me.pid)
+      blocks.push(canLevelUp(g, me.pid)
         ? `<div class="box-lv" data-lvup="1">✨ 你可以升到 ${me.lv + pendingLevels(me)} 級了！點你發光的頭像升級</div>`
         : `<div class="box-lv wait">✨ 可以升到 ${me.lv + pendingLevels(me)} 級了，這個事件做完就能點頭像升級</div>`);
     }
@@ -431,7 +434,9 @@ export class GameView {
     }
     const pk = g.pick;
     const myPickTurn = g.phase === 'pick' && pk && pk.order[pk.idx] === this.s.myPid && g.turnMode === 'simul';
-    const hidden = this.sceneHidden.has(ev.id) || (myPickTurn && !this.sceneShown.has(ev.id));
+    // v0.8.0：只有電腦隊友的事件先收起來，不蓋住棋盤（上面的按鈕可以打開來看）
+    const aiOnly = ev.parts.length > 0 && ev.parts.every(pt => P(g, pt.pid)?.isAI);
+    const hidden = this.sceneHidden.has(ev.id) || ((myPickTurn || aiOnly) && !this.sceneShown.has(ev.id));
     const def = ev.kind === 'shop' ? null : EVENTS[ev.defId];
     const owner = P(g, ev.owner);
     const title = ev.kind === 'shop' ? '🛒 商店' : `${def.emoji} ${def.name}`;
@@ -453,12 +458,15 @@ export class GameView {
     // 圖：判定骰在丟的時候，圖片那塊變成骰桌
     const rolling = !!(ev.jroll && ev.stage === 'jroll');
     pop.classList.toggle('rolling', rolling);
-    const heroes = ev.parts.map(pt => P(g, pt.pid)).filter(Boolean).map(p => ({ name: p.name, color: p.color, job: p.job }));
+    const heroes = ev.parts.map(pt => P(g, pt.pid)).filter(Boolean).map(p => ({ name: p.name, color: p.color, job: p.job, v: jobVariant(g.players, p.pid) }));
     const locId = g.phase === 'final' || ev.boss ? 'final' : g.stop.locId;
     let scene;
     if (ev.kind === 'shop') scene = sceneHtml({ locId, kind: 'shop', heroes, emoji: '🛒', title: '商店', sub: owner ? `${owner.name} 踩到的・大家一起逛` : '' });
     else {
-      const tier = ev.stage === 'result' ? (ev.groupTier || ev.results?.find(r => r.pid === this.s.myPid)?.tier || ev.results?.[0]?.tier) : null;
+      // v0.8.0：各自判定時顯示你自己的結果；不用判定的事件不顯示成功／失敗
+      const myRes = ev.results?.find(r => r.pid === this.s.myPid);
+      const teamTier = def.mode === 'pool' || def.type === 'fight';
+      const tier = ev.stage === 'result' && def.type !== 'free' ? ((teamTier && ev.groupTier) || myRes?.tier || ev.groupTier || ev.results?.[0]?.tier) : null;
       scene = sceneHtml({
         locId, kind: def.type === 'fight' ? 'fight' : 'event', boss: !!ev.boss, defId: ev.defId, heroes,
         emoji: def.emoji, title: def.name, sub: ev.boss ? '最後一戰' : owner ? `${owner.name} 的事件` : '',
@@ -472,7 +480,7 @@ export class GameView {
     const stage = ev.kind === 'shop' ? { reveal: '開門中', shop: '大家同時逛', result: '打烊' }[ev.stage] || ''
       : { reveal: '翻開事件', potion: '決定要不要用藥水', jroll: '擲判定骰', adjust: '可以改骰子', result: '結果' }[ev.stage] || '';
     this.set('.pop-head', `<span class="ev-emoji">${ev.kind === 'shop' ? '🛒' : def.emoji}</span><b>${ev.kind === 'shop' ? '商店' : esc(def.name)}</b>
-      <small>${ev.boss ? '最後一戰' : `${esc(owner.name)} ${ev.kind === 'shop' ? '踩到的' : '的事件'}`}</small><span class="ev-stage">${stage}</span>`);
+      <small>${ev.boss ? '最後一戰' : `${esc(owner.name)} ${ev.kind === 'shop' ? '踩到的' : '的事件'}`}</small><span class="ev-stage">${stage}</span>${this.me && pendingLevels(this.me) && canLevelUp(g, this.me.pid) ? '<button class="small lv-chip" data-lvup="1" title="事件畫面蓋住頭像時，也可以在這裡升級">⬆️ 可以升級！</button>' : ''}`);
     const secs = ev.kind === 'shop' ? this.shopSections(g, ev) : this.eventSections(g, ev);
     this.popPager.update(`ev${ev.id}`, secs);
   }
@@ -555,7 +563,7 @@ export class GameView {
           return `<button class="pot ${useful ? '' : 'meh'}" data-potion="${id}" data-eid="${ev.id}" data-i="${i}" ${dis ? 'disabled' : ''} title="${esc(pdef.desc)}">${pdef.emoji} ${pdef.name}</button>`;
         }).join('');
         b.push(`<div class="ev-me">你這次用 <b>${STAT_NAME[f.info.stat]}</b>：${f.text}</div>`);
-        b.push(`<div class="choice"><div class="choice-t">要用藥水嗎？</div><div class="pots">${pots}<button class="pot none primary" data-potion="" data-eid="${ev.id}">不用</button></div></div>`);
+        b.push(`<div class="choice"><div class="choice-t">要用藥水嗎？現在要擲 ${f.info.tn - f.info.base} 以上（約 ${Math.round(chanceAtLeast(f.info.tn - f.info.base) * 100)}%）</div><div class="pots">${pots}<button class="pot none primary" data-potion="" data-eid="${ev.id}">不用</button></div></div>`);
       } else if (ev.stage === 'potion' && mine) {
         b.push(`<div class="ev-me muted">${this.formula(g, ev, mine).text}</div>`, '<div class="ev-wait">等其他人決定藥水…</div>');
       } else if (ev.stage === 'potion') b.push('<div class="ev-wait">被捲進來的人正在決定要不要用藥水…</div>');
@@ -581,7 +589,8 @@ export class GameView {
           const btns = mine.dice.map((v, k) => `<button class="small" data-reroll="${k}" data-eid="${ev.id}" ${rr ? '' : 'disabled'}>${cost ? `🔷 花 ${cost} 魔力重丟 ${v}` : `🗝️ 免費重丟 ${v}（匠之技）`}</button>`).join('')
             + `<button class="small" data-fate="${ev.id}" ${canFate(g, ev, mine) ? '' : 'disabled'}>⭐ 命運變轉（翻成 ${mine.dice.map(v => 7 - v).join('+')}，會變${TIER_NAME[ft]}）</button>`
             + `<button class="primary small" data-adjdone="${ev.id}">就這樣</button>`;
-          b.push(`<div class="choice"><div class="choice-t">要改骰子嗎？魔力 ${meP.mp}${mine.noMp ? '（這場嚇到了，不能用魔力）' : ''}・命運變轉剩 ${meP.fate} 次（每站 1 次）</div><div class="pots">${btns}</div></div>`);
+          const myT = partTier(g, ev, mine), myTot = partTotal(g, ev, mine), myTn = judgeInfo(g, ev, mine).tn;
+          b.push(`<div class="choice"><div class="choice-t">你擲出 ${this.diceChips(mine.dice)} ＝ ${myTot} / ${myTn}，<span class="tb tier-${myT}">${TIER_NAME[myT]}</span>。要改骰子嗎？魔力 ${meP.mp}${mine.noMp ? '（這場嚇到了，不能用魔力）' : ''}・命運變轉剩 ${meP.fate} 次（每站 1 次）</div><div class="pots">${btns}</div></div>`);
         } else if (ev.stage === 'adjust' && mine) b.push('<div class="ev-wait">你決定好了，等其他人…</div>');
         else if (ev.stage === 'adjust') b.push('<div class="ev-wait">被捲進來的人正在決定要不要改骰子…</div>');
       }
@@ -600,16 +609,19 @@ export class GameView {
         ${r.reward && r.reward !== r.tier ? `<small>拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}
         ${r.val != null ? `<small>${STAT_NAME[r.stat]} ${r.val}/${r.tn}${r.role === 'crisis' && def.type !== 'crisis' ? '（危機判定）' : ''}</small>` : ''}
         ${r.potion ? `<small>${POTIONS[r.potion].emoji}</small>` : ''}</div>`);
-      secs.push({ id: 'sum', blocks: ['<div class="sec-t">結果</div>', group, ...rows, ack] });
+      // v0.8.0：「知道了」放在最後面（故事和獎勵之後），不會一按就跳過好笑的結果
+      if (def.type === 'free') secs.push({ id: 'sum', blocks: [] });
+      else secs.push({ id: 'sum', blocks: ['<div class="sec-t">結果</div>', group, ...rows] });
       const sorted = ev.results.slice().sort((a, b) => (b.pid === me) - (a.pid === me));
+      const tb = [`<div class="sec-t">${def.type === 'free' ? '結果' : '發生了什麼'}</div>`];
+      const shown = new Set();
       for (const r of sorted) {
-        secs.push({
-          id: `d:${r.pid}`,
-          blocks: [`<div class="sec-t">${this.tag(r.pid)}${r.pid === me ? '（你）' : ''} <span class="tb tier-${r.tier}">${TIER_NAME[r.tier]}</span></div>`,
-            div('er-t big', esc(r.text)),
-            r.changes.length ? div('er-c big', r.changes.map(esc).join('、')) : '', ack],
-        });
+        if (r.text && !shown.has(r.text)) { shown.add(r.text); tb.push(div('er-t big', esc(r.text))); }
+        tb.push(`<div class="er-c-row ${r.pid === me ? 'me' : ''}">${this.tag(r.pid)}${r.pid === me ? '<b>（你）</b>' : ''}${def.type === 'free' ? '' : ` <span class="tb tier-${r.tier}">${TIER_NAME[r.tier]}</span>`}
+          <span class="er-c">${r.changes.length ? r.changes.map(esc).join('、') : '沒有變化'}</span></div>`);
       }
+      tb.push(ack);
+      secs.push({ id: 'tale', blocks: tb });
     }
     return secs;
   }
@@ -656,18 +668,27 @@ export class GameView {
     let o = null;
     const pz = this.s.room?.pause;
     if (pz && this.s.role !== 'solo') o = this.pauseOverlay(g, pz);
-    else if (g.phase === 'stopIntro') o = { key: `intro${g.stopNo}`, cls: 'intro', secs: [{ id: 'a', gate: this.gateMine(g), blocks: [`<div class="big-emoji">${g.stop.emoji}</div>`, `<h2>第 ${g.stopNo} 站</h2>`, `<h1>${esc(g.stop.name)}</h1>`, `<p>${g.stop.maxRounds} 回合內走到終點 🏁</p>`, `<p class="muted">這站的目標值 ${tnBase(g)}（12 + 第 ${g.stopNo} 站${tnLevelUp(g.stopNo) ? `，大家等級變高 +${tnLevelUp(g.stopNo)}` : ''}${g.stop.diff ? `，地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : ''}${g.factions.demon >= 50 ? '，魔王軍 +' + (g.factions.demon >= 65 ? 2 : 1) : ''}）・體力、魔力回滿，命運變轉回復 1 次</p>`, this.gateBox(g, '出發！')] }] };
+    else if (g.phase === 'stopIntro') o = { key: `intro${g.stopNo}`, cls: 'intro', secs: [{ id: 'a', gate: this.gateMine(g), blocks: [`<div class="big-emoji">${g.stop.emoji}</div>`, `<h2>第 ${g.stopNo} 站</h2>`, `<h1>${esc(g.stop.name)}</h1>`, this.voteLine(g), `<p>${g.stop.maxRounds} 回合內走到終點 🏁</p>`, `<p class="muted">這站的目標值 ${tnBase(g)}（12 + 第 ${g.stopNo} 站${tnLevelUp(g.stopNo) ? `，大家等級變高 +${tnLevelUp(g.stopNo)}` : ''}${g.stop.diff ? `，地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : ''}${g.factions.demon >= 50 ? '，魔王軍 +' + (g.factions.demon >= 65 ? 2 : 1) : ''}）・體力、魔力回滿，命運變轉回復 1 次</p>`, this.gateBox(g, '出發！')] }] };
     else if (g.phase === 'stopEnd') {
-      const rows = g.stopSummary.players.map(x => { const p = P(g, x.pid); return `<div class="se-row">${this.tag(x.pid)} ${x.arrived ? `第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}・經驗 +${x.exp ?? 0}・Lv${p.lv}${p.growth.length ? '・選成長中…' : ''}</div>`; });
+      const rows = g.stopSummary.players.slice().sort((a, b) => (b.arrived - a.arrived) || (a.order - b.order) || (b.pos - a.pos)).map(x => { const p = P(g, x.pid); return `<div class="se-row">${this.tag(x.pid)} ${x.arrived ? `第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}・經驗 +${x.exp ?? 0}・Lv${p.lv}${p.growth.length ? '・選成長中…' : ''}</div>`; });
       const grow = this.me?.growth?.length ? this.growthBlocks(this.me) : [];
+      if (this.me?.growth?.length > 1) grow.unshift(`<div class="gate-row"><button data-growauto="1" title="加成會變高的優先，再來是你職業的攻擊能力">🤖 ${this.me.growth.length} 次成長骰都交給電腦幫我選</button></div>`);
       o = { key: `end${g.stopNo}`, cls: '', secs: [{ id: 'a', gate: !!grow.length || this.gateMine(g), blocks: [`<h2>${g.stopSummary.emoji} ${esc(g.stopSummary.name)} 結束</h2>`, ...rows, ...grow, '<p class="muted">世界在你們看不到的地方悄悄變化……</p>', this.gateBox(g, '繼續')] }] };
     } else if (g.phase === 'vote' && g.vote) o = this.voteOverlay(g);
-    else if (g.phase === 'final' && g.final?.sub === 'intro' && g.final.round === 0) o = { key: 'boss', cls: 'boss', secs: [{ id: 'a', gate: this.gateMine(g), blocks: ['<div class="big-emoji">😈</div>', '<h1>魔王出現了！</h1>', `<p>最後一戰在魔王城。三回合全隊合力（目標值 ${bossTn(g)}），看能打出什麼結局。體力、魔力回滿。</p>`, this.gateBox(g, '開打！')] }] };
+    else if (g.phase === 'final' && g.final?.sub === 'intro' && g.final.round === 0) o = { key: 'boss', cls: 'boss', secs: [{ id: 'a', gate: this.gateMine(g), blocks: [BOSS_ART ? `<img class="boss-art" src="${artUrl(BOSS_ART)}" alt="魔王" draggable="false">` : '<div class="big-emoji">😈</div>', '<h1>😈 魔王出現了！</h1>', `<p>最後一戰在魔王城。三回合全隊合力（目標值 ${bossTn(g)}），看能打出什麼結局。體力、魔力回滿。</p>`, this.gateBox(g, '開打！')] }] };
     else if (g.phase === 'ending' && g.ending) o = this.endingOverlay(g);
     ov.classList.toggle('show', !!o);
     if (!o) return;
     card.className = `ov-card ${o.cls}`;
     this.ovPager.update(o.key, o.secs);
+  }
+
+  // 上一站投票的結果，寫在新地點的卡片上
+  voteLine(g) {
+    const v = g.lastVote;
+    if (!v || v.chosen !== g.stop.locId) return '';
+    const t = v.tally.filter(x => x.n).sort((a, b) => b.n - a.n).map(x => `${x.emoji} ${esc(x.name)} ${x.n} 票`).join('、');
+    return `<p class="vote-res">🗳️ 投票結果：${t}${v.tie ? '（同票，抽籤決定）' : ''}</p>`;
   }
 
   pauseOverlay(g, pz) {
@@ -723,10 +744,11 @@ export class GameView {
     if (this.s.role === 'host') btns = '<button class="primary" data-act="backToRoom">回到房間</button>';
     else if (this.s.role === 'guest') btns = '<span class="muted">等房主帶大家回房間…</span> <button data-act="exit">離開房間</button>';
     else btns = `${this.app.fromMulti ? '' : '<button class="primary" data-act="again">再玩一局</button>'}<button data-act="lobby">回大廳</button>`;
-    const fx = Object.entries(e.factions).map(([k, v]) => `${{ dragon: '🐉', goblin: '👺', elf: '🧝', kingdom: '👑', demon: '😈' }[k]} ${v}`).join('　');
+    // 勢力：寫名字，跟一開始比變多或變少
+    const fx = Object.entries(e.factions).map(([k, v]) => { const f = FACTIONS[k]; const d = v - (f?.start ?? v); return `<span>${f ? `${f.emoji} ${f.name}` : k}<b>${v}</b>${d ? `<small class="${d > 0 ? 'fx-hi' : 'fx-lo'}">（${d > 0 ? '+' : ''}${d}）</small>` : ''}</span>`; }).join('');
     return {
       key: 'ending', cls: 'wide ending', secs: [
-        { id: 'world', blocks: [`<h1>${esc(e.world.title)}</h1>`, `<p>${esc(e.world.text)}</p>`, `<p class="muted">最後一戰得分 ${e.score}　隱藏勢力最後是：${fx}</p>`] },
+        { id: 'world', blocks: [`<h1>${esc(e.world.title)}</h1>`, `<p>${esc(e.world.text)}</p>`, `<p class="muted">最後一戰得分 ${e.score}。旅途中暗中變化的勢力（括號是跟出發時比）：</p>`, `<div class="fx-list">${fx}</div>`] },
         { id: 'people', blocks: rows },
         { id: 'end', blocks: [reb, `<div class="end-btns">${btns}</div>`] },
       ],
@@ -760,6 +782,7 @@ export class GameView {
     if (d.fate) { play('great'); this.s.act({ type: 'fate', eid: +d.fate }); return; }
     if (d.adjdone) { play('click'); this.s.act({ type: 'adjustDone', eid: +d.adjdone }); return; }
     if (d.grow) { play('good'); this.s.act({ type: 'grow', gid: +d.grow, k: d.k }); return; }
+    if (d.growauto) { play('good'); this.s.act({ type: 'growAuto' }); return; }
     if (d.buy !== undefined && d.eid) { play('coin'); this.s.act({ type: 'buy', eid: +d.eid, idx: +d.buy }); return; }
     if (d.shopdone) { play('click'); this.s.act({ type: 'shopDone', eid: +d.shopdone }); return; }
     if (d.ok) { play('click'); this.s.act({ type: 'ok', gid: +d.ok }); return; }

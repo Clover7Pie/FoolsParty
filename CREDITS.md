@@ -23,8 +23,13 @@
 | job_monk.webp、job_monk_face.webp | 僧侶 | f167.png | 天草 水樹 |
 | job_ranger.webp、job_ranger_face.webp | 遊俠 | f160.png | 若草 友樹+ |
 | job_rogue.webp、job_rogue_face.webp | 盜賊 | f076.png | （f076） |
+| job_warrior2.webp、job_warrior2_face.webp | 第二位戰士 | f104.png | ジャック バニッシュ+ |
+| job_knight2.webp、job_knight2_face.webp | 第二位騎士 | f256.png | 九条 葵+ |
+| job_mage2.webp、job_mage2_face.webp | 第二位法師 | f150.png | 夏野 向日葵+ |
+| job_monk2.webp、job_monk2_face.webp | 第二位僧侶 | f235.png | 真宵 星加 |
+| job_ranger2.webp、job_ranger2_face.webp | 第二位遊俠 | f264.png | 水陰 那月+ |
+| job_rogue2.webp、job_rogue2_face.webp | 第二位盜賊 | f240.png | 風早 千歳+ |
 | shop_keeper.webp | 商店店員 | f304.png | 柳 蒼天 |
-| mon_boar.webp | 暴走野豬 | f187.png | フレイムファクス |
 | mon_scout.webp | 魔王軍斥候 | f053.png | （f053） |
 | mon_wisp.webp | 精靈的幻影狼 | f039.png | （f039） |
 | mon_slime.webp | 大史萊姆 | f202.png | 暴食の星喰い |
@@ -51,6 +56,9 @@
 背景從 PNG 轉成 JPG；事件畫面裡會加一點模糊。授權全文放在 `assets/art/licenses/`。
 
 ## 其他
+
+- 暴走野豬：素材包裡沒有野豬，所以用 🐗 表情符號（v0.8.0 以前用的 f187 是另一種怪物，已拿掉）。
+- 同一個職業有兩個人時，第二個人用「第二位」那張圖；第三、四個同職業的人會再用回前兩張。
 
 - 商店的室內、架子和櫃台是 CSS 畫的；道具用的是表情符號。
 - GPL 和 CC-BY-SA 都是「相同方式分享」：這幾張背景如果要用在不公開的版本，最好換掉。

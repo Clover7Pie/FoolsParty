@@ -50,45 +50,62 @@ export class Pager {
       this.key = key; this.idx = 0; this.seen = 0; this.at = Date.now();
     } else if (old) {
       // 留在同一段的同一頁
-      let i = this.pages.findIndex(p => p.sec === old.sec && p.k === Math.min(old.k, this.countOf(old.sec) - 1));
+      let i = this.pages.findIndex(p => this.has(p, old.sec, old.k));
+      if (i < 0) i = this.pages.findIndex(p => this.has(p, old.sec));
       if (i < 0) i = Math.min(this.idx, this.pages.length - 1);
       this.idx = Math.max(0, i);
       // 停在最後一頁一陣子了，後面又多了新的段落：自動翻過去
-      const firstNew = this.pages.findIndex((p, j) => j > this.idx && p.sec !== old.sec && p.k === 0);
+      const oldSecs = new Set(old.parts.map(q => q.sec));
+      const firstNew = this.pages.findIndex((p, j) => j > this.idx && p.parts.some(q => q.k === 0 && !oldSecs.has(q.sec)));
       if (wasAtEnd && firstNew > 0 && Date.now() - this.at > DWELL && !this.blocked(this.idx)) this.jump(firstNew);
     }
     this.render();
   }
 
-  countOf(sec) { return this.pages.filter(p => p.sec === sec).length; }
-
+  // v0.8.0：放得下的段落會擠在同一頁（以前每一段都硬換頁，很多頁只有一兩行）。
+  // 有你還沒做的決定（gate）的段落結束後一定換頁，後面的東西等你選完才看得到。
   paginate(sections) {
     const w = this.body.clientWidth;
     const hgt = this.fit === 'fixed' ? this.body.clientHeight : this.maxH;
     const pages = [];
     // 還看不到（被藏起來）就先全部放一頁，等看得到再重排
     this.dirty = !w || !hgt;
-    for (const s of sections) {
-      const blocks = s.blocks.filter(Boolean);
-      if (this.dirty) { pages.push({ sec: s.id, k: 0, html: blocks.join(''), gate: s.gate, last: true }); continue; }
-      const m = this.measure;
-      m.style.width = `${w}px`; m.style.height = `${hgt}px`;
-      m.innerHTML = '';
-      let cur = [];
-      const out = [];
-      for (const b of blocks) {
-        m.insertAdjacentHTML('beforeend', b);
-        if (m.scrollHeight > hgt + 1 && cur.length) { out.push(cur); cur = [b]; m.innerHTML = b; } else cur.push(b);
-      }
-      if (cur.length) out.push(cur);
-      m.innerHTML = '';
-      out.forEach((p, k) => pages.push({ sec: s.id, k, html: p.join(''), gate: s.gate, last: k === out.length - 1 }));
+    if (this.dirty) {
+      for (const s of sections) pages.push({ sec: s.id, k: 0, parts: [{ sec: s.id, k: 0 }], html: s.blocks.filter(Boolean).join(''), gate: !!s.gate });
+      return pages;
     }
+    const m = this.measure;
+    m.style.width = `${w}px`; m.style.height = `${hgt}px`;
+    m.innerHTML = '';
+    let cur = [], parts = [], gate = false;
+    const flush = () => {
+      if (cur.length) pages.push({ sec: parts[0].sec, k: parts[0].k, parts, html: cur.join(''), gate });
+      cur = []; parts = []; gate = false; m.innerHTML = '';
+    };
+    for (const s of sections) {
+      let k = 0, started = false;
+      for (const b of s.blocks.filter(Boolean)) {
+        m.insertAdjacentHTML('beforeend', b);
+        if (m.scrollHeight > hgt + 1 && cur.length) {
+          flush();
+          m.innerHTML = b;
+          if (started) k++;
+          started = false;
+        }
+        if (!started) { parts.push({ sec: s.id, k }); started = true; }
+        cur.push(b);
+      }
+      if (s.gate && started) { gate = true; flush(); }
+    }
+    flush();
     return pages;
   }
 
+  countOf(sec) { return this.pages.filter(p => p.parts.some(q => q.sec === sec)).length; }
+  has(p, sec, k) { return !!p && p.parts.some(q => q.sec === sec && (k === undefined || q.k === k)); }
+
   // 這一頁是有你還沒做決定的段落的最後一頁：不能往後翻
-  blocked(i) { const p = this.pages[i]; return !!(p && p.gate && p.last); }
+  blocked(i) { const p = this.pages[i]; return !!(p && p.gate); }
 
   jump(i) { this.idx = i; this.at = Date.now(); this.seen = Math.max(this.seen, i); }
 
@@ -101,7 +118,7 @@ export class Pager {
   }
 
   // 程式要求翻到某一段（例如輪到你選擇時）
-  goTo(sec) { const i = this.pages.findIndex(p => p.sec === sec); if (i >= 0 && i !== this.idx) { this.jump(i); this.render(); } }
+  goTo(sec) { const i = this.pages.findIndex(p => this.has(p, sec, 0)); if (i >= 0 && i !== this.idx) { this.jump(i); this.render(); } }
 
   render() {
     const p = this.pages[this.idx];
@@ -119,6 +136,8 @@ export class Pager {
     // 後面的頁有要你選的：提醒往下翻
     const later = this.pages.some((q, j) => j > this.idx && q.gate);
     this.nav.querySelector('.pg-hint').textContent = blocked && this.idx < n - 1 ? '先在上面選好' : later ? '下一頁有要你選的 ▶' : '';
+    // 窄的訊息框沒有提示欄：被擋住時把頁碼換成「先選好」
+    if (this.el.classList.contains('pg-compact') && blocked && this.idx < n - 1) this.nav.querySelector('.pg-num').textContent = '先選好';
   }
 
   // 外框大小變了（視窗縮放）就重排
