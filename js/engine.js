@@ -465,7 +465,7 @@ export function doLevelUp(s, pid) {
   const p = P(s, pid);
   p.skills ||= [];
   const from = p.lv;
-  const gains = [], learned = [];
+  const gains = [], learned = [], rolls = [];
   const main = JOBS[p.job].main;
   while (pendingLevels(p) > 0) {
     p.lv++;
@@ -473,6 +473,9 @@ export function doLevelUp(s, pid) {
     p.hp += RULES.HP_PER_LV; p.mp += RULES.MP_PER_LV;
     raiseStat(p, k);
     gains.push(k);
+    // v0.7.0：職業 +1 之外，每升 1 級再丟 2 顆成長骰選 1 項 +1（PP 2026-12-20 決定）
+    const gr = addGrowth(s, p, `升到 ${p.lv} 級`);
+    rolls.push({ id: gr.id, a: gr.a, b: gr.b, lv: p.lv, auto: gr.auto || null });
     for (const [id, sk] of Object.entries(SKILLS)) {
       if (sk.job === p.job && sk.lv === p.lv && !p.skills.includes(id)) {
         p.skills.push(id);
@@ -481,7 +484,7 @@ export function doLevelUp(s, pid) {
       }
     }
   }
-  p.lvUp = { id: s.seq++, from, to: p.lv, gains, learned };
+  p.lvUp = { id: s.seq++, from, to: p.lv, gains, learned, rolls };
   const sk = learned.map(id => `${SKILLS[id].emoji}${SKILLS[id].name}`).join('、');
   log(s, `⬆️ ${p.name} 升到 ${p.lv} 級！${gains.map(k => `${STAT_NAME[k]} +1`).join('、')}${sk ? `，學會 ${sk}` : ''}`, 'good');
   return true;
@@ -869,10 +872,11 @@ function addGrowth(s, p, why) {
   if (FACE_STAT[a] === FACE_STAT[b]) {
     raiseStat(p, FACE_STAT[a]);
     log(s, `🌱 ${p.name} 的成長擲骰（${a}・${b}）：${STAT_NAME[FACE_STAT[a]]} +1`);
-    return;
+    return { ...g, auto: FACE_STAT[a] };
   }
   p.growth.push(g);
   if (p.isAI) doGrow(s, p.pid, g.id, aiGrowPick(p, g));
+  return g;
 }
 
 export function applyAction(s, pid, a, now) {

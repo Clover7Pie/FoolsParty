@@ -805,3 +805,7 @@ h3 small, h1 small { font-size: 13px; }
 .pc-skills .sk { background: #fff3c4; border-radius: 8px; padding: 0 5px; color: #5d3a00; white-space: nowrap; }
 .pc-skills .sk.next { background: none; color: #5d4c3e; padding: 0; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .pc-skills small { color: #5d4c3e; }
+/* v0.7.0 升級視窗裡的成長骰 */
+.lv-card .lv-roll { justify-content: center; margin: 4px 0; font-size: 16px; }
+.lv-card .lv-roll b { color: #1b5e20; }
+.lv-card button[disabled] { opacity: .6; }

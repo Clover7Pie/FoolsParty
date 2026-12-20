@@ -109,7 +109,7 @@ export function charPanel(char, onChange, { locked = false } = {}) {
     }).join('');
     const reborn = STATS.some(k => char.mods[k]);
     body.innerHTML = `<div class="cp-jobs">${jobs}</div>${rows}
-      <div class="cp-foot">剩下 <b>${left}</b> 點可分配 · 職業：主能力 14、配對能力 10、其他 6，每項最多 ${RULES.CREATE_CAP} · 小字是判定加成（能力÷3）· 升級時單數級主能力 +1、雙數級配對能力 +1 · 體力＝等級×2＋耐力、魔力＝等級×2＋精神 · 3、5、7 級自動學會職業技能（經驗夠了頭像會發光，點一下升級）${reborn ? ' · 綠色紅色是轉生留下的加減' : ''}
+      <div class="cp-foot">剩下 <b>${left}</b> 點可分配 · 職業：主能力 14、配對能力 10、其他 6，每項最多 ${RULES.CREATE_CAP} · 小字是判定加成（能力÷3）· 升級時單數級主能力 +1、雙數級配對能力 +1，再丟 2 顆成長骰選一項 +1 · 體力＝等級×2＋耐力、魔力＝等級×2＋精神 · 3、5、7 級自動學會職業技能（經驗夠了頭像會發光，點一下升級）${reborn ? ' · 綠色紅色是轉生留下的加減' : ''}
       ${locked ? '' : `<button class="small" data-reset>重新分配</button>${reborn ? '<button class="small" data-new>開新角色</button>' : ''}`}</div>
       ${char.lastMarks ? `<div class="cp-marks">上一世留下的標記：${STATS.filter(k => char.lastMarks[k]).map(k => `${STAT_NAME[k]} ${char.lastMarks[k] > 0 ? '+' : ''}${char.lastMarks[k]}`).join('、') || '沒有'}</div>` : ''}`;
   };

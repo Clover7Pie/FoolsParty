@@ -120,10 +120,10 @@ export class GameView {
     this.renderBoard(g);
     this.renderCorners(g);
     this.renderTray(g);
+    this.renderLvPop(g);
     this.renderBox(g);
     this.renderPop(g);
     this.renderPeek(g);
-    this.renderLvPop(g);
     this.renderMe(g);
     this.renderLog(g);
     this.renderOverlay(g);
@@ -292,15 +292,26 @@ export class GameView {
     for (const k of u.gains) gains[k] = (gains[k] || 0) + 1;
     const lines = [
       `所有判定 +${n}`,
-      Object.entries(gains).map(([k, v]) => `${STAT_NAME[k]} +${v}`).join('、'),
+      `職業成長：${Object.entries(gains).map(([k, v]) => `${STAT_NAME[k]} +${v}`).join('、')}`,
       `體力上限 +${n * RULES.HP_PER_LV + (u.learned.includes('w_tough') ? 6 : 0)}、魔力上限 +${n * RULES.MP_PER_LV}`,
     ];
+    // 每升 1 級多一次成長骰：還沒選的放按鈕，選完的寫已選
+    const rolls = (u.rolls || []).map(r => {
+      const head = `<span class="label">🎲 ${r.lv} 級成長骰：<span class="die-chip">${r.a}</span><span class="die-chip">${r.b}</span></span>`;
+      if (r.auto) return `<div class="grow-box lv-roll">${head}<b>兩顆一樣：${STAT_NAME[r.auto]} +1</b></div>`;
+      const g = me.growth.find(x => x.id === r.id);
+      if (!g) return `<div class="grow-box lv-roll">${head}<b>選好了 ✓</b></div>`;
+      const ka = FACE_STAT[g.a], kb = FACE_STAT[g.b];
+      const btn = k => `<button class="grow-btn" data-grow="${g.id}" data-k="${k}">${STAT_NAME[k]} ${me.stats[k]} → ${me.stats[k] + 1}${bonusOf(me.stats[k] + 1) > bonusOf(me.stats[k]) ? ' <small>加成 +1！</small>' : ''}</button>`;
+      return `<div class="grow-box lv-roll">${head}選一項 +1：${btn(ka)}${btn(kb)}</div>`;
+    }).join('');
+    const waiting = (u.rolls || []).some(r => !r.auto && me.growth.some(x => x.id === r.id));
     const skills = u.learned.map(id => `<div class="lv-sk"><b>✨ 學會 ${SKILLS[id].emoji} ${esc(SKILLS[id].name)}</b><span>${esc(SKILLS[id].desc)}</span></div>`).join('');
     const next = skillsForJob(me.job).find(k => !me.skills?.includes(k.id));
     el.className = 'lvpop show';
-    this.set('.lvpop', `<div class="lv-card"><h2>⬆️ 升到 ${u.to} 級！</h2><ul>${lines.map(x => `<li>${x}</li>`).join('')}</ul>${skills}
+    this.set('.lvpop', `<div class="lv-card"><h2>⬆️ 升到 ${u.to} 級！</h2><ul>${lines.map(x => `<li>${x}</li>`).join('')}</ul>${rolls}${skills}
       ${next ? `<p class="muted">下一個技能：Lv${next.lv} ${next.emoji}${esc(next.name)}</p>` : '<p class="muted">三個職業技能都學會了！</p>'}
-      <button class="primary" data-lvclose="${u.id}">好！</button></div>`);
+      <button class="primary" data-lvclose="${u.id}" ${waiting ? 'disabled' : ''}>${waiting ? '先選成長骰' : '好！'}</button></div>`);
   }
 
   renderMe(g) {
@@ -340,7 +351,9 @@ export class GameView {
   renderBox(g) {
     const me = this.me;
     const secs = [];
-    if (me?.growth?.length && g.phase !== 'stopEnd') secs.push({ id: 'grow', blocks: this.growthBlocks(me), gate: true });
+    const lvRollIds = new Set((this.lvShow?.rolls || []).map(r => r.id));
+    const boxGrow = me?.growth?.filter(x => !lvRollIds.has(x.id)) || [];
+    if (boxGrow.length && g.phase !== 'stopEnd') secs.push({ id: 'grow', blocks: this.growthBlocks({ ...me, growth: boxGrow }), gate: true });
     const blocks = [];
     let gate = false;
     if (g.phase === 'pick' && g.pick) {
@@ -723,7 +736,7 @@ export class GameView {
   // ---------------- 操作 ----------------
   onClick(e) {
     const lc = e.target.closest('[data-lvclose]');
-    if (lc) { this.prev.lvSeen = +lc.dataset.lvclose; this.lvShow = null; this.update(); return; }
+    if (lc) { if (lc.disabled) return; this.prev.lvSeen = +lc.dataset.lvclose; this.lvShow = null; this.update(); return; }
     if (e.target.closest('[data-lvwait]')) { toast('你的事件還沒做完，做完才能升級'); return; }
     const lu = e.target.closest('[data-lvup]');
     const g0 = this.s.game;
