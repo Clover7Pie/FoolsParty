@@ -10,8 +10,9 @@ import { Pager } from './ui/pager.js';
 const root = document.getElementById('app');
 const cursorsEl = document.getElementById('cursors');
 
-// v0.4.0：整個遊戲是一張 1440×810（16:9）的固定畫面，視窗大小變了就整體縮放，不用捲動。
-export const STAGE_W = 1440, STAGE_H = 810;
+// 整個遊戲是一張 960×540（16:9）的固定畫面，視窗大小變了就整體縮放，不用捲動。
+// v0.5.0：從 1440×810 改小，字和東西相對變大，手機橫放也看得清楚。
+export const STAGE_W = 960, STAGE_H = 540;
 function fitStage() {
   const s = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H) || 1;
   window.__stageScale = s;
@@ -56,10 +57,14 @@ const app = {
   header() {
     const el = h(`<header class="app-head"><h1>${GAME_NAME} <small>${VERSION}</small></h1><div class="settings">
       <button class="small" data-howto>📖 怎麼玩</button>
+      <button class="small" data-arena>🎯 事件試玩場</button>
+      <button class="small" data-full>⛶ 全螢幕</button>
       <label title="背景音樂"><input type="checkbox" data-set="music" ${settings.music ? 'checked' : ''}> 🎵 音樂</label>
       <label title="音效"><input type="checkbox" data-set="sfx" ${settings.sfx ? 'checked' : ''}> 🔊 音效</label></div></header>`);
     el.addEventListener('change', e => { const k = e.target.dataset.set; if (k) { settings[k] = e.target.checked; applySettings(); unlock(); } });
     el.querySelector('[data-howto]').addEventListener('click', () => { play('click'); showHowto(); });
+    el.querySelector('[data-arena]').addEventListener('click', () => { play('click'); showArena(); });
+    el.querySelector('[data-full]').addEventListener('click', () => { play('click'); toggleFullscreen(); });
     return el;
   },
 
@@ -83,7 +88,7 @@ const app = {
     const cp = () => colorPicker(me.color, [], c => { me.color = c; saveMe(); idBox.querySelector('.colors').replaceWith(cp()); });
     idBox.append(cp());
     const grid = h(`<div class="lobby-grid"></div>`);
-    grid.append(top, charPanel(me.char, c => { me.char = c; }), arenaPanel(() => me.char));
+    grid.append(top, charPanel(me.char, c => { me.char = c; }));
     el.append(grid);
     root.append(el);
     const codeIn = top.querySelector('.code-input');
@@ -199,19 +204,20 @@ const app = {
     this.screen = 'room';
     const el = h(`<div class="room"></div>`);
     el.append(this.header());
-    // 三欄排成一頁：左邊房間（邀請碼、玩家、自己的設定、聊天）、中間創角色、右邊事件試玩場
+    // 三欄排成一頁：左邊房間（邀請碼、玩家、準備）、中間自己的 ID 顏色和聊天、右邊創角色。事件試玩場在右上角按鈕
     const col = h(`<div class="lobby-col room-col"></div>`);
+    const col2 = h(`<div class="lobby-col room-col2"><section class="panel my-id"><div class="my-name"></div><div class="my-colors"></div></section></div>`);
     const top = h(`<div class="room-top panel"><div class="code-box">邀請碼 <button class="code-btn big" data-copy>${s.room.code}</button><small>點一下複製</small></div>
       <button class="small" data-a="exit">退出房間</button></div>`);
     const main = h(`<div class="room-main"><section class="panel members"><h3>玩家</h3><div class="mlist"></div></section>
-      <section class="panel my"><div class="my-name"></div><div class="my-colors"></div>
-      <div class="fill-ai"></div><button class="ready-btn big"></button></section></div>`);
+      <section class="panel my"><div class="fill-ai"></div><button class="ready-btn big"></button></section></div>`);
     const myM = () => s.room.members.find(m => m.pid === s.myPid);
-    main.querySelector('.my-name').append(nameInput(myM()?.name || me.name, v => { me.name = v; saveMe(); s.setName(v); }));
+    col2.querySelector('.my-name').append(nameInput(myM()?.name || me.name, v => { me.name = v; saveMe(); s.setName(v); }));
     this.roomChat = chatBox(s, (pid, name, color) => this.nameOf(pid, name, color));
-    col.append(top, main, this.roomChat.el);
-    const grid = h(`<div class="lobby-grid"></div>`);
-    grid.append(col, charPanel(me.char, c => { me.char = c; s.setChar(c); }), arenaPanel(() => me.char));
+    col.append(top, main);
+    col2.append(this.roomChat.el);
+    const grid = h(`<div class="lobby-grid room-grid"></div>`);
+    grid.append(col, col2, charPanel(me.char, c => { me.char = c; s.setChar(c); }));
     el.append(grid);
     el.append(h(`<div class="room-cd"></div>`));
     root.append(el);
@@ -229,7 +235,7 @@ const app = {
       if (e.target.matches('input[type=checkbox]')) s.setFillAI(e.target.checked);
       if (e.target.matches('input[name=turnMode]')) s.setTurnMode(e.target.value);
     });
-    this.roomParts = { el, main };
+    this.roomParts = { el, main, col2 };
     this.updateRoom();
     // 滑鼠位置
     let last = 0;
@@ -253,7 +259,7 @@ const app = {
   updateRoom() {
     const s = this.session;
     if (!this.roomParts || !s?.room) return;
-    const { main } = this.roomParts;
+    const { main, col2 } = this.roomParts;
     const r = s.room;
     const sfx = nameSuffixes(r.members);
     const members = r.members.slice().sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0) || a.joinOrder - b.joinOrder);
@@ -263,7 +269,7 @@ const app = {
       <span class="rd ${m.ready ? 'ok' : ''}">${m.ready ? '準備' : '未準備'}</span></div>`).join('');
     const myM = r.members.find(m => m.pid === s.myPid);
     const taken = r.members.filter(m => m.pid !== s.myPid).map(m => m.color);
-    main.querySelector('.my-colors').replaceChildren(colorPicker(myM?.color || me.color, taken, c => { me.color = c; saveMe(); s.setColor(c); }));
+    col2.querySelector('.my-colors').replaceChildren(colorPicker(myM?.color || me.color, taken, c => { me.color = c; saveMe(); s.setColor(c); }));
     const fill = main.querySelector('.fill-ai');
     const tm = r.turnMode === 'simul' ? 'simul' : 'turn';
     const tmName = { turn: '輪流（一個人的事件結束才換下一個）', simul: '同時（事件可以同時進行）' };
@@ -324,11 +330,31 @@ function showHowto() {
   const old = root.querySelector('.modal'); if (old) old.remove();
   const m = h(`<div class="modal show"><div class="ov-card wide howto"><button class="small modal-x" data-close>✕ 關閉</button><h2>怎麼玩</h2><div class="ov-pager"></div></div></div>`);
   root.append(m);
-  const pager = new Pager(m.querySelector('.ov-pager'), { fit: 'auto', maxH: 560 });
+  const pager = new Pager(m.querySelector('.ov-pager'), { fit: 'auto', maxH: 370 });
   const blocks = [...h(`<ul>${HOWTO}</ul>`).children].map(li => `<div class="howto-li">${li.innerHTML}</div>`);
   pager.update('howto', [{ id: 'a', blocks }]);
   m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) { play('click'); m.remove(); } });
 }
+
+// 事件試玩場：按大廳右上角的按鈕才彈出來
+function showArena() {
+  const old = root.querySelector('.modal'); if (old) old.remove();
+  const m = h(`<div class="modal show"><div class="ov-card wide arena-card"><button class="small modal-x" data-close>✕ 關閉</button></div></div>`);
+  m.querySelector('.ov-card').append(arenaPanel(() => me.char));
+  root.append(m);
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) { play('click'); m.remove(); } });
+}
+
+// 全螢幕（手機上可以多出瀏覽器網址列那一塊，字會更大）
+export function toggleFullscreen() {
+  const d = document;
+  if (d.fullscreenElement) { d.exitFullscreen?.(); return; }
+  const el = d.documentElement;
+  const p = el.requestFullscreen?.({ navigationUI: 'hide' });
+  p?.then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => toast('這個瀏覽器不能切換全螢幕'));
+  if (!p) toast('這個瀏覽器不能切換全螢幕');
+}
+window.__toggleFullscreen = toggleFullscreen;
 
 app.showLobby();
 window.__app = app;

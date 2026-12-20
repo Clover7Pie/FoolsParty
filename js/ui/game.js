@@ -61,7 +61,7 @@ export class GameView {
     this.jtray = new DiceTray(this.el('canvas.jdice'));
     this.boxPager = new Pager(this.el('.box-pager'), { compact: true });
     this.popPager = new Pager(this.el('.pop-pager'));
-    this.ovPager = new Pager(this.el('.ov-pager'), { fit: 'auto', maxH: 600 });
+    this.ovPager = new Pager(this.el('.ov-pager'), { fit: 'auto', maxH: 380 });
     if (session.role !== 'solo') {
       this.chat = chatBox(session, (pid, name, color) => app.nameOf(pid, name, color));
       this.el('.g-chat').append(this.chat.el);
@@ -165,13 +165,12 @@ export class GameView {
   renderTop(g) {
     const me = this.me;
     const phase = { stopIntro: '抵達新地點', ready: '準備擲骰', roll: '擲骰中', pick: '選點數', stopEnd: '這站結束', vote: '投票選下一站', final: '最後一戰', ending: '結局' }[g.phase] || '';
-    this.set('.g-top', `<div class="gt-title">${GAME_NAME} <small>${VERSION}</small></div>
-      <div class="gt-stop">${g.stop.emoji} 第 ${g.stopNo} 站・${esc(g.stop.name)}</div>
+    this.set('.g-top', `<div class="gt-stop">${g.stop.emoji} 第 ${g.stopNo} 站・${esc(g.stop.name)}</div>
       ${g.phase === 'final' || g.phase === 'ending' ? '<div class="gt-round">魔王城</div>' : `<div class="gt-round">回合 ${Math.min(g.round, g.stop.maxRounds)} / ${g.stop.maxRounds}</div>`}
       <div class="gt-phase">${phase}</div>
       ${me ? `<div class="gt-me">Lv${me.lv} ❤️${me.hp}/${hpMax(me)} 🔷${me.mp}/${mpMax(me)} ${'⭐'.repeat(me.fate)}${me.fainted ? ' 💫' : ''} 💰 ${me.coins}</div>` : ''}
       ${this.s.room ? `<button class="small code-btn" data-copy="${this.s.room.code}" title="點一下複製邀請碼">邀請碼 ${this.s.room.code}</button>` : ''}
-      <button class="small" data-act="exit">離開</button>`);
+      <button class="small" data-act="full" title="全螢幕">⛶</button><button class="small" data-act="exit">離開</button>`);
   }
 
   renderBoard(g) {
@@ -210,8 +209,8 @@ export class GameView {
       if (sq) {
         const same = g.players.filter(q => q.pos === p.pos);
         const k = same.indexOf(p);
-        t.style.left = `${sq.offsetLeft + 6 + (k % 2) * 20}px`;
-        t.style.top = `${sq.offsetTop + sq.offsetHeight - 26 - Math.floor(k / 2) * 18}px`;
+        t.style.left = `${sq.offsetLeft + 3 + (k % 2) * 16}px`;
+        t.style.top = `${sq.offsetTop + sq.offsetHeight - 19 - Math.floor(k / 2) * 13}px`;
       }
     }
   }
@@ -233,7 +232,7 @@ export class GameView {
         const off = member && !member.connected && !p.isAI;
         html = `<div class="cn ${p.pid === this.s.myPid ? 'me' : ''} ${inEv.has(p.pid) ? 'in-ev' : ''} ${cur === p.pid ? 'turn' : ''} ${p.fainted ? 'faint' : ''} ${this.peek === p.pid ? 'peeking' : ''}" style="--pc:${colorSolid(p.color)}" data-peek="${p.pid}" title="點一下看 ${esc(p.name)} 的能力">
           ${face ? `<img src="${face}" alt="" draggable="false">` : `<div class="cn-noart">${esc(p.name.slice(0, 1))}</div>`}
-          <div class="cn-tag"><b>${esc(p.name)}${p.pid === this.s.myPid ? '（你）' : ''}</b><small>${job ? job.name : ''} Lv${p.lv}・${p.arrived ? '🏁' : `第 ${p.pos} 格`}・💰${p.coins}${p.isAI ? '・AI' : ''}${off ? '・斷線' : ''}</small>
+          <div class="cn-tag"><b>${esc(p.name)}${p.pid === this.s.myPid ? '（你）' : ''}</b><small>${job ? job.name : ''} Lv${p.lv}${off ? '・斷線' : ''}</small>
             <div class="cn-bars"><i class="hp" style="width:${pct(p.hp, hm)}%"></i></div><div class="cn-bars"><i class="mp" style="width:${pct(p.mp, mm)}%"></i></div></div>
           ${p.fainted ? '<span class="cn-badge">💫</span>' : cur === p.pid ? '<span class="cn-badge">▶</span>' : ''}</div>`;
       }
@@ -253,8 +252,9 @@ export class GameView {
     const names = [...p.potions.map(id => POTIONS[id]), ...p.relics.map(id => RELICS[id])];
     return `<div class="pc ${p.pid === this.s.myPid ? 'me' : ''}" style="--pc:${colorSolid(p.color)}">
       <div class="pc-h">${this.tag(p.pid)}${p.job ? `<span class="badge job">${JOBS[p.job].emoji}${JOBS[p.job].name}</span>` : ''}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}${p.fainted ? '<span class="badge off">昏倒</span>' : ''}
-      <span class="pc-pos">${p.arrived ? `🏁${p.arrivedOrder}` : `第 ${p.pos} 格`}</span><span class="pc-coin">💰${p.coins}</span></div>
-      <div class="pc-lv"><b>Lv${p.lv}</b> <small>經驗 ${p.exp}${nx ? ` / ${nx}` : '（滿級）'}</small> <span title="命運變轉：兩顆判定骰翻面，每站 1 次">${'⭐'.repeat(p.fate) || '<small>☆</small>'}</span></div>
+      </div>
+      <div class="pc-lv"><b>Lv${p.lv}</b> <small>經驗 ${p.exp}${nx ? `/${nx}` : '（滿級）'}</small> <span title="命運變轉：兩顆判定骰翻面，每站 1 次">${'⭐'.repeat(p.fate) || '<small>☆</small>'}</span>
+        <span class="pc-pos">${p.arrived ? `🏁${p.arrivedOrder}` : `第${p.pos}格`}</span><span class="pc-coin">💰${p.coins}</span></div>
       <div class="pc-bars">${bar('hp', p.hp, hm, '體力')}${bar('mp', p.mp, mm, '魔力')}</div>
       <div class="pc-stats">${stats}</div>
       <div class="pc-items">${pots || '<small>沒有藥水</small>'}<span class="sep"></span>${rels}</div>
@@ -307,7 +307,9 @@ export class GameView {
         const st = i < pk.idx ? `✓ ${pk.choices[pid]} 點` : i === pk.idx ? (g.turnMode !== 'simul' && (g.events.length || g.queue.length) ? '下一個' : '▶ 選擇中') : '等待';
         return `<span class="po ${i === pk.idx ? 'cur' : ''} ${i < pk.idx ? 'done' : ''}">${this.tag(pid)}<small>${st}</small></span>`;
       }).join('<span class="po-arrow">›</span>');
-      blocks.push(`<div class="pick-order"><span class="label">${g.turnMode === 'simul' ? '選擇順序（落後的先選）' : '輪流順序（落後的先選，走完事件才換下一個）'}</span>${order}</div>`);
+      const myPick = pk.order[pk.idx] === this.s.myPid && !(g.turnMode !== 'simul' && (g.events.length || g.queue.length));
+      // 輪到你選的時候不放順序列（頭像上有 ▶），讓點數按鈕跟說明放在同一頁
+      if (!myPick) blocks.push(`<div class="pick-order" title="${g.turnMode === 'simul' ? '落後的先選' : '落後的先選，走完事件才換下一個'}"><span class="label">順序</span>${order}</div>`);
       const cur = pk.order[pk.idx];
       const busy = g.turnMode !== 'simul' && (g.events.length || g.queue.length);
       if (cur && busy) {
@@ -327,7 +329,7 @@ export class GameView {
           return `<button class="pick-btn" data-pick="${v}" data-hl="${v}"><b class="pv">${v}</b><span>走 ${to - me.pos} 格 → 第 ${to} 格 ${where}</span>
             <small>${info}</small></button>`;
         }).join('');
-        blocks.push(`<div class="box-say">輪到你了！選一顆自己的骰子（慢慢想，沒有限時）</div>`);
+        blocks.push(`<div class="box-say">輪到你了！選一顆自己的骰子走（沒有限時）</div>`);
         if (me.fainted) blocks.push('<div class="box-line">💫 你昏倒了，這次不管選幾點都只能被拖著走 1 格，走完會醒來（體力回到一半）</div>');
         blocks.push(`<div class="pick-btns">${btns}</div>`);
       } else if (cur) {
@@ -694,6 +696,7 @@ export class GameView {
     if (d.ack) { play('click'); this.s.act({ type: 'ack', eid: +d.ack }); return; }
     if (d.vote) { play('click'); this.s.act({ type: 'vote', locId: d.vote }); return; }
     if (d.pz) { play('click'); if (this.s.role === 'host') this.s.pauseVote('h', d.pz); else this.s.pauseVote(d.pz); return; }
+    if (d.act === 'full') { window.__toggleFullscreen?.(); return; }
     if (d.act === 'exit') { if (confirm('確定要離開遊戲嗎？')) this.app.leave(); return; }
     if (d.act === 'backToRoom') { this.s.backToRoom(); return; }
     if (d.act === 'again') { this.app.startSolo(); return; }
