@@ -2,7 +2,7 @@
 import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF, SKILLS, skillsForJob, LEVEL_EXP } from '../data.js';
 import {
   stepsFor, pullsFor, countFor, P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCostFor,
-  hpMax, mpMax, bonusOf, expToNext, priceFor, chanceAtLeast, tnBase, bossTn, isFailTier, pendingLevels, canLevelUp,
+  hpMax, mpMax, bonusOf, expToNext, priceFor, chanceAtLeast, tnBase, bossTn, isFailTier, pendingLevels, canLevelUp, tnLevelUp,
 } from '../engine.js';
 import { esc, nameTag, copyText, toast, h } from '../util.js';
 import { play } from '../audio.js';
@@ -643,7 +643,7 @@ export class GameView {
     let o = null;
     const pz = this.s.room?.pause;
     if (pz && this.s.role !== 'solo') o = this.pauseOverlay(g, pz);
-    else if (g.phase === 'stopIntro') o = { key: `intro${g.stopNo}`, cls: 'intro', secs: [{ id: 'a', gate: this.gateMine(g), blocks: [`<div class="big-emoji">${g.stop.emoji}</div>`, `<h2>第 ${g.stopNo} 站</h2>`, `<h1>${esc(g.stop.name)}</h1>`, `<p>${g.stop.maxRounds} 回合內走到終點 🏁</p>`, `<p class="muted">這站的目標值 ${tnBase(g)}（12 + 第 ${g.stopNo} 站${g.stop.diff ? `，地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : ''}${g.factions.demon >= 50 ? '，魔王軍 +' + (g.factions.demon >= 65 ? 2 : 1) : ''}）・體力、魔力回滿，命運變轉回復 1 次</p>`, this.gateBox(g, '出發！')] }] };
+    else if (g.phase === 'stopIntro') o = { key: `intro${g.stopNo}`, cls: 'intro', secs: [{ id: 'a', gate: this.gateMine(g), blocks: [`<div class="big-emoji">${g.stop.emoji}</div>`, `<h2>第 ${g.stopNo} 站</h2>`, `<h1>${esc(g.stop.name)}</h1>`, `<p>${g.stop.maxRounds} 回合內走到終點 🏁</p>`, `<p class="muted">這站的目標值 ${tnBase(g)}（12 + 第 ${g.stopNo} 站${tnLevelUp(g.stopNo) ? `，大家等級變高 +${tnLevelUp(g.stopNo)}` : ''}${g.stop.diff ? `，地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : ''}${g.factions.demon >= 50 ? '，魔王軍 +' + (g.factions.demon >= 65 ? 2 : 1) : ''}）・體力、魔力回滿，命運變轉回復 1 次</p>`, this.gateBox(g, '出發！')] }] };
     else if (g.phase === 'stopEnd') {
       const rows = g.stopSummary.players.map(x => { const p = P(g, x.pid); return `<div class="se-row">${this.tag(x.pid)} ${x.arrived ? `第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}・經驗 +${x.exp ?? 0}・Lv${p.lv}${p.growth.length ? '・選成長中…' : ''}</div>`; });
       const grow = this.me?.growth?.length ? this.growthBlocks(this.me) : [];

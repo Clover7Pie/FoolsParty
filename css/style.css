@@ -787,7 +787,7 @@ h3 small, h1 small { font-size: 13px; }
 .cn.lvup { cursor: pointer; animation: lvglow .9s ease-in-out infinite alternate; }
 @keyframes lvglow { from { box-shadow: 0 0 0 3px #7cf5ff, 0 0 10px #7cf5ff; filter: brightness(1); } to { box-shadow: 0 0 0 6px #b6ffcf, 0 0 26px #5dffa0; filter: brightness(1.15); } }
 .cn.lvup.in-ev { animation-name: lvglow; }
-.cn-lv { position: absolute; top: 4px; left: 4px; right: 4px; text-align: center; background: #1b5e20; color: #fff; border-radius: 10px; padding: 1px 4px; font-size: 13px; font-weight: bold; box-shadow: 0 1px 4px #0006; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cn-lv { position: absolute; top: 4px; left: 4px; max-width: calc(100% - 38px); text-align: center; background: #1b5e20; color: #fff; border-radius: 10px; padding: 1px 4px; font-size: 13px; font-weight: bold; box-shadow: 0 1px 4px #0006; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cn:not(.me) .cn-lv { background: rgba(27, 94, 32, .85); font-size: 12px; }
 .box-lv { font-size: 16px; font-weight: bold; color: #1b5e20; background: #e7f8e9; border: 2px solid #5dbb63; border-radius: 10px; padding: 3px 8px; margin-bottom: 4px; cursor: pointer; }
 .box-lv.wait { cursor: default; color: #3e5a3f; border-style: dashed; }
