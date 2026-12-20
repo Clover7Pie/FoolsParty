@@ -307,7 +307,9 @@ export class GameView {
         const st = i < pk.idx ? `✓ ${pk.choices[pid]} 點` : i === pk.idx ? (g.turnMode !== 'simul' && (g.events.length || g.queue.length) ? '下一個' : '▶ 選擇中') : '等待';
         return `<span class="po ${i === pk.idx ? 'cur' : ''} ${i < pk.idx ? 'done' : ''}">${this.tag(pid)}<small>${st}</small></span>`;
       }).join('<span class="po-arrow">›</span>');
-      blocks.push(`<div class="pick-order" title="${g.turnMode === 'simul' ? '落後的先選' : '落後的先選，走完事件才換下一個'}"><span class="label">順序</span>${order}</div>`);
+      const myPick = pk.order[pk.idx] === this.s.myPid && !(g.turnMode !== 'simul' && (g.events.length || g.queue.length));
+      // 輪到你選的時候不放順序列（頭像上有 ▶），讓點數按鈕跟說明放在同一頁
+      if (!myPick) blocks.push(`<div class="pick-order" title="${g.turnMode === 'simul' ? '落後的先選' : '落後的先選，走完事件才換下一個'}"><span class="label">順序</span>${order}</div>`);
       const cur = pk.order[pk.idx];
       const busy = g.turnMode !== 'simul' && (g.events.length || g.queue.length);
       if (cur && busy) {
@@ -327,7 +329,7 @@ export class GameView {
           return `<button class="pick-btn" data-pick="${v}" data-hl="${v}"><b class="pv">${v}</b><span>走 ${to - me.pos} 格 → 第 ${to} 格 ${where}</span>
             <small>${info}</small></button>`;
         }).join('');
-        blocks.push(`<div class="box-say">輪到你了！選一顆自己的骰子（慢慢想，沒有限時）</div>`);
+        blocks.push(`<div class="box-say">輪到你了！選一顆自己的骰子走（沒有限時）</div>`);
         if (me.fainted) blocks.push('<div class="box-line">💫 你昏倒了，這次不管選幾點都只能被拖著走 1 格，走完會醒來（體力回到一半）</div>');
         blocks.push(`<div class="pick-btns">${btns}</div>`);
       } else if (cur) {
