@@ -772,3 +772,13 @@ h3 small, h1 small { font-size: 13px; }
 .ov-card .grow-box { font-size: 16px; }
 .ov-card.boss .muted, .ov-card.boss small { color: #eadcef; }
 #toast { font-size: 16px; }
+.cn-tag small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.g-box .pick-order { flex-wrap: nowrap; overflow: hidden; }
+.pick-order .label { font-size: 15px; font-weight: bold; color: #5d4c3e; }
+.pg-compact .pg-nav { width: 52px; }
+.pg-compact .pg-nav button { font-size: 16px; padding: 2px 10px; }
+.pg-compact .pg-num { font-size: 14px; min-width: 0; }
+.pc-lv { flex-wrap: wrap; gap: 4px; }
+.pc-lv .pc-pos { margin-left: auto; }
+.join .code-input { width: 5.6em; letter-spacing: 1px; }
+.join button { font-size: 16px; padding: 4px 6px; }
