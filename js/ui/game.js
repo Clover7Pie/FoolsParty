@@ -61,7 +61,7 @@ export class GameView {
     this.jtray = new DiceTray(this.el('canvas.jdice'));
     this.boxPager = new Pager(this.el('.box-pager'), { compact: true });
     this.popPager = new Pager(this.el('.pop-pager'));
-    this.ovPager = new Pager(this.el('.ov-pager'), { fit: 'auto', maxH: 600 });
+    this.ovPager = new Pager(this.el('.ov-pager'), { fit: 'auto', maxH: 380 });
     if (session.role !== 'solo') {
       this.chat = chatBox(session, (pid, name, color) => app.nameOf(pid, name, color));
       this.el('.g-chat').append(this.chat.el);
@@ -165,13 +165,12 @@ export class GameView {
   renderTop(g) {
     const me = this.me;
     const phase = { stopIntro: '抵達新地點', ready: '準備擲骰', roll: '擲骰中', pick: '選點數', stopEnd: '這站結束', vote: '投票選下一站', final: '最後一戰', ending: '結局' }[g.phase] || '';
-    this.set('.g-top', `<div class="gt-title">${GAME_NAME} <small>${VERSION}</small></div>
-      <div class="gt-stop">${g.stop.emoji} 第 ${g.stopNo} 站・${esc(g.stop.name)}</div>
+    this.set('.g-top', `<div class="gt-stop">${g.stop.emoji} 第 ${g.stopNo} 站・${esc(g.stop.name)}</div>
       ${g.phase === 'final' || g.phase === 'ending' ? '<div class="gt-round">魔王城</div>' : `<div class="gt-round">回合 ${Math.min(g.round, g.stop.maxRounds)} / ${g.stop.maxRounds}</div>`}
       <div class="gt-phase">${phase}</div>
       ${me ? `<div class="gt-me">Lv${me.lv} ❤️${me.hp}/${hpMax(me)} 🔷${me.mp}/${mpMax(me)} ${'⭐'.repeat(me.fate)}${me.fainted ? ' 💫' : ''} 💰 ${me.coins}</div>` : ''}
       ${this.s.room ? `<button class="small code-btn" data-copy="${this.s.room.code}" title="點一下複製邀請碼">邀請碼 ${this.s.room.code}</button>` : ''}
-      <button class="small" data-act="exit">離開</button>`);
+      <button class="small" data-act="full" title="全螢幕">⛶</button><button class="small" data-act="exit">離開</button>`);
   }
 
   renderBoard(g) {
@@ -210,8 +209,8 @@ export class GameView {
       if (sq) {
         const same = g.players.filter(q => q.pos === p.pos);
         const k = same.indexOf(p);
-        t.style.left = `${sq.offsetLeft + 6 + (k % 2) * 20}px`;
-        t.style.top = `${sq.offsetTop + sq.offsetHeight - 26 - Math.floor(k / 2) * 18}px`;
+        t.style.left = `${sq.offsetLeft + 3 + (k % 2) * 16}px`;
+        t.style.top = `${sq.offsetTop + sq.offsetHeight - 19 - Math.floor(k / 2) * 13}px`;
       }
     }
   }
@@ -694,6 +693,7 @@ export class GameView {
     if (d.ack) { play('click'); this.s.act({ type: 'ack', eid: +d.ack }); return; }
     if (d.vote) { play('click'); this.s.act({ type: 'vote', locId: d.vote }); return; }
     if (d.pz) { play('click'); if (this.s.role === 'host') this.s.pauseVote('h', d.pz); else this.s.pauseVote(d.pz); return; }
+    if (d.act === 'full') { window.__toggleFullscreen?.(); return; }
     if (d.act === 'exit') { if (confirm('確定要離開遊戲嗎？')) this.app.leave(); return; }
     if (d.act === 'backToRoom') { this.s.backToRoom(); return; }
     if (d.act === 'again') { this.app.startSolo(); return; }

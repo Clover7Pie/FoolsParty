@@ -51,7 +51,7 @@ export class DiceTray {
     }
     this.W = w; this.H = hgt; this.dpr = dpr;
     // 桌子外面留一圈寫名字
-    const pad = 26;
+    const pad = 20;
     this.k = Math.max(0.1, Math.min((w - pad * 2) / TABLE.W, (hgt - pad * 2) / TABLE.H));
     this.ox = (w - TABLE.W * this.k) / 2; this.oy = (hgt - TABLE.H * this.k) / 2;
   }
@@ -124,15 +124,16 @@ export class DiceTray {
     ctx.fillStyle = grd;
     roundRect(ctx, ox, oy, tw, th, 8); ctx.fill();
     // 每個人丟骰的那一邊寫名字
-    ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     for (const pl of this.players) {
       const edge = EDGE[pl.seat % 4];
       ctx.save();
-      ctx.fillStyle = pl.color;
-      if (edge === 'bottom') { ctx.fillRect(ox + tw * 0.3, oy + th + 2, tw * 0.4, 4); ctx.fillText(pl.label, ox + tw / 2, oy + th + 17); }
-      else if (edge === 'top') { ctx.fillRect(ox + tw * 0.3, oy - 6, tw * 0.4, 4); ctx.fillText(pl.label, ox + tw / 2, oy - 17); }
-      else if (edge === 'left') { ctx.fillRect(ox - 6, oy + th * 0.25, 4, th * 0.5); ctx.translate(ox - 17, oy + th / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(pl.label, 0, 0); }
-      else { ctx.fillRect(ox + tw + 2, oy + th * 0.25, 4, th * 0.5); ctx.translate(ox + tw + 17, oy + th / 2); ctx.rotate(Math.PI / 2); ctx.fillText(pl.label, 0, 0); }
+      // 色條用玩家的顏色，名字用深色字，淺色（例如黃色）玩家也看得清楚
+      const bar = (x, y, w, hh) => { ctx.fillStyle = pl.color; ctx.fillRect(x, y, w, hh); ctx.fillStyle = '#3e2723'; };
+      if (edge === 'bottom') { bar(ox + tw * 0.3, oy + th + 2, tw * 0.4, 4); ctx.fillText(pl.label, ox + tw / 2, oy + th + 15); }
+      else if (edge === 'top') { bar(ox + tw * 0.3, oy - 6, tw * 0.4, 4); ctx.fillText(pl.label, ox + tw / 2, oy - 15); }
+      else if (edge === 'left') { bar(ox - 6, oy + th * 0.25, 4, th * 0.5); ctx.translate(ox - 15, oy + th / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(pl.label, 0, 0); }
+      else { bar(ox + tw + 2, oy + th * 0.25, 4, th * 0.5); ctx.translate(ox + tw + 15, oy + th / 2); ctx.rotate(Math.PI / 2); ctx.fillText(pl.label, 0, 0); }
       ctx.restore();
     }
     const size = TABLE.R * 2 * k * 0.92;

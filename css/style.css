@@ -555,3 +555,220 @@ canvas.jdice { position: absolute; inset: 0; width: 100%; height: 100%; display:
 .ov-card .end-p { margin-bottom: 8px; }
 .ov-card .countdown { font-size: 90px; }
 .g-col .corner { align-self: stretch; grid-column: auto; grid-row: auto; }
+
+/* ======================================================================
+   v0.5.0：整個畫面從 1440×810 改成 960×540，字和東西相對大 1.5 倍以上，
+   手機橫放也看得清楚；淺色字調深，跟背景分得開。放不下的照樣分頁，不捲動。
+   ====================================================================== */
+:root { --muted: #6a5646; --accent-d: #b04a1c; }
+body { font-size: 18px; }
+#app { width: 960px; height: 540px; padding: 8px; }
+button { padding: 4px 10px; border-radius: 9px; }
+button.small { font-size: 15px; padding: 2px 8px; }
+button.big { font-size: 19px; padding: 6px 12px; }
+button:disabled { opacity: .55; }
+input, select { font-size: 17px; padding: 4px 6px; }
+h3 { font-size: 18px; margin-bottom: 4px; }
+h3 small, h1 small { font-size: 13px; }
+.panel { padding: 8px 10px; border-radius: 10px; }
+.nametag { font-size: 15px; padding: 0 6px 0 3px; }
+.nametag .nt-dot { width: 11px; height: 11px; }
+.tier-fail { color: #8a5300; border-color: #8a5300; }
+.tier-miss, .tier-escaped { color: #5d4c3e; }
+
+/* 大廳、房間 */
+.app-head { margin-bottom: 6px; gap: 8px; }
+.app-head h1 { font-size: 24px; letter-spacing: 1px; }
+.app-head h1 small { font-size: 12px; }
+.settings { gap: 8px; font-size: 15px; }
+.lobby-grid { grid-template-columns: 300px minmax(0, 1fr); gap: 8px; }
+.room-grid { grid-template-columns: 270px 270px minmax(0, 1fr); }
+.lobby-col { gap: 8px; }
+.name-wrap { margin-bottom: 6px; }
+.name-input { font-size: 18px; }
+.name-count { font-size: 13px; }
+.colors { grid-template-columns: repeat(6, 36px); gap: 6px; }
+.swatch { width: 36px; height: 36px; }
+.lobby-btns { gap: 8px; }
+.code-input { font-size: 18px; width: 7em; letter-spacing: 2px; }
+.lobby-msg { font-size: 15px; }
+.cp-jobs { gap: 5px; margin-bottom: 6px; }
+.cp-jobs button { font-size: 16px; padding: 3px 7px; }
+.cp-row { grid-template-columns: 2.6em 2.4em 30px 2.2em 30px 3.4em 1fr; padding: 2px 0; font-size: 17px; }
+.cp-row button { height: 28px; }
+.cp-total { font-size: 19px; }
+.cp-desc { font-size: 14px; }
+.cp-foot { font-size: 14px; margin-top: 6px; line-height: 1.4; }
+.cp-marks { font-size: 14px; }
+.room-grid .cp-desc { display: none; }
+.room-grid .cp-row { grid-template-columns: 2.6em 2.4em 30px 2.2em 30px 3.4em; }
+.room-top { padding: 6px 10px; }
+.code-box { font-size: 16px; gap: 6px; }
+.code-box small { display: none; }
+.code-btn.big { font-size: 18px; padding: 2px 10px; }
+.mrow { font-size: 16px; padding: 3px; gap: 4px; }
+.rd { font-size: 13px; }
+.fill-ai { font-size: 15px; }
+.mode-pick label { display: block; margin: 2px 0; }
+.ready-btn.readied { background: #7a6a5c; border-color: #5d4c3e; }
+.room-col2 .chat { position: static; width: auto; flex: 1; min-height: 0; box-shadow: none; }
+.room-col2 .chat-log { flex: 1; height: auto; min-height: 0; font-size: 15px; }
+.chat-head { font-size: 15px; padding: 2px 8px; }
+.chat-input { font-size: 15px; }
+.cm.sys { font-size: 13px; }
+.modal .ov-card { padding: 12px 16px; }
+.howto-li { font-size: 17px; padding: 5px 0; }
+.arena-card { max-width: 760px; }
+.arena-card .arena { border: none; box-shadow: none; padding: 0; background: none; }
+.arena-card .ar-scene .scene { max-height: 150px; }
+.arena-card .ar-calc, .arena-card .ar-dice, .arena-card .ar-intro, .arena-card .ar-result { font-size: 16px; }
+.die-chip { width: 30px; height: 30px; }
+
+/* 遊戲畫面 */
+.game { gap: 6px; }
+.g-top { padding: 3px 10px; gap: 10px; border-radius: 10px; font-size: 17px; }
+.gt-stop { font-size: 18px; }
+.gt-round { font-size: 15px; }
+.gt-phase { font-size: 17px; }
+.gt-me { font-size: 17px; }
+.g-main { grid-template-columns: minmax(0, 1fr) 196px; gap: 6px; }
+.g-play { gap: 6px; }
+.g-field { grid-template-columns: 96px minmax(0, 1fr) 96px; gap: 6px; }
+.g-center { gap: 6px; }
+.board-wrap { padding: 5px; border-radius: 10px; }
+.board { gap: 4px; }
+.sq { height: 40px; border-radius: 7px; }
+.sq-i { font-size: 20px; }
+.sq-n { font-size: 11px; left: 3px; top: 0; color: #5d4c3e; }
+.sq-t { font-size: 11px; right: 3px; top: 0; }
+.token { width: 18px; height: 18px; font-size: 10px; border-width: 1.5px; }
+.cn { border-width: 3px; border-radius: 7px; }
+/* 頭像的名牌：深色底＋玩家顏色的邊，黃色玩家的字也看得清楚 */
+.cn-tag { background: rgba(30, 20, 8, .82); border-top: 4px solid var(--pc); padding: 2px 4px 3px; }
+.cn-tag b { font-size: 14px; }
+.cn-tag small { font-size: 11px; opacity: 1; color: #f3e6c8; }
+.cn-badge { font-size: 14px; }
+
+.g-box { height: 118px; padding: 6px 10px; border-radius: 12px; }
+.g-box .pg-page > * + * { margin-top: 4px; }
+.box-say { font-size: 19px; }
+.box-say.big { font-size: 20px; padding-top: 22px; }
+.box-line { font-size: 18px; }
+.pick-order { gap: 4px; }
+.pick-order .label { font-size: 15px; }
+.po { padding: 1px 4px; }
+.po small { font-size: 13px; color: #5d4c3e; }
+.pick-btns { gap: 8px; }
+.pick-btn { grid-template-columns: 40px 1fr; column-gap: 6px; padding: 3px 8px; }
+.pick-btn .pv { font-size: 26px; }
+.pick-btn span { font-size: 16px; }
+.pick-btn small { font-size: 14px; color: #5d4c3e; }
+.g-box .big-btn { font-size: 20px; padding: 6px 26px; }
+.g-box .grow-box { font-size: 16px; padding: 4px 8px; }
+.g-box .final-bar { font-size: 16px; padding: 4px 10px; }
+.ev-queue { font-size: 15px; padding: 4px 8px; }
+.hint { font-size: 14px; margin-top: 2px; }
+.pg-compact .pg-nav { width: 80px; }
+.pg-nav { height: 32px; gap: 8px; }
+.pg-num { font-size: 15px; }
+.pg-hint { font-size: 14px; }
+.pg-nav button { font-size: 15px; }
+
+/* 事件彈窗 */
+.ev-pop { border-width: 3px; border-radius: 10px; }
+.pop-img { height: 176px; }
+.ev-pop.tabs .pop-img { height: 150px; }
+.ev-pop.rolling .pop-img { height: 270px; }
+.pop-tabs { padding: 3px 8px; gap: 4px; }
+.pop-img .sc-cap { font-size: 17px; padding: 2px 10px; }
+.pop-img .sc-cap small { font-size: 13px; }
+.pop-img .sc-tier { font-size: 24px; top: 6px; }
+.pop-img .sc-hide { font-size: 14px; top: 6px; right: 6px; padding: 2px 10px; }
+.sc-name { background: rgba(30, 20, 8, .82); border: 2px solid var(--c); font-size: 12px; }
+.pop-jhead { font-size: 15px; }
+.pop-head { padding: 3px 12px; font-size: 16px; gap: 8px; }
+.pop-head .ev-emoji { font-size: 22px; }
+.pop-head b { font-size: 19px; }
+.pop-head small { font-size: 14px; color: #5d4c3e; }
+.pop-head .ev-stage { font-size: 13px; }
+.pop-pager { padding: 6px 14px 4px; font-size: 18px; }
+.pop-pager .pg-page > * + * { margin-top: 6px; }
+.pop-pager .ev-intro { font-size: 20px; }
+.pop-pager .ev-meta { font-size: 17px; }
+.pop-pager .er { font-size: 17px; padding: 4px 0; }
+.pop-pager .er small { font-size: 14px; color: #5d4c3e; }
+.pop-pager .ev-me { font-size: 16px; padding: 6px 8px; }
+.pop-pager .ev-tier { font-size: 20px; padding: 2px 10px; }
+.pop-pager .ev-tier small { font-size: 14px; }
+.sec-t { font-size: 18px; }
+.ev-wait { font-size: 17px; color: #5d4c3e; }
+.choice { padding: 6px 8px; }
+.choice-t { font-size: 17px; margin-bottom: 4px; }
+.choice .pots button, .choice button { font-size: 16px; }
+.er-t.big { font-size: 19px; }
+.er-c.big { font-size: 17px; }
+.tb { font-size: 13px; }
+.ev-pop .si { font-size: 16px; grid-template-columns: 26px auto 1fr auto; }
+.ev-pop .si small { font-size: 14px; color: #5d4c3e; }
+.ev-pop.boss .ev-wait, .ev-pop.boss .muted, .ev-pop.boss .pg-page small, .ev-pop.boss .pop-head small { color: #eadcef; }
+.ev-pop.boss .pg-nav button { color: var(--ink); }
+.ev-pop.boss .choice small, .ev-pop.boss .ev-me small { color: #5d4c3e; }
+.pop-tab { font-size: 15px; top: 4px; }
+
+/* 點頭像看能力 */
+.peek { width: 270px; }
+.peek.at0 { left: 102px; } .peek.at1 { right: 102px; }
+.peek.at2 { left: 102px; bottom: 124px; } .peek.at3 { right: 102px; bottom: 124px; }
+
+/* 右邊窄欄 */
+.g-side { gap: 6px; }
+.pc { padding: 5px 7px; border-left-width: 5px; border-radius: 10px; }
+.pc-h { gap: 4px; }
+.pc-h .nametag { font-size: 15px; }
+.badge { font-size: 12px; }
+.pc-pos, .pc-coin { font-size: 13px; }
+.pc-lv { font-size: 14px; }
+.pc-lv small { font-size: 12px; color: #5d4c3e; }
+.pc-bars { grid-template-columns: 1fr; gap: 3px; }
+.bar { height: 17px; }
+.bar span { font-size: 12px; line-height: 17px; font-weight: bold; }
+.pc-stats { gap: 1px; margin: 3px 0; }
+.ps { font-size: 12px; color: #5d4c3e; }
+.ps b { font-size: 16px; }
+.ps i { font-size: 11px; color: var(--accent-d); }
+.pc-items { font-size: 17px; min-height: 22px; }
+.pc-items small { font-size: 12px; color: #5d4c3e; }
+.g-side .pc-names { display: none; }
+.peek .pc-names { font-size: 13px; color: #5d4c3e; }
+.g-log { padding: 4px 6px; font-size: 14px; border-radius: 10px; }
+.log-h { font-size: 15px; }
+.g-chat { height: 170px; }
+.g-chat .chat-log { font-size: 14px; }
+.g-credit { font-size: 10px; color: #5d4c3e; line-height: 1.3; }
+
+/* 中間跳出的卡片 */
+.g-overlay { padding: 10px; }
+.ov-card { max-width: 640px; padding: 12px 18px; border-radius: 14px; }
+.ov-card.wide { max-width: 900px; }
+.ov-card h1 { font-size: 28px; margin-bottom: 4px; }
+.ov-card h2 { font-size: 22px; margin-bottom: 4px; }
+.ov-card p { font-size: 17px; margin: 4px 0; }
+.ov-card .muted { color: #5d4c3e; }
+.ov-card.intro h1 { font-size: 32px; }
+.big-emoji { font-size: 52px; }
+.ov-card .se-row { font-size: 17px; padding: 3px 0; }
+.ov-card .big-btn { font-size: 20px; padding: 6px 28px; margin-top: 6px; }
+.ov-card .vote-opts { gap: 8px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.vo { padding: 6px; gap: 3px; }
+.vo-e { font-size: 32px; }
+.vo b { font-size: 18px; }
+.vo p { font-size: 15px; color: #5d4c3e; }
+.end-p { padding: 6px 8px; font-size: 16px; }
+.end-title { font-size: 18px; }
+.stats-mini { font-size: 13px; color: #5d4c3e; }
+.rebirth { font-size: 15px; padding: 6px; }
+.ov-card .countdown { font-size: 70px; }
+.pz-btns { margin: 6px 0; }
+.ov-card .grow-box { font-size: 16px; }
+.ov-card.boss .muted, .ov-card.boss small { color: #eadcef; }
+#toast { font-size: 16px; }
