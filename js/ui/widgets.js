@@ -1,6 +1,8 @@
 // 共用元件：名字輸入、顏色選擇、創角色、事件試玩場、聊天室
 import { STATS, STAT_NAME, STAT_DESC, PAIR_OF, RULES, COLORS, EVENTS, POTIONS, TIER_NAME, JOBS, MOD_CAP, baseOf, jobStats, DMG_NAME } from '../data.js';
-import { statsFrom, tierOf, bonusOf, chanceAtLeast } from '../engine.js';
+import { statsFrom, tierOf, bonusOf, chanceAtLeast, tnLevelUp } from '../engine.js';
+// 事件試玩場：每一站大概會是幾級（v0.6.0 升級變快，照模擬的平均）
+const ARENA_LV = [0, 2, 4, 5, 7, 8, 9];
 import { strWidth, truncWidth, esc, store, nameTag, h } from '../util.js';
 import { play } from '../audio.js';
 import { sceneHtml } from './scene.js';
@@ -107,7 +109,7 @@ export function charPanel(char, onChange, { locked = false } = {}) {
     }).join('');
     const reborn = STATS.some(k => char.mods[k]);
     body.innerHTML = `<div class="cp-jobs">${jobs}</div>${rows}
-      <div class="cp-foot">剩下 <b>${left}</b> 點可分配 · 職業：主能力 14、配對能力 10、其他 6，每項最多 ${RULES.CREATE_CAP} · 小字是判定加成（能力÷3）· 升級時單數級主能力 +1、雙數級配對能力 +1 · 體力＝等級×3＋耐力、魔力＝等級×3＋精神${reborn ? ' · 綠色紅色是轉生留下的加減' : ''}
+      <div class="cp-foot">剩下 <b>${left}</b> 點可分配 · 職業：主能力 14、配對能力 10、其他 6，每項最多 ${RULES.CREATE_CAP} · 小字是判定加成（能力÷3）· 升級時單數級主能力 +1、雙數級配對能力 +1 · 體力＝等級×2＋耐力、魔力＝等級×2＋精神 · 3、5、7 級自動學會職業技能（經驗夠了頭像會發光，點一下升級）${reborn ? ' · 綠色紅色是轉生留下的加減' : ''}
       ${locked ? '' : `<button class="small" data-reset>重新分配</button>${reborn ? '<button class="small" data-new>開新角色</button>' : ''}`}</div>
       ${char.lastMarks ? `<div class="cp-marks">上一世留下的標記：${STATS.filter(k => char.lastMarks[k]).map(k => `${STAT_NAME[k]} ${char.lastMarks[k] > 0 ? '+' : ''}${char.lastMarks[k]}`).join('、') || '沒有'}</div>` : ''}`;
   };
@@ -140,9 +142,9 @@ export function charPanel(char, onChange, { locked = false } = {}) {
 }
 
 // ---------------- 事件試玩場（取代規格裡的打怪測試場） ----------------
-// 用你現在的角色試跑一次判定：等級先當作跟第幾站一樣
+// 用你現在的角色試跑一次判定：等級照那一站大概會到的等級
 export function arenaPanel(getChar) {
-  const el = h(`<section class="panel arena"><h3>事件試玩場 <small>用你現在的角色試跑一次判定（等級＝第幾站）</small></h3><div class="ar-body"></div></section>`);
+  const el = h(`<section class="panel arena"><h3>事件試玩場 <small>用你現在的角色試跑一次判定（等級照那一站平均）</small></h3><div class="ar-body"></div></section>`);
   const body = el.querySelector('.ar-body');
   const evIds = Object.keys(EVENTS).filter(id => !EVENTS[id].boss && EVENTS[id].type !== 'free');
   const d6 = () => 1 + Math.floor(Math.random() * 6);
@@ -155,9 +157,10 @@ export function arenaPanel(getChar) {
     const stat = ev.type === 'fight' ? JOBS[c.job].atk : ev.stat;
     const cnt = st.dice.shared.filter(v => v === st.pick).length + st.dice.own.filter(v => v === st.pick).length;
     const resist = ev.type === 'fight' && ev.monster.race !== 'goblin' ? ev.monster.resist[stat] || 0 : 0;
-    const base = st.stop + bonusOf(stats[stat]) + (cnt - 1) * RULES.DIE_BONUS + (st.potion ? RULES.POTION_BONUS : 0) + resist;
-    const tn = RULES.TN_BASE + st.stop + (ev.type === 'fight' ? RULES.FIGHT_TN : 0);
-    return { ev, stats, stat, cnt, resist, base, tn };
+    const lv = ARENA_LV[st.stop] || st.stop;
+    const base = lv + bonusOf(stats[stat]) + (cnt - 1) * RULES.DIE_BONUS + (st.potion ? RULES.POTION_BONUS : 0) + resist;
+    const tn = RULES.TN_BASE + st.stop + tnLevelUp(st.stop) + (ev.type === 'fight' ? RULES.FIGHT_TN : 0);
+    return { ev, stats, stat, cnt, resist, base, tn, lv };
   };
   const render = () => {
     const ev = EVENTS[st.ev];
@@ -171,7 +174,7 @@ export function arenaPanel(getChar) {
     let cl = '';
     if (st.pick) {
       const k = calc();
-      cl = `<div class="ar-calc">用 <b>${STAT_NAME[k.stat]}</b>：2D6 ＋ 等級 ${st.stop} ＋ ${STAT_NAME[k.stat]} ${k.stats[k.stat]}÷3（${bonusOf(k.stats[k.stat])}）＋ 骰數 ${k.cnt}（${(k.cnt - 1) * RULES.DIE_BONUS}）${st.potion ? ` ＋ 藥水 ${RULES.POTION_BONUS}` : ''}${k.resist ? ` ＋ 抗性 ${k.resist}` : ''} ＝ 2D6 ＋ <b>${k.base}</b>，目標值 ${k.tn}（要擲 ${k.tn - k.base} 以上，約 ${Math.round(chanceAtLeast(k.tn - k.base) * 100)}%）
+      cl = `<div class="ar-calc">用 <b>${STAT_NAME[k.stat]}</b>：2D6 ＋ 等級 ${k.lv} ＋ ${STAT_NAME[k.stat]} ${k.stats[k.stat]}÷3（${bonusOf(k.stats[k.stat])}）＋ 骰數 ${k.cnt}（${(k.cnt - 1) * RULES.DIE_BONUS}）${st.potion ? ` ＋ 藥水 ${RULES.POTION_BONUS}` : ''}${k.resist ? ` ＋ 抗性 ${k.resist}` : ''} ＝ 2D6 ＋ <b>${k.base}</b>，目標值 ${k.tn}（要擲 ${k.tn - k.base} 以上，約 ${Math.round(chanceAtLeast(k.tn - k.base) * 100)}%）
         <label><input type="checkbox" data-potion ${st.potion ? 'checked' : ''}> 喝 ${STAT_NAME[k.stat]}藥水</label>
         <button class="primary small" data-run>丟判定骰</button></div>`;
     }

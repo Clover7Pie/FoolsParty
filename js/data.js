@@ -53,17 +53,46 @@ export const RULES = {
   ROUNDS: 5,
   MAX_PLAYERS: 4,
   MAX_POTIONS: 3,
-  TN_BASE: 12,        // 目標值 = 12 + 事件等級（第幾站）
+  TN_BASE: 12,        // 目標值 = 12 + 事件等級（第幾站）+ TN_LEVEL_UP[第幾站]
   MARGIN: 4,          // 差 4 分大成功／大失敗
   DIE_BONUS: 2,       // （骰數 − 1）× 2
   POTION_BONUS: 2,    // 能力藥水 +2
   PULLED_TN: -2,      // 被捲進壞事件的人危機判定目標值 −2
   FIGHT_TN: 2,        // 戰鬥的目標值比一般事件高 2（PP 2026-12-19 決定）
-  BOSS_TN: 26,        // 魔王戰目標值（PP 2026-12-19 從 22 改成 26）
-  MAX_LV: 8,
+  BOSS_TN: 30,        // 魔王戰目標值（PP 2026-12-19 從 22 改成 26）
+  MAX_LV: 10,         // v0.6.0：升級變快，最高 10 級（原本 8）
+  HP_PER_LV: 2,       // 體力 = 等級×2 + 耐力（原本 ×3，等級變多所以每級少一點）
+  MP_PER_LV: 2,       // 魔力 = 等級×2 + 精神
 };
-// 累計經驗：LEVEL_EXP[等級] = 升到這一級要的累計經驗
-export const LEVEL_EXP = [0, 0, 12, 26, 44, 66, 95, 135, 185];
+// 累計經驗：LEVEL_EXP[等級] = 升到這一級要的累計經驗（v0.6.0 加快：第一站結束大約 3 級，最後一戰前大約 9 級）
+export const LEVEL_EXP = [0, 0, 4, 9, 16, 26, 38, 52, 70, 92, 120];
+// 等級變高，目標值也跟著多加一點，成功率才不會一路變簡單（第 1～6 站）
+export const TN_LEVEL_UP = [0, 1, 2, 3, 3, 4, 4];
+
+// ---------------- 職業被動技能（v0.6.0）----------------
+// 升到指定等級自動學會，不用選。效果寫在 engine.js（找 hasSkill）。
+export const SKILL_LEVELS = [3, 5, 7];
+export const SKILLS = {
+  w_power: { job: 'warrior', lv: 3, emoji: '💥', name: '全力一擊', desc: '戰鬥判定 +2；但沒拿到大成功時，多受 2 點傷害。' },
+  w_tough: { job: 'warrior', lv: 5, emoji: '🫀', name: '強韌', desc: '體力上限 +6。' },
+  w_sweep: { job: 'warrior', lv: 7, emoji: '🌪️', name: '橫掃', desc: '戰鬥中你拿到成功以上時，這場每個人受到的傷害 −3。' },
+  k_cover: { job: 'knight', lv: 3, emoji: '🛡️', name: '掩護', desc: '戰鬥中受傷的隊友裡體力最低的那個，傷害有一半改由你承受。' },
+  k_wall: { job: 'knight', lv: 5, emoji: '🧱', name: '鐵壁', desc: '受到的物理傷害 −2。' },
+  k_endure: { job: 'knight', lv: 7, emoji: '🔥', name: '不屈', desc: '每站第一次體力歸零時，留 1 點不昏倒。' },
+  m_weak: { job: 'mage', lv: 3, emoji: '🔍', name: '弱點看破', desc: '戰鬥時怪物怕智慧，加成加倍；怪物抗智慧，扣的減半。' },
+  m_save: { job: 'mage', lv: 5, emoji: '🔋', name: '省魔', desc: '花魔力重丟便宜 2 點。' },
+  m_burst: { job: 'mage', lv: 7, emoji: '🌟', name: '魔力擊', desc: '這次判定花過魔力重丟的話，判定 +2。' },
+  o_heal: { job: 'monk', lv: 3, emoji: '💚', name: '治療', desc: '你參加的戰鬥結束後，同場沒昏倒的人回 3 體力。' },
+  o_ward: { job: 'monk', lv: 5, emoji: '🔮', name: '魔法抗性', desc: '受到的魔法傷害 −3。' },
+  o_bless: { job: 'monk', lv: 7, emoji: '🙏', name: '祝福', desc: '每站一次：你在的事件有人大失敗時，自動改成失敗。' },
+  r_quick: { job: 'ranger', lv: 3, emoji: '🏹', name: '先制', desc: '戰鬥判定超過目標值 3 就算大成功（原本要 4）。' },
+  r_survive: { job: 'ranger', lv: 5, emoji: '🌿', name: '求生', desc: '危機判定 +2（包括被拉進別人的壞事件）。' },
+  r_brew: { job: 'ranger', lv: 7, emoji: '⚗️', name: '藥水大師', desc: '你喝的能力藥水是 +3（原本 +2）。' },
+  g_loot: { job: 'rogue', lv: 3, emoji: '💰', name: '尋寶', desc: '戰鬥拿到成功以上時，多拿 2 金幣。' },
+  g_shadow: { job: 'rogue', lv: 5, emoji: '👤', name: '影走', desc: '被拉進別人的壞事件時，目標值再 −2。' },
+  g_master: { job: 'rogue', lv: 7, emoji: '🗝️', name: '匠之技', desc: '每站一次：重丟判定骰不花魔力。' },
+};
+export const skillsForJob = job => Object.entries(SKILLS).filter(([, k]) => k.job === job).map(([id, k]) => ({ id, ...k })).sort((a, b) => a.lv - b.lv);
 
 export const POTIONS = {
   p_str: { name: '大力藥水', emoji: '💪', price: 3, stat: 'str', desc: '這次力量判定 +2。' },

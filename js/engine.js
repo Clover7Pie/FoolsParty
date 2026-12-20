@@ -2,7 +2,7 @@
 // 判定照「笨蛋冒險團 數值系統設計」：2D6 + 等級 + 能力÷3 +（骰數−1）×2 + 道具，對目標值 12 + 事件等級。
 import {
   STATS, STAT_NAME, PAIR_OF, FACE_STAT, STAT_TITLE, RULES, POTIONS, RELICS, EVENTS, BOSS_EVENTS,
-  FACTIONS, LOCATIONS, LUCKY_EVENTS, TIER_NAME, JOBS, MOD_CAP, LEVEL_EXP, DMG_NAME,
+  FACTIONS, LOCATIONS, LUCKY_EVENTS, TIER_NAME, JOBS, MOD_CAP, LEVEL_EXP, DMG_NAME, SKILLS, TN_LEVEL_UP,
 } from './data.js';
 import { rollTable, initialShared } from './physics.js';
 
@@ -37,18 +37,26 @@ export function statsFrom(base, alloc) {
 
 // ---------------- 數值公式 ----------------
 export const bonusOf = v => Math.floor(v / 3);
-export const hpMax = p => p.lv * 3 + p.stats.end;
-export const mpMax = p => p.lv * 3 + p.stats.spi;
+export const hasSkill = (p, id) => !!p?.skills?.includes(id);
+export const hpMax = p => p.lv * RULES.HP_PER_LV + p.stats.end + (hasSkill(p, 'w_tough') ? 6 : 0);
+export const mpMax = p => p.lv * RULES.MP_PER_LV + p.stats.spi;
 export const rerollCost = L => 2 * L + 4;
 export const expToNext = p => (p.lv >= RULES.MAX_LV ? null : LEVEL_EXP[p.lv + 1]);
+// 經驗夠升到幾級（升級要自己點頭像，所以 p.lv 可能比這個低）
+export function levelFromExp(exp) {
+  let lv = 1;
+  while (lv < RULES.MAX_LV && exp >= LEVEL_EXP[lv + 1]) lv++;
+  return lv;
+}
+export const pendingLevels = p => Math.max(0, levelFromExp(p.exp) - p.lv);
 // 2D6 擲到 need 以上的機率
 const P2 = [1, 1, 1, 35 / 36, 33 / 36, 30 / 36, 26 / 36, 21 / 36, 15 / 36, 10 / 36, 6 / 36, 3 / 36, 1 / 36];
 export const chanceAtLeast = need => (need <= 2 ? 1 : need > 12 ? 0 : P2[need]);
 
-export function tierOf(a, b, total, tn) {
+export function tierOf(a, b, total, tn, bsMargin = RULES.MARGIN) {
   if (a === 6 && b === 6) return 'bigSuccess';
   if (a === 1 && b === 1) return 'bigFail';
-  if (total >= tn + RULES.MARGIN) return 'bigSuccess';
+  if (total >= tn + bsMargin) return 'bigSuccess';
   if (total >= tn) return 'success';
   if (total >= tn - RULES.MARGIN) return 'fail';
   return 'bigFail';
@@ -77,6 +85,7 @@ export function createGame(setup, now) {
         job: JOBS[pl.job] ? pl.job : 'warrior', mods: { ...(pl.mods || {}) },
         base: { ...pl.base }, alloc: { ...pl.alloc }, stats: statsFrom(pl.base, pl.alloc),
         lv: 1, exp: 0, hp: 0, mp: 0, fate: 1, fainted: false, growth: [], bsStop: 0,
+        skills: [], lvUp: null, freeRe: 1, blessUsed: false, endureUsed: false,
         coins: 5, potions: [], relics: [], pos: 0, arrived: false, arrivedOrder: 0, stuffed: 0,
         marks: Object.fromEntries(STATS.map(k => [k, 0])),
         c: { events: 0, pulled: 0, bigS: 0, bigF: 0, potions: 0, shops: 0, earned: 0, smoke: 0, ko: 0, fate: 0, mpUse: 0 },
@@ -142,6 +151,7 @@ function startStop(s, locId, now) {
     p.pos = 0; p.arrived = false; p.arrivedOrder = 0;
     // 每站開始：體力、魔力回滿，命運變轉回復
     p.hp = hpMax(p); p.mp = mpMax(p); p.fate = 1; p.fainted = false; p.bsStop = 0;
+    p.freeRe = 1; p.blessUsed = false; p.endureUsed = false;
   }
   s.phase = 'stopIntro';
   openGate(s, 'stopIntro');
@@ -216,9 +226,10 @@ export function pullsFor(s, pid, value) {
 
 // 事件等級 = 第幾站；目標值 = 12 + 事件等級 + 地點變化 + 魔王軍
 export function eventLevel(s) { return Math.max(1, s.stopNo); }
+export const tnLevelUp = L => TN_LEVEL_UP[Math.min(L, TN_LEVEL_UP.length - 1)] || 0;
 export function tnBase(s) {
   const demon = s.factions.demon;
-  return RULES.TN_BASE + eventLevel(s) + (s.stop?.diff || 0) + (demon >= 65 ? 2 : demon >= 50 ? 1 : 0);
+  return RULES.TN_BASE + eventLevel(s) + tnLevelUp(eventLevel(s)) + (s.stop?.diff || 0) + (demon >= 65 ? 2 : demon >= 50 ? 1 : 0);
 }
 
 function makeShopOffers(s) {
@@ -251,10 +262,15 @@ function roleFor(def, pid, owner) {
 }
 
 function makeParts(s, pids, value, def, owner) {
-  return pids.map(pid => ({
-    pid, count: Math.max(1, countFor(s, pid, value)), potion: null, decided: false, done: false, bought: [],
-    role: def ? roleFor(def, pid, owner) : 'main', dice: null, rerolls: 0, fated: false, adjusted: false, noMp: false,
-  }));
+  return pids.map(pid => {
+    const role = def ? roleFor(def, pid, owner) : 'main';
+    // 影走：被拉進別人的壞事件，目標值再 −2（事件裡不能升級，所以在這裡決定就好）
+    const shadow = role === 'crisis' && pid !== owner && hasSkill(P(s, pid), 'g_shadow');
+    return {
+      pid, count: Math.max(1, countFor(s, pid, value)), potion: null, decided: false, done: false, bought: [],
+      role, dice: null, rerolls: 0, mpRerolls: 0, fated: false, adjusted: false, noMp: false, shadow,
+    };
+  });
 }
 
 function createEvent(s, owner, square, value, now) {
@@ -325,7 +341,11 @@ export function statFor(ev, pt, p) {
   return def.stat;
 }
 export function tnFor(ev, pt) {
-  return ev.tn + (pt.role === 'crisis' && pt.pid !== ev.owner ? RULES.PULLED_TN : 0);
+  return ev.tn + (pt.role === 'crisis' && pt.pid !== ev.owner ? RULES.PULLED_TN : 0) + (pt.shadow ? -2 : 0);
+}
+// 大成功要超過目標值幾分（先制：戰鬥 3）
+export function bsMarginFor(s, ev, pt) {
+  return pt.role === 'fight' && hasSkill(P(s, pt.pid), 'r_quick') ? 3 : RULES.MARGIN;
 }
 // 基準值（2D6 以外的部分）和每一項加減，給 UI 顯示
 export function judgeInfo(s, ev, pt) {
@@ -335,15 +355,21 @@ export function judgeInfo(s, ev, pt) {
   const items = [['等級', p.lv], [`${STAT_NAME[stat]}${p.stats[stat]}÷3`, bonusOf(p.stats[stat])]];
   const cnt = pt.count + (pt.potion === 'p_dice' ? 1 : 0);
   if (cnt > 1) items.push([`骰數${cnt}`, (cnt - 1) * RULES.DIE_BONUS]);
-  if (pt.potion && POTIONS[pt.potion]?.stat === stat) items.push(['藥水', RULES.POTION_BONUS]);
+  if (pt.potion && POTIONS[pt.potion]?.stat === stat) items.push(hasSkill(p, 'r_brew') ? ['藥水（藥水大師）', RULES.POTION_BONUS + 1] : ['藥水', RULES.POTION_BONUS]);
+  if (pt.role === 'fight' && hasSkill(p, 'w_power')) items.push(['全力一擊', 2]);
+  if (pt.role === 'crisis' && hasSkill(p, 'r_survive')) items.push(['求生', 2]);
+  if (pt.mpRerolls > 0 && hasSkill(p, 'm_burst')) items.push(['魔力擊', 2]);
   if (pt.role !== 'crisis') {
     if (p.relics.includes('r_nose') && def.animal) items.push(['豬鼻子', 2]);
     if (p.relics.includes('r_three') && ev.value === 3) items.push(['三的護符', 1]);
     if (p.relics.includes('r_flag') && ev.owner === pt.pid && ev.parts.length > 1) items.push(['號召旗', ev.parts.length - 1]);
   }
   if (pt.role === 'fight' && def.monster) {
-    const r = def.monster.race === 'goblin' ? 0 : def.monster.resist?.[stat] || 0;
-    if (r) items.push(['怪物抗性', r]);
+    let r = def.monster.race === 'goblin' ? 0 : def.monster.resist?.[stat] || 0;
+    if (r && stat === 'int' && hasSkill(p, 'm_weak')) {
+      r = r > 0 ? r * 2 : Math.trunc(r / 2);
+      if (r) items.push(['怪物抗性（弱點看破）', r]);
+    } else if (r) items.push(['怪物抗性', r]);
   }
   const base = items.reduce((a, [, v]) => a + v, 0);
   return { stat, base, items, tn: tnFor(ev, pt) };
@@ -354,17 +380,25 @@ export function partTotal(s, ev, pt) {
 }
 export function partTier(s, ev, pt) {
   if (!pt.dice) return null;
-  return tierOf(pt.dice[0], pt.dice[1], partTotal(s, ev, pt), tnFor(ev, pt));
+  return tierOf(pt.dice[0], pt.dice[1], partTotal(s, ev, pt), tnFor(ev, pt), bsMarginFor(s, ev, pt));
 }
 // 判定骰全部翻面後會變成什麼
 export function fateTier(s, ev, pt) {
   if (!pt.dice) return null;
   const a = 7 - pt.dice[0], b = 7 - pt.dice[1];
-  return tierOf(a, b, a + b + judgeInfo(s, ev, pt).base, tnFor(ev, pt));
+  return tierOf(a, b, a + b + judgeInfo(s, ev, pt).base, tnFor(ev, pt), bsMarginFor(s, ev, pt));
+}
+// 匠之技：每站一次免費重丟（嚇到了也可以，因為不花魔力）
+const freeReroll = (p) => hasSkill(p, 'g_master') && p.freeRe > 0;
+export function rerollCostFor(s, ev, pt) {
+  const p = P(s, pt.pid);
+  if (freeReroll(p)) return 0;
+  return Math.max(1, rerollCost(ev.level) - (hasSkill(p, 'm_save') ? 2 : 0));
 }
 export function canReroll(s, ev, pt) {
   const p = P(s, pt.pid);
-  return !pt.noMp && p.mp >= rerollCost(ev.level);
+  if (freeReroll(p)) return true;
+  return !pt.noMp && p.mp >= rerollCostFor(s, ev, pt);
 }
 export function canFate(s, ev, pt) { return P(s, pt.pid).fate > 0 && !pt.fated; }
 
@@ -403,20 +437,62 @@ function raiseStat(p, k, n = 1) {
 }
 function addExp(s, p, n, changes) {
   if (!n) return;
+  const before = pendingLevels(p);
   p.exp += n;
   changes.push(`經驗 +${n}`);
-  while (p.lv < RULES.MAX_LV && p.exp >= LEVEL_EXP[p.lv + 1]) {
-    p.lv++;
-    const main = JOBS[p.job].main;
-    const k = p.lv % 2 === 1 ? main : PAIR_OF[main];
-    p.hp += 3; p.mp += 3;
-    raiseStat(p, k);
-    changes.push(`⬆️ 升到 ${p.lv} 級（${STAT_NAME[k]} +1）`);
-    log(s, `⬆️ ${p.name} 升到 ${p.lv} 級！${STAT_NAME[k]} +1`, 'good');
+  const now = pendingLevels(p);
+  if (now > before) {
+    // v0.6.0：升級不會自動套用，頭像發光，玩家自己點（電腦隊友在 step 裡自己點）
+    changes.push(`⬆️ 可以升到 ${p.lv + now} 級了！點你的頭像升級`);
+    if (!p.isAI) log(s, `✨ ${p.name} 可以升到 ${p.lv + now} 級了`, 'good');
   }
+}
+// 這個人現在在事件裡（選了移動、或被拉進還沒結算的事件）就不能升級，等事件做完
+export function inEventNow(s, pid) {
+  if (s.queue.some(ev => ev.parts.some(pt => pt.pid === pid))) return true;
+  return s.events.some(ev => ev.stage !== 'result' && ev.parts.some(pt => pt.pid === pid));
+}
+export function canLevelUp(s, pid) {
+  const p = P(s, pid);
+  if (!p || !pendingLevels(p)) return false;
+  if (s.phase === 'ending') return false;
+  // 輪到自己而且已經選了點數：等這個事件做完
+  return !inEventNow(s, pid);
+}
+// 點頭像：一次把能升的級全部升上去
+export function doLevelUp(s, pid) {
+  if (!canLevelUp(s, pid)) return false;
+  const p = P(s, pid);
+  p.skills ||= [];
+  const from = p.lv;
+  const gains = [], learned = [];
+  const main = JOBS[p.job].main;
+  while (pendingLevels(p) > 0) {
+    p.lv++;
+    const k = p.lv % 2 === 1 ? main : PAIR_OF[main];
+    p.hp += RULES.HP_PER_LV; p.mp += RULES.MP_PER_LV;
+    raiseStat(p, k);
+    gains.push(k);
+    for (const [id, sk] of Object.entries(SKILLS)) {
+      if (sk.job === p.job && sk.lv === p.lv && !p.skills.includes(id)) {
+        p.skills.push(id);
+        learned.push(id);
+        if (id === 'w_tough') p.hp += 6;
+      }
+    }
+  }
+  p.lvUp = { id: s.seq++, from, to: p.lv, gains, learned };
+  const sk = learned.map(id => `${SKILLS[id].emoji}${SKILLS[id].name}`).join('、');
+  log(s, `⬆️ ${p.name} 升到 ${p.lv} 級！${gains.map(k => `${STAT_NAME[k]} +1`).join('、')}${sk ? `，學會 ${sk}` : ''}`, 'good');
+  return true;
 }
 function faint(s, p, changes) {
   if (p.hp > 0 || p.fainted) { p.hp = Math.max(0, p.hp); return; }
+  if (hasSkill(p, 'k_endure') && !p.endureUsed) {
+    p.endureUsed = true; p.hp = 1;
+    changes.push('🔥 不屈：撐住了，留 1 點體力');
+    return;
+  }
   p.hp = 0; p.fainted = true; p.c.ko++;
   changes.push('💫 昏倒了！下次輪到你只能走 1 格');
   log(s, `💫 ${p.name} 昏倒了`, 'bad');
@@ -424,6 +500,8 @@ function faint(s, p, changes) {
 // 扣體力（魔法、精神類先扣魔力，不夠的部分魔力透支 × 2 扣體力）
 function applyDamage(s, p, dmg, type, changes) {
   if (dmg <= 0) return;
+  if (type === 'end' && hasSkill(p, 'k_wall')) dmg = Math.max(1, dmg - 2);
+  if (type === 'spi' && hasSkill(p, 'o_ward')) dmg = Math.max(1, dmg - 3);
   let hpLoss = dmg;
   if (type === 'spi') {
     const take = Math.min(p.mp, dmg);
@@ -480,6 +558,20 @@ function resolveEvent(s, ev) {
     totals[pt.pid] = partTotal(s, ev, pt);
     own[pt.pid] = partTier(s, ev, pt);
   }
+  // 祝福：每站一次，同事件第一個大失敗改成失敗
+  const blesser = act.map(pt => P(s, pt.pid)).find(q => hasSkill(q, 'o_bless') && !q.blessUsed);
+  const blessed = blesser && act.find(pt => own[pt.pid] === 'bigFail');
+  if (blessed) {
+    own[blessed.pid] = 'fail';
+    blesser.blessUsed = true;
+    log(s, `🙏 ${blesser.name} 的祝福：${P(s, blessed.pid).name} 的大失敗變成失敗`, 'good');
+  }
+  // 戰鬥技能：橫掃（有戰士成功以上，大家傷害 −3）、掩護（騎士幫體力最低的受傷隊友擋一半）
+  const isFight = def.type === 'fight';
+  const sweep = isFight && act.some(pt => hasSkill(P(s, pt.pid), 'w_sweep') && ORDER[own[pt.pid]] >= ORDER.success);
+  const coverer = isFight ? act.map(pt => P(s, pt.pid)).find(q => hasSkill(q, 'k_cover') && !q.fainted) : null;
+  const coverTarget = coverer ? act.filter(pt => pt.pid !== coverer.pid && own[pt.pid] !== 'bigSuccess')
+    .map(pt => P(s, pt.pid)).sort((a, b) => a.hp - b.hp)[0] : null;
   // 照事件方式決定每個人拿哪一種結果（reward）
   const reward = {};
   let groupTier = null;
@@ -545,6 +637,7 @@ function resolveEvent(s, ev) {
       exp = EXP_BY_TIER[tier](L);
       coins = outcome?.noCoins ? 0 : COINS_BY_TIER[tier](L);
       if (def.hoard && tier === 'bigSuccess') coins *= 2; // 龍的寶庫：大成功金幣翻倍
+      if (isFight && !isFailTier(tier) && hasSkill(p, 'g_loot')) { coins += 2; changes.push('💰 尋寶 +2 金幣'); }
       coins += outcome?.coinsAdd || 0;
       if (def.type === 'fight' && mine !== 'bigSuccess') {
         // 受傷：怪物攻擊力 2L+6，成功減半、失敗照算、大失敗 +L+2，再減防禦÷3，最少 1
@@ -552,8 +645,16 @@ function resolveEvent(s, ev) {
         const atk = 2 * L + 6 + (m.race === 'goblin' ? 2 : 0);
         let base = mine === 'success' ? Math.floor(atk / 2) : mine === 'fail' ? atk : atk + L + 2;
         if (mine === 'bigFail' && m.race === 'dragon') base = Math.floor(base * 1.5);
+        if (hasSkill(p, 'w_power')) base += 2;
         dmgType = m.dmg;
-        dmg = Math.max(1, base - bonusOf(p.stats[m.dmg]));
+        dmg = Math.max(1, base - bonusOf(p.stats[m.dmg]) - (sweep ? 3 : 0));
+        if (sweep) changes.push('🌪️ 橫掃：傷害 −3');
+        if (coverTarget && coverTarget.pid === p.pid && dmg > 1) {
+          const moved = Math.floor(dmg / 2);
+          dmg -= moved;
+          pending.push({ to: coverer.pid, from: p.name, coins: 0, dmg: moved, dmgType, cover: true });
+          changes.push(`🛡️ ${coverer.name} 幫你擋了 ${moved} 點`);
+        }
         if (mine === 'bigFail' && m.race === 'goblin') coins -= 1;
       }
       if (def.boss) {
@@ -615,7 +716,7 @@ function resolveEvent(s, ev) {
     results.push({
       pid: pt.pid, tier: mine, reward: tier, val: totals[pt.pid] ?? null, tn: info?.tn ?? null, stat: info?.stat ?? null,
       dice: pt.dice ? pt.dice.slice() : null, role: pt.role, potion: pt.potion, count: pt.count, text, changes,
-      fear: pt.fear || null,
+      fear: pt.fear || null, blessed: blessed === pt,
     });
   }
   for (const pd of pending) {
@@ -624,7 +725,18 @@ function resolveEvent(s, ev) {
     const ch = [];
     addCoins(s, p, pd.coins, ch);
     if (pd.dmg) applyDamage(s, p, pd.dmg, pd.dmgType, ch);
-    if (r) r.changes.push(`被 ${pd.from} 甩鍋：${ch.join('、') || '沒事'}`);
+    if (r) r.changes.push(pd.cover ? `🛡️ 替 ${pd.from} 擋傷害：${ch.join('、') || '沒事'}` : `被 ${pd.from} 甩鍋：${ch.join('、') || '沒事'}`);
+  }
+  // 治療：僧侶在的戰鬥結束後，沒昏倒的人回 3 體力
+  if (isFight && act.some(pt => hasSkill(P(s, pt.pid), 'o_heal'))) {
+    for (const pt of act) {
+      const q = P(s, pt.pid);
+      if (q.fainted) continue;
+      const before = q.hp;
+      q.hp = Math.min(hpMax(q), q.hp + 3);
+      const r = results.find(x => x.pid === pt.pid);
+      if (r && q.hp > before) r.changes.push(`💚 治療：體力 +${q.hp - before}`);
+    }
   }
   // 勢力
   const fx = def.faction?.[groupTier];
@@ -666,9 +778,10 @@ export function doReroll(s, pid, eid, k) {
   const pt = ev.parts.find(x => x.pid === pid);
   if (!pt || pt.adjusted || !pt.dice || (k !== 0 && k !== 1) || !canReroll(s, ev, pt)) return false;
   const p = P(s, pid);
-  p.mp -= rerollCost(ev.level);
+  if (freeReroll(p)) p.freeRe--;
+  else { p.mp -= rerollCostFor(s, ev, pt); pt.mpRerolls++; p.c.mpUse++; }
   pt.dice[k] = d6();
-  pt.rerolls++; p.c.mpUse++;
+  pt.rerolls++;
   syncJudgeDice(ev, pt);
   return true;
 }
@@ -775,6 +888,7 @@ export function applyAction(s, pid, a, now) {
     case 'ok': return doOk(s, pid, a.gid);
     case 'ack': return doAck(s, pid, a.eid);
     case 'grow': return doGrow(s, pid, a.gid, a.k);
+    case 'levelUp': return doLevelUp(s, pid);
     default: return false;
   }
 }
@@ -1010,7 +1124,7 @@ export function bossTn(s) { return RULES.BOSS_TN + Math.max(0, Math.floor((s.fac
 function startFinal(s, now) {
   s.phase = 'final';
   s.final = { round: 0, score: 0, sub: 'intro', subEnd: 0, rounds: [] };
-  for (const p of s.players) { p.hp = hpMax(p); p.mp = mpMax(p); p.fate = 1; p.fainted = false; }
+  for (const p of s.players) { p.hp = hpMax(p); p.mp = mpMax(p); p.fate = 1; p.fainted = false; p.freeRe = 1; p.blessUsed = false; p.endureUsed = false; }
   openGate(s, 'boss');
   s.events = []; s.queue = [];
   log(s, `😈 魔王出現了！最後一戰在魔王城（目標值 ${bossTn(s)}）。`, 'big');
@@ -1114,6 +1228,8 @@ function makeEnding(s, now) {
 
 export function step(s, now) {
   let changed = false;
+  // 電腦隊友：能升級就馬上升
+  for (const p of s.players) if (p.isAI && canLevelUp(s, p.pid)) { doLevelUp(s, p.pid); changed = true; }
   if (s.phase === 'stopIntro' && gatePassed(s)) { startRoll(s, now); changed = true; }
   if (s.phase === 'ready' && gatePassed(s)) { startRoll(s, now); changed = true; }
   if (s.phase === 'roll' && now >= s.phaseEnd) { beginPick(s, now); changed = true; }
@@ -1162,6 +1278,7 @@ export function setAI(s, pid, on) {
   if (!p) return;
   p.isAI = on;
   if (on) for (const g of p.growth.slice()) doGrow(s, pid, g.id, aiGrowPick(p, g));
+  if (on && canLevelUp(s, pid)) doLevelUp(s, pid);
 }
 
 // 目前輪到誰需要做什麼（給 UI 用）
@@ -1178,6 +1295,7 @@ export function pendingFor(s, pid) {
   }
   const p = P(s, pid);
   if (p?.growth.length) out.push({ type: 'grow' });
+  if (canLevelUp(s, pid)) out.push({ type: 'levelUp' });
   if (s.gate && !s.gate.ok[pid]) out.push({ type: 'ok', gid: s.gate.id, kind: s.gate.kind });
   if (s.phase === 'vote' && s.vote && !s.vote.votes[pid]) out.push({ type: 'vote' });
   return out;

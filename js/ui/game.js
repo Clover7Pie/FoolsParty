@@ -1,8 +1,8 @@
 // 遊戲畫面（v0.4.0：整個畫面固定 16:9，不用捲動；事件、選擇和說明都用彈窗＋上一頁／下一頁）
-import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF } from '../data.js';
+import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF, SKILLS, skillsForJob, LEVEL_EXP } from '../data.js';
 import {
-  stepsFor, pullsFor, countFor, P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCost,
-  hpMax, mpMax, bonusOf, expToNext, priceFor, chanceAtLeast, tnBase, bossTn, isFailTier,
+  stepsFor, pullsFor, countFor, P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCostFor,
+  hpMax, mpMax, bonusOf, expToNext, priceFor, chanceAtLeast, tnBase, bossTn, isFailTier, pendingLevels, canLevelUp,
 } from '../engine.js';
 import { esc, nameTag, copyText, toast, h } from '../util.js';
 import { play } from '../audio.js';
@@ -43,6 +43,7 @@ export class GameView {
           </div>
           <div class="g-box"><div class="box-pager"></div></div>
           <div class="peek"></div>
+          <div class="lvpop"></div>
           <button class="pop-tab" data-scene="show"></button>
           <div class="ev-pop">
             <div class="pop-tabs"></div>
@@ -122,6 +123,7 @@ export class GameView {
     this.renderBox(g);
     this.renderPop(g);
     this.renderPeek(g);
+    this.renderLvPop(g);
     this.renderMe(g);
     this.renderLog(g);
     this.renderOverlay(g);
@@ -230,11 +232,15 @@ export class GameView {
         const pct = (v, m) => Math.max(0, Math.min(100, (v / Math.max(1, m)) * 100));
         const member = this.s.room?.members.find(m => m.pid === p.pid);
         const off = member && !member.connected && !p.isAI;
-        html = `<div class="cn ${p.pid === this.s.myPid ? 'me' : ''} ${inEv.has(p.pid) ? 'in-ev' : ''} ${cur === p.pid ? 'turn' : ''} ${p.fainted ? 'faint' : ''} ${this.peek === p.pid ? 'peeking' : ''}" style="--pc:${colorSolid(p.color)}" data-peek="${p.pid}" title="點一下看 ${esc(p.name)} 的能力">
+        const isMe = p.pid === this.s.myPid;
+        const lvn = pendingLevels(p);
+        const lvTitle = isMe && lvn ? (canLevelUp(g, p.pid) ? `點一下升到 ${p.lv + lvn} 級！` : `可以升到 ${p.lv + lvn} 級，這個事件做完就能點`) : `點一下看 ${esc(p.name)} 的能力`;
+        html = `<div class="cn ${isMe ? 'me' : ''} ${inEv.has(p.pid) ? 'in-ev' : ''} ${cur === p.pid ? 'turn' : ''} ${p.fainted ? 'faint' : ''} ${this.peek === p.pid ? 'peeking' : ''} ${lvn ? 'lvup' : ''}" style="--pc:${colorSolid(p.color)}" data-peek="${p.pid}" ${isMe && lvn ? (canLevelUp(g, p.pid) ? 'data-lvup="1"' : 'data-lvwait="1"') : ''} title="${lvTitle}">
           ${face ? `<img src="${face}" alt="" draggable="false">` : `<div class="cn-noart">${esc(p.name.slice(0, 1))}</div>`}
           <div class="cn-tag"><b>${esc(p.name)}${p.pid === this.s.myPid ? '（你）' : ''}</b><small>${job ? job.name : ''} Lv${p.lv}${off ? '・斷線' : ''}</small>
             <div class="cn-bars"><i class="hp" style="width:${pct(p.hp, hm)}%"></i></div><div class="cn-bars"><i class="mp" style="width:${pct(p.mp, mm)}%"></i></div></div>
-          ${p.fainted ? '<span class="cn-badge">💫</span>' : cur === p.pid ? '<span class="cn-badge">▶</span>' : ''}</div>`;
+          ${p.fainted ? '<span class="cn-badge">💫</span>' : cur === p.pid ? '<span class="cn-badge">▶</span>' : ''}
+          ${lvn ? `<span class="cn-lv">⬆️ ${isMe ? (canLevelUp(g, p.pid) ? '點我升級' : '事件後升級') : '可升級'}</span>` : ''}</div>`;
       }
       this.set(`.corner.c${i}`, html);
     }
@@ -258,7 +264,43 @@ export class GameView {
       <div class="pc-bars">${bar('hp', p.hp, hm, '體力')}${bar('mp', p.mp, mm, '魔力')}</div>
       <div class="pc-stats">${stats}</div>
       <div class="pc-items">${pots || '<small>沒有藥水</small>'}<span class="sep"></span>${rels}</div>
-      ${names.length ? `<div class="pc-names">${names.map(d => `${d.emoji} ${esc(d.name)}`).join('、')}</div>` : ''}</div>`;
+      ${names.length ? `<div class="pc-names">${names.map(d => `${d.emoji} ${esc(d.name)}`).join('、')}</div>` : ''}
+      ${this.skillLine(p)}</div>`;
+  }
+
+  // 技能：學會的 + 下一個要幾級
+  skillLine(p) {
+    const all = skillsForJob(p.job);
+    if (!all.length) return '';
+    const have = all.filter(k => p.skills?.includes(k.id));
+    const next = all.find(k => !p.skills?.includes(k.id));
+    const got = have.map(k => `<span class="sk" title="${esc(k.name + '：' + k.desc)}">${k.emoji}${esc(k.name)}</span>`).join('');
+    const nx = next ? `<span class="sk next" title="${esc(next.name + '：' + next.desc)}">Lv${next.lv} 學會 ${next.emoji}${esc(next.name)}${p.exp < LEVEL_EXP[next.lv] ? `（再 ${LEVEL_EXP[next.lv] - p.exp} 經驗）` : '（點頭像升級）'}</span>` : '';
+    return `<div class="pc-skills">${got || '<small>還沒有技能</small>'}${nx}</div>`;
+  }
+
+  // 升級彈窗：點發光的頭像以後跳出來，說明這次拿到什麼
+  renderLvPop(g) {
+    const me = this.me;
+    const el = this.el('.lvpop');
+    if (this.prev.lvSeen === undefined) this.prev.lvSeen = me?.lvUp?.id ?? 0; // 剛進畫面：不重播舊的
+    if (me?.lvUp && me.lvUp.id !== this.prev.lvSeen) this.lvShow = me.lvUp;
+    const u = this.lvShow;
+    if (!u) { if (el.className !== 'lvpop') { el.className = 'lvpop'; this.set('.lvpop', ''); } return; }
+    const n = u.to - u.from;
+    const gains = {};
+    for (const k of u.gains) gains[k] = (gains[k] || 0) + 1;
+    const lines = [
+      `所有判定 +${n}`,
+      Object.entries(gains).map(([k, v]) => `${STAT_NAME[k]} +${v}`).join('、'),
+      `體力上限 +${n * RULES.HP_PER_LV + (u.learned.includes('w_tough') ? 6 : 0)}、魔力上限 +${n * RULES.MP_PER_LV}`,
+    ];
+    const skills = u.learned.map(id => `<div class="lv-sk"><b>✨ 學會 ${SKILLS[id].emoji} ${esc(SKILLS[id].name)}</b><span>${esc(SKILLS[id].desc)}</span></div>`).join('');
+    const next = skillsForJob(me.job).find(k => !me.skills?.includes(k.id));
+    el.className = 'lvpop show';
+    this.set('.lvpop', `<div class="lv-card"><h2>⬆️ 升到 ${u.to} 級！</h2><ul>${lines.map(x => `<li>${x}</li>`).join('')}</ul>${skills}
+      ${next ? `<p class="muted">下一個技能：Lv${next.lv} ${next.emoji}${esc(next.name)}</p>` : '<p class="muted">三個職業技能都學會了！</p>'}
+      <button class="primary" data-lvclose="${u.id}">好！</button></div>`);
   }
 
   renderMe(g) {
@@ -348,6 +390,11 @@ export class GameView {
       if (fi.sub === 'roll') blocks.push('<div class="box-line">大家擲骰，每人取自己出現最多的點數當骰數（每多 1 顆 +2）。</div>');
     } else blocks.push(`<div class="box-line muted">${{ stopIntro: '抵達新地點', stopEnd: '這站結束', vote: '投票選下一站', ending: '旅程結束' }[g.phase] || ''}</div>`);
     if (g.queue.length) blocks.push(`<div class="ev-queue">排隊中的事件：${g.queue.map(ev => `${ev.kind === 'shop' ? '🛒 商店' : `${EVENTS[ev.defId].emoji} ${EVENTS[ev.defId].name}`}（${esc(P(g, ev.owner).name)}）`).join('、')}　<small>有人還在別的事件裡，等他結束再開始。</small></div>`);
+    if (me && pendingLevels(me)) {
+      blocks.unshift(canLevelUp(g, me.pid)
+        ? `<div class="box-lv" data-lvup="1">✨ 你可以升到 ${me.lv + pendingLevels(me)} 級了！點你發光的頭像升級</div>`
+        : `<div class="box-lv wait">✨ 可以升到 ${me.lv + pendingLevels(me)} 級了，這個事件做完就能點頭像升級</div>`);
+    }
     secs.push({ id: 'main', blocks, gate });
     this.boxPager.update(`${g.phase}:${g.stopNo}:${g.round}:${g.pick?.idx ?? ''}`, secs);
   }
@@ -515,10 +562,10 @@ export class GameView {
         }
         if (ev.stage === 'adjust' && mine && mine.dice && !mine.adjusted) {
           gate = true;
-          const cost = rerollCost(ev.level);
+          const cost = rerollCostFor(g, ev, mine);
           const ft = fateTier(g, ev, mine);
           const rr = canReroll(g, ev, mine);
-          const btns = mine.dice.map((v, k) => `<button class="small" data-reroll="${k}" data-eid="${ev.id}" ${rr ? '' : 'disabled'}>🔷 花 ${cost} 魔力重丟 ${v}</button>`).join('')
+          const btns = mine.dice.map((v, k) => `<button class="small" data-reroll="${k}" data-eid="${ev.id}" ${rr ? '' : 'disabled'}>${cost ? `🔷 花 ${cost} 魔力重丟 ${v}` : `🗝️ 免費重丟 ${v}（匠之技）`}</button>`).join('')
             + `<button class="small" data-fate="${ev.id}" ${canFate(g, ev, mine) ? '' : 'disabled'}>⭐ 命運變轉（翻成 ${mine.dice.map(v => 7 - v).join('+')}，會變${TIER_NAME[ft]}）</button>`
             + `<button class="primary small" data-adjdone="${ev.id}">就這樣</button>`;
           b.push(`<div class="choice"><div class="choice-t">要改骰子嗎？魔力 ${meP.mp}${mine.noMp ? '（這場嚇到了，不能用魔力）' : ''}・命運變轉剩 ${meP.fate} 次（每站 1 次）</div><div class="pots">${btns}</div></div>`);
@@ -675,6 +722,16 @@ export class GameView {
 
   // ---------------- 操作 ----------------
   onClick(e) {
+    const lc = e.target.closest('[data-lvclose]');
+    if (lc) { this.prev.lvSeen = +lc.dataset.lvclose; this.lvShow = null; this.update(); return; }
+    if (e.target.closest('[data-lvwait]')) { toast('你的事件還沒做完，做完才能升級'); return; }
+    const lu = e.target.closest('[data-lvup]');
+    const g0 = this.s.game;
+    if (lu && g0) {
+      if (canLevelUp(g0, this.s.myPid)) { play('great'); this.s.act({ type: 'levelUp' }); }
+      else toast('你的事件還沒做完，做完才能升級');
+      return;
+    }
     const pk = e.target.closest('[data-peek]');
     if (pk) { play('click'); this.peek = this.peek === pk.dataset.peek ? null : pk.dataset.peek; this.cache.delete('.peek'); this.update(); return; }
     if (this.peek && !e.target.closest('.peek') || e.target.closest('[data-peek-close]')) { this.peek = null; this.update(); if (e.target.closest('[data-peek-close]')) return; }
