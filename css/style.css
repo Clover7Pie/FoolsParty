@@ -89,15 +89,10 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 .cp-foot { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cp-marks { margin-top: 6px; font-size: 13px; color: var(--muted); }
 
-/* 事件試玩場 */
-.ar-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.ar-intro { background: #fff; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
-.ar-dice { margin-bottom: 8px; }
+/* 小骰子（成長骰） */
 .die-chip { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 7px; font-weight: bold; margin: 0 2px; padding: 0; border: 2px solid var(--ink); background: #fffdf5; }
 .die-chip.own { background: #ffe0c7; }
 .die-chip.own.on { background: var(--accent); color: #fff; }
-.ar-calc { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-.ar-result { padding: 8px; border-radius: 8px; border: 2px solid; }
 
 .tier-bigSuccess { color: #1e7b3c; border-color: #1e7b3c; background: #e5f7ea; }
 .tier-success { color: #2e6da4; border-color: #2e6da4; background: #e6f0fa; }
@@ -377,7 +372,6 @@ canvas.jdice { width: 100%; height: 220px; display: block; }
 .sc-keeper img { height: 100%; width: auto; display: block; }
 .sc-counter { position: absolute; left: 30%; right: 30%; bottom: 0; height: 30%; z-index: 1; background: linear-gradient(#b07a43, #8a5a2c); border-top: 10px solid #d49a5a; border-radius: 6px 6px 0 0; box-shadow: 0 6px 14px rgba(0,0,0,.5); }
 .g-credit { font-size: 11px; color: var(--muted); text-align: center; }
-.ar-scene .scene { min-height: 140px; }
 
 
 /* ======================================================================
@@ -429,7 +423,6 @@ body { min-height: 0; background: #2b2018; }
 .colors { grid-template-columns: repeat(6, 34px); gap: 6px; }
 .swatch { width: 34px; height: 34px; }
 .cp-row { padding: 3px 0; }
-.ar-scene .scene { min-height: 0; max-height: 210px; }
 .room-top { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 8px 12px; }
 .room-main { display: flex; flex-direction: column; gap: 10px; margin: 0; }
 .room-main .panel { padding: 8px 12px; }
@@ -618,10 +611,6 @@ h3 small, h1 small { font-size: 13px; }
 .cm.sys { font-size: 13px; }
 .modal .ov-card { padding: 12px 16px; }
 .howto-li { font-size: 17px; padding: 5px 0; }
-.arena-card { max-width: 760px; }
-.arena-card .arena { border: none; box-shadow: none; padding: 0; background: none; }
-.arena-card .ar-scene .scene { max-height: 150px; }
-.arena-card .ar-calc, .arena-card .ar-dice, .arena-card .ar-intro, .arena-card .ar-result { font-size: 16px; }
 .die-chip { width: 30px; height: 30px; }
 
 /* 遊戲畫面 */
@@ -888,3 +877,29 @@ h3 small, h1 small { font-size: 13px; }
 
 /* v0.8.1：同一段故事的人排在一起 */
 .er-grp + .er-grp { margin-top: 10px; padding-top: 6px; border-top: 1px dashed rgba(90,60,30,.25); }
+
+/* ---------- v0.9.0：藥水、遺物、技能點一下看說明 ---------- */
+button.info-b { font: inherit; color: inherit; cursor: pointer; box-shadow: none; }
+.pc-items button.info-b.it { background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 3px; line-height: 1.2; font-size: inherit; }
+.pc-items button.info-b.it:hover { background: #fff3dc; }
+.pc-names button.info-b.nm { background: none; border: none; padding: 0 6px 0 0; font-size: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.pc-skills button.info-b.sk { background: #fff3c4; border: 1.5px solid #e9cf7a; border-radius: 8px; padding: 0 5px; color: #5d3a00; white-space: nowrap; font-size: inherit; line-height: 1.35; }
+.pc-skills button.info-b.sk.off { background: #eee8df; border-color: #d3c8b8; color: #6f6356; filter: grayscale(1); }
+.pc-skills button.info-b.sk small { color: inherit; font-size: .85em; margin-right: 2px; }
+.pc-skills .sk-next { color: #5d4c3e; white-space: nowrap; }
+.info-modal { z-index: 90; }
+.info-modal .ov-card.info-card { max-width: 460px; padding: 18px 22px 16px; text-align: left; }
+.info-h { display: flex; align-items: center; gap: 10px; padding-right: 90px; }
+.info-h b { font-size: 26px; }
+.info-e { font-size: 40px; line-height: 1; }
+.info-type { margin-top: 6px; font-size: 16px; color: #5d4c3e; font-weight: bold; }
+.info-desc { font-size: 20px; margin: 10px 0 6px; line-height: 1.5; }
+.info-when { font-size: 16px; color: #5d4c3e; margin: 0; }
+.info-card.off .info-e { filter: grayscale(1); opacity: .7; }
+.choice .pots button.pot:not(.none) { display: flex; flex-direction: column; align-items: flex-start; text-align: left; flex: 1 1 200px; max-width: 280px; }
+.pot .pot-d { font-size: 14px; color: #5d4c3e; font-weight: normal; line-height: 1.3; }
+.pot.meh .pot-d { color: #6f6356; }
+.cp-skills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 6px; font-size: 14px; }
+.cp-skills .label { font-weight: bold; }
+.cp-skills button.info-b.sk { background: #fff3c4; border: 1.5px solid #e9cf7a; border-radius: 8px; padding: 1px 7px; color: #5d3a00; font-size: 14px; }
+.cp-skills button.info-b.sk small { color: inherit; margin-right: 2px; }

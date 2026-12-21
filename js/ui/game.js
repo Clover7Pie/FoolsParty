@@ -7,7 +7,7 @@ import {
 import { esc, nameTag, copyText, toast, h } from '../util.js';
 import { play } from '../audio.js';
 import { DiceTray } from './dice.js';
-import { chatBox, loadChar, saveChar } from './widgets.js';
+import { chatBox, loadChar, saveChar, infoBtn } from './widgets.js';
 import { VERSION } from '../version.js';
 import { jobFace, jobVariant, ART_CREDIT, BOSS_ART, artUrl } from '../art.js';
 import { sceneHtml } from './scene.js';
@@ -250,13 +250,14 @@ export class GameView {
   // 一個人的完整能力卡（右欄的自己、點頭像看別人都用這個）
   playerCard(g, p) {
     const stats = STATS.map(k => `<span class="ps" title="${STAT_NAME[k]} ${p.stats[k]}，判定加成 +${bonusOf(p.stats[k])}">${STAT_NAME[k][0]}<b>${p.stats[k]}</b><i>+${bonusOf(p.stats[k])}</i></span>`).join('');
-    const pots = p.potions.map(id => `<span title="${esc(POTIONS[id].name + '：' + POTIONS[id].desc)}">${POTIONS[id].emoji}</span>`).join('');
-    const rels = p.relics.map(id => `<span title="${esc(RELICS[id].name + '：' + RELICS[id].desc)}">${RELICS[id].emoji}</span>`).join('');
+    // v0.9.0：藥水、遺物點一下開說明（手機也能看）
+    const pots = p.potions.map(id => infoBtn('potion', id, POTIONS[id].emoji, 'it')).join('');
+    const rels = p.relics.map(id => infoBtn('relic', id, RELICS[id].emoji, 'it')).join('');
     const member = this.s.room?.members.find(m => m.pid === p.pid);
     const off = member && !member.connected && !p.isAI;
     const hm = hpMax(p), mm = mpMax(p), nx = expToNext(p);
     const bar = (cls, v, max, label) => `<div class="bar ${cls}" title="${label} ${v}/${max}"><i style="width:${Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))}%"></i><span>${label} ${v}/${max}</span></div>`;
-    const names = [...p.potions.map(id => POTIONS[id]), ...p.relics.map(id => RELICS[id])];
+    const names = [...p.potions.map(id => infoBtn('potion', id, `${POTIONS[id].emoji} ${esc(POTIONS[id].name)}`, 'nm')), ...p.relics.map(id => infoBtn('relic', id, `${RELICS[id].emoji} ${esc(RELICS[id].name)}`, 'nm'))];
     return `<div class="pc ${p.pid === this.s.myPid ? 'me' : ''}" style="--pc:${colorSolid(p.color)}">
       <div class="pc-h">${this.tag(p.pid)}${p.job ? `<span class="badge job">${JOBS[p.job].emoji}${JOBS[p.job].name}</span>` : ''}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}${p.fainted ? '<span class="badge off">昏倒</span>' : ''}
       </div>
@@ -265,7 +266,7 @@ export class GameView {
       <div class="pc-bars">${bar('hp', p.hp, hm, '體力')}${bar('mp', p.mp, mm, '魔力')}</div>
       <div class="pc-stats">${stats}</div>
       <div class="pc-items">${pots || '<small>沒有藥水</small>'}<span class="sep"></span>${rels}</div>
-      ${names.length ? `<div class="pc-names">${names.map(d => `${d.emoji} ${esc(d.name)}`).join('、')}</div>` : ''}
+      ${names.length ? `<div class="pc-names">${names.join('')}</div>` : ''}
       ${this.skillLine(p)}</div>`;
   }
 
@@ -273,11 +274,14 @@ export class GameView {
   skillLine(p) {
     const all = skillsForJob(p.job);
     if (!all.length) return '';
-    const have = all.filter(k => p.skills?.includes(k.id));
+    // v0.9.0：三個技能都列出來，還沒學的是灰色，一樣可以點開看效果
     const next = all.find(k => !p.skills?.includes(k.id));
-    const got = have.map(k => `<span class="sk" title="${esc(k.name + '：' + k.desc)}">${k.emoji}${esc(k.name)}</span>`).join('');
-    const nx = next ? `<span class="sk next" title="${esc(next.name + '：' + next.desc)}">Lv${next.lv} 學會 ${next.emoji}${esc(next.name)}${p.exp < LEVEL_EXP[next.lv] ? `（再 ${LEVEL_EXP[next.lv] - p.exp} 經驗）` : '（點頭像升級）'}</span>` : '';
-    return `<div class="pc-skills">${got || '<small>還沒有技能</small>'}${nx}</div>`;
+    const chips = all.map(k => {
+      const have = !!p.skills?.includes(k.id);
+      return infoBtn('skill', k.id, `${have ? '' : `<small>Lv${k.lv}</small>`}${k.emoji}${esc(k.name)}`, `sk ${have ? '' : 'off'}`, have);
+    }).join('');
+    const nx = next ? `<small class="sk-next">${p.exp < LEVEL_EXP[next.lv] ? `再 ${LEVEL_EXP[next.lv] - p.exp} 經驗` : '點頭像升級'}</small>` : '';
+    return `<div class="pc-skills">${chips}${nx}</div>`;
   }
 
   // 升級彈窗：點發光的頭像以後跳出來，說明這次拿到什麼
@@ -560,7 +564,7 @@ export class GameView {
           const pdef = POTIONS[id];
           const dis = id === 'p_smoke' && ev.owner === me;
           const useful = pdef.stat ? pdef.stat === f.info.stat : true;
-          return `<button class="pot ${useful ? '' : 'meh'}" data-potion="${id}" data-eid="${ev.id}" data-i="${i}" ${dis ? 'disabled' : ''} title="${esc(pdef.desc)}">${pdef.emoji} ${pdef.name}</button>`;
+          return `<button class="pot ${useful ? '' : 'meh'}" data-potion="${id}" data-eid="${ev.id}" data-i="${i}" ${dis ? 'disabled' : ''}><span class="pot-n">${pdef.emoji} ${pdef.name}</span><small class="pot-d">${esc(pdef.desc)}</small></button>`;
         }).join('');
         b.push(`<div class="ev-me">你這次用 <b>${STAT_NAME[f.info.stat]}</b>：${f.text}</div>`);
         b.push(`<div class="choice"><div class="choice-t">要用藥水嗎？現在要擲 ${f.info.tn - f.info.base} 以上（約 ${Math.round(chanceAtLeast(f.info.tn - f.info.base) * 100)}%）</div><div class="pots">${pots}<button class="pot none primary" data-potion="" data-eid="${ev.id}">不用</button></div></div>`);
@@ -760,6 +764,7 @@ export class GameView {
 
   // ---------------- 操作 ----------------
   onClick(e) {
+    if (e.target.closest('[data-info], .info-modal')) return; // 說明小彈窗自己處理（widgets.js）
     const lc = e.target.closest('[data-lvclose]');
     if (lc) { if (lc.disabled) return; this.prev.lvSeen = +lc.dataset.lvclose; this.lvShow = null; this.update(); return; }
     if (e.target.closest('[data-lvwait]')) { toast('你的事件還沒做完，做完才能升級'); return; }

@@ -1,12 +1,8 @@
-// 共用元件：名字輸入、顏色選擇、創角色、事件試玩場、聊天室
-import { STATS, STAT_NAME, STAT_DESC, PAIR_OF, RULES, COLORS, EVENTS, POTIONS, TIER_NAME, JOBS, MOD_CAP, baseOf, jobStats, DMG_NAME } from '../data.js';
-import { statsFrom, tierOf, bonusOf, chanceAtLeast, tnLevelUp } from '../engine.js';
-// 事件試玩場：每一站大概會是幾級（v0.6.0 升級變快，照模擬的平均）
-const ARENA_LV = [0, 2, 4, 5, 7, 8, 9];
-import { strWidth, truncWidth, esc, store, nameTag, h } from '../util.js';
+// 共用元件：名字輸入、顏色選擇、創角色、說明小彈窗、聊天室
+import { STATS, STAT_NAME, STAT_DESC, PAIR_OF, RULES, COLORS, POTIONS, RELICS, SKILLS, skillsForJob, JOBS, MOD_CAP, baseOf, jobStats } from '../data.js';
+import { statsFrom, bonusOf } from '../engine.js';
+import { strWidth, truncWidth, esc, store, h } from '../util.js';
 import { play } from '../audio.js';
-import { sceneHtml } from './scene.js';
-import { ART_CREDIT } from '../art.js';
 
 // ---------------- 名字輸入（支援注音、倉頡、日文選字） ----------------
 export function nameInput(value, onCommit) {
@@ -108,13 +104,13 @@ export function charPanel(char, onChange, { locked = false } = {}) {
       </div>`;
     }).join('');
     const reborn = STATS.some(k => char.mods[k]);
-    body.innerHTML = `<div class="cp-jobs">${jobs}</div>${rows}
+    body.innerHTML = `<div class="cp-jobs">${jobs}</div>${jobSkillsRow(char.job)}${rows}
       <div class="cp-foot">剩下 <b>${left}</b> 點可分配 · 職業：主能力 14、配對能力 10、其他 6，每項最多 ${RULES.CREATE_CAP} · 小字是判定加成（能力÷3）· 升級時單數級主能力 +1、雙數級配對能力 +1，再丟 2 顆成長骰選一項 +1 · 體力＝等級×2＋耐力、魔力＝等級×2＋精神 · 3、5、7 級自動學會職業技能（經驗夠了頭像會發光，點一下升級）${reborn ? ' · 綠色紅色是轉生留下的加減' : ''}
       ${locked ? '' : `<button class="small" data-reset>重新分配</button>${reborn ? '<button class="small" data-new>開新角色</button>' : ''}`}</div>
       ${char.lastMarks ? `<div class="cp-marks">上一世留下的標記：${STATS.filter(k => char.lastMarks[k]).map(k => `${STAT_NAME[k]} ${char.lastMarks[k] > 0 ? '+' : ''}${char.lastMarks[k]}`).join('、') || '沒有'}</div>` : ''}`;
   };
   body.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || locked) return;
+    const b = e.target.closest('button'); if (!b || locked || b.dataset.info) return;
     if (b.dataset.job) {
       char.job = b.dataset.job;
     } else if (b.dataset.k) {
@@ -141,93 +137,63 @@ export function charPanel(char, onChange, { locked = false } = {}) {
   return el;
 }
 
-// ---------------- 事件試玩場（取代規格裡的打怪測試場） ----------------
-// 用你現在的角色試跑一次判定：等級照那一站大概會到的等級
-export function arenaPanel(getChar) {
-  const el = h(`<section class="panel arena"><h3>事件試玩場 <small>用你現在的角色試跑一次判定（等級照那一站平均）</small></h3><div class="ar-body"></div></section>`);
-  const body = el.querySelector('.ar-body');
-  const evIds = Object.keys(EVENTS).filter(id => !EVENTS[id].boss && EVENTS[id].type !== 'free');
-  const d6 = () => 1 + Math.floor(Math.random() * 6);
-  let st = { ev: 'boar', stop: 1, dice: null, pick: null, potion: false, jd: null, fate: false, mpUsed: 0 };
-  const roll = () => { st.dice = { shared: [d6(), d6()], own: [d6(), d6()] }; st.pick = null; st.jd = null; st.fate = false; st.mpUsed = 0; play('roll'); };
-  const calc = () => {
-    const ev = EVENTS[st.ev];
-    const c = getChar();
-    const stats = statsFrom(c.base, c.alloc);
-    const stat = ev.type === 'fight' ? JOBS[c.job].atk : ev.stat;
-    const cnt = st.dice.shared.filter(v => v === st.pick).length + st.dice.own.filter(v => v === st.pick).length;
-    const resist = ev.type === 'fight' && ev.monster.race !== 'goblin' ? ev.monster.resist[stat] || 0 : 0;
-    const lv = ARENA_LV[st.stop] || st.stop;
-    const base = lv + bonusOf(stats[stat]) + (cnt - 1) * RULES.DIE_BONUS + (st.potion ? RULES.POTION_BONUS : 0) + resist;
-    const tn = RULES.TN_BASE + st.stop + tnLevelUp(st.stop) + (ev.type === 'fight' ? RULES.FIGHT_TN : 0);
-    return { ev, stats, stat, cnt, resist, base, tn, lv };
-  };
-  const render = () => {
-    const ev = EVENTS[st.ev];
-    const opts = evIds.map(id => `<option value="${id}" ${id === st.ev ? 'selected' : ''}>${EVENTS[id].emoji} ${EVENTS[id].name}（${{ challenge: '挑戰', fight: '戰鬥', crisis: '危機' }[EVENTS[id].type]}）</option>`).join('');
-    const stops = [1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === st.stop ? 'selected' : ''}>第 ${n} 站</option>`).join('');
-    let dice = '';
-    if (st.dice) {
-      dice = `<div class="ar-dice">走路骰：共用 ${st.dice.shared.map(v => `<span class="die-chip shared">${v}</span>`).join('')}
-        　你的 ${st.dice.own.map(v => `<button class="die-chip own ${st.pick === v ? 'on' : ''}" data-pick="${v}">${v}</button>`).join('')}</div>`;
-    }
-    let cl = '';
-    if (st.pick) {
-      const k = calc();
-      cl = `<div class="ar-calc">用 <b>${STAT_NAME[k.stat]}</b>：2D6 ＋ 等級 ${k.lv} ＋ ${STAT_NAME[k.stat]} ${k.stats[k.stat]}÷3（${bonusOf(k.stats[k.stat])}）＋ 骰數 ${k.cnt}（${(k.cnt - 1) * RULES.DIE_BONUS}）${st.potion ? ` ＋ 藥水 ${RULES.POTION_BONUS}` : ''}${k.resist ? ` ＋ 抗性 ${k.resist}` : ''} ＝ 2D6 ＋ <b>${k.base}</b>，目標值 ${k.tn}（要擲 ${k.tn - k.base} 以上，約 ${Math.round(chanceAtLeast(k.tn - k.base) * 100)}%）
-        <label><input type="checkbox" data-potion ${st.potion ? 'checked' : ''}> 喝 ${STAT_NAME[k.stat]}藥水</label>
-        <button class="primary small" data-run>丟判定骰</button></div>`;
-    }
-    let res = '';
-    if (st.jd) {
-      const k = calc();
-      const [a, b] = st.jd;
-      const total = a + b + k.base;
-      const tier = tierOf(a, b, total, k.tn);
-      const L = st.stop;
-      let extra = '';
-      if (ev.type === 'fight' && tier !== 'bigSuccess') {
-        const atk = 2 * L + 6 + (ev.monster.race === 'goblin' ? 2 : 0);
-        let base = tier === 'success' ? Math.floor(atk / 2) : tier === 'fail' ? atk : atk + L + 2;
-        if (tier === 'bigFail' && ev.monster.race === 'dragon') base = Math.floor(base * 1.5);
-        extra = `受傷：${base} − ${STAT_NAME[ev.monster.dmg]}÷3（${bonusOf(k.stats[ev.monster.dmg])}）＝ ${Math.max(1, base - bonusOf(k.stats[ev.monster.dmg]))}（${DMG_NAME[ev.monster.dmg]}）`;
-      } else if (ev.type === 'crisis' && (tier === 'fail' || tier === 'bigFail')) extra = ev.lossCoins ? `扣金幣 ${tier === 'bigFail' ? L + 1 : Math.ceil(L / 2)}` : `扣${ev.stat === 'spi' ? '魔力（不夠的部分 ×2 扣體力）' : '體力'} ${tier === 'bigFail' ? 2 * L + 4 : L + 2}`;
-      const mpCost = 2 * L + 4;
-      res = `<div class="ar-result tier-${tier}">判定骰 <span class="die-chip">${a}</span><span class="die-chip">${b}</span> ＋ ${k.base} ＝ ${total} / ${k.tn}：<b>${TIER_NAME[tier]}</b><br>${esc(ev.outcomes[tier]?.text || '')}${extra ? `<br><small>${extra}</small>` : ''}
-        <div class="pots"><button class="small" data-reroll>🔷 重丟比較小的那顆（${mpCost} 魔力，已花 ${st.mpUsed}）</button><button class="small" data-fate ${st.fate ? 'disabled' : ''}>⭐ 命運變轉（翻成 ${7 - a}+${7 - b}）</button></div></div>`;
-    }
-    let tierNow = null;
-    if (st.jd) { const k = calc(); tierNow = tierOf(st.jd[0], st.jd[1], st.jd[0] + st.jd[1] + k.base, k.tn); }
-    const scene = sceneHtml({ locId: 'village', kind: ev.type === 'fight' ? 'fight' : 'event', defId: st.ev, heroes: [{ name: '你', color: 'blue', job: getChar().job }],
-      emoji: ev.emoji, title: ev.name, sub: `第 ${st.stop} 站`, tier: tierNow, tierName: tierNow ? `${TIER_NAME[tierNow]}！` : '' });
-    body.innerHTML = `<div class="ar-row"><select data-ev>${opts}</select><select data-stop>${stops}</select>
-      <button class="small" data-roll>擲走路骰</button><button class="small" data-reset>刷新</button></div>
-      <div class="ar-scene">${scene}</div>
-      <div class="ar-intro">${ev.emoji} ${esc(ev.intro)}</div>
-      ${dice}${cl}${res}<div class="g-credit">${esc(ART_CREDIT)}</div>`;
-  };
-  body.addEventListener('change', e => {
-    if (e.target.matches('[data-ev]')) { st.ev = e.target.value; st.jd = null; }
-    if (e.target.matches('[data-stop]')) { st.stop = +e.target.value; st.jd = null; }
-    if (e.target.matches('[data-potion]')) { st.potion = e.target.checked; }
-    render();
+// ---------------- 說明小彈窗（v0.9.0：藥水、遺物、技能點一下看效果） ----------------
+// 按鈕寫法：<button class="info-b" data-info="potion:p_str">…</button>；技能可加 data-have="1|0"
+export function infoBtn(kind, id, inner, cls = '', have) {
+  const d = kind === 'potion' ? POTIONS[id] : kind === 'relic' ? RELICS[id] : SKILLS[id];
+  if (!d) return '';
+  return `<button type="button" class="info-b ${kind} ${cls}" data-info="${kind}:${id}"${have === undefined ? '' : ` data-have="${have ? 1 : 0}"`} aria-label="${esc(d.name)}的說明">${inner}</button>`;
+}
+function infoBody(kind, id, have) {
+  if (kind === 'potion') {
+    const d = POTIONS[id];
+    return { d, type: '🧪 藥水', when: '一次性，事件翻開後才能用。' };
+  }
+  if (kind === 'relic') {
+    const d = RELICS[id];
+    return { d, type: '🏺 遺物', when: '一直有效，不用自己按。' };
+  }
+  const d = SKILLS[id];
+  const job = JOBS[d.job];
+  const state = have === '1' ? '已經學會。' : have === '0' ? '還沒學會。' : '';
+  return { d, type: `✨ ${job ? job.emoji + job.name : ''}技能`, when: `Lv${d.lv} 學會，學會後一直有效。${state}`, off: have === '0' };
+}
+export function showInfo(kind, id, have) {
+  const app = document.getElementById('app') || document.body;
+  app.querySelector('.info-modal')?.remove();
+  const b = infoBody(kind, id, have);
+  if (!b.d) return;
+  const m = h(`<div class="modal show info-modal"><div class="ov-card info-card ${b.off ? 'off' : ''}" role="dialog" aria-modal="true">
+    <button type="button" class="small modal-x" data-info-close>✕ 關閉</button>
+    <div class="info-h"><span class="info-e">${b.d.emoji}</span><b>${esc(b.d.name)}</b></div>
+    <div class="info-type">${b.type}</div>
+    <p class="info-desc">${esc(b.d.desc)}</p>
+    <p class="info-when">${esc(b.when)}</p>
+  </div></div>`);
+  m.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.target === m || e.target.closest('[data-info-close]')) { play('click'); m.remove(); }
   });
-  body.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.hasAttribute('data-roll')) roll();
-    if (b.hasAttribute('data-reset')) st = { ev: st.ev, stop: st.stop, dice: null, pick: null, potion: false, jd: null, fate: false, mpUsed: 0 };
-    if (b.dataset.pick) { st.pick = +b.dataset.pick; st.jd = null; st.fate = false; st.mpUsed = 0; play('click'); }
-    if (b.hasAttribute('data-run')) { st.jd = [d6(), d6()]; st.fate = false; st.mpUsed = 0; play('roll'); }
-    if (b.hasAttribute('data-reroll') && st.jd) { const k = st.jd[0] <= st.jd[1] ? 0 : 1; st.jd[k] = d6(); st.mpUsed += 2 * st.stop + 4; play('roll'); }
-    if (b.hasAttribute('data-fate') && st.jd && !st.fate) { st.jd = st.jd.map(v => 7 - v); st.fate = true; play('great'); }
-    if (st.jd && (b.hasAttribute('data-run') || b.hasAttribute('data-reroll') || b.hasAttribute('data-fate'))) {
-      const k = calc(); const t = tierOf(st.jd[0], st.jd[1], st.jd[0] + st.jd[1] + k.base, k.tn);
-      play(t === 'bigSuccess' ? 'great' : t === 'success' ? 'good' : t === 'fail' ? 'bad' : 'awful');
-    }
-    render();
+  app.append(m);
+}
+// 整頁共用一個點擊監聽：大廳、房間、遊戲畫面都能點
+let infoBound = false;
+export function bindInfo() {
+  if (infoBound) return;
+  infoBound = true;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-info]');
+    if (!b || e.target.closest('.info-modal')) return;
+    const [kind, id] = b.dataset.info.split(':');
+    play('click');
+    showInfo(kind, id, b.dataset.have);
   });
-  render();
-  return el;
+}
+// 創角色：這個職業 3、5、7 級的技能
+export function jobSkillsRow(job) {
+  const list = skillsForJob(job);
+  if (!list.length) return '';
+  return `<div class="cp-skills"><span class="label">${JOBS[job].emoji}${esc(JOBS[job].name)}的技能：</span>${list.map(k => infoBtn('skill', k.id, `<small>Lv${k.lv}</small> ${k.emoji}${esc(k.name)}`, 'sk')).join('')}<small class="muted">點一下看效果</small></div>`;
 }
 
 // ---------------- 聊天室 ----------------

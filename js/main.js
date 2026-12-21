@@ -3,7 +3,7 @@ import { GAME_NAME, COLORS, RULES } from './data.js';
 import { store, randomAnimal, esc, nameTag, nameSuffixes, copyText, toast, h, CODE_CHARS } from './util.js';
 import { settings, applySettings, unlock, play } from './audio.js';
 import { LocalSession, HostSession, GuestSession, versionAdvice } from './session.js';
-import { nameInput, colorPicker, charPanel, arenaPanel, chatBox, loadChar, saveChar } from './ui/widgets.js';
+import { nameInput, colorPicker, charPanel, chatBox, loadChar, saveChar, bindInfo } from './ui/widgets.js';
 import { GameView } from './ui/game.js';
 import { Pager } from './ui/pager.js';
 
@@ -30,6 +30,7 @@ const me = {
 const saveMe = () => store.set('me', { name: me.name, color: me.color });
 saveMe();
 
+bindInfo(); // 藥水、遺物、技能點一下看說明
 document.addEventListener('pointerdown', () => unlock(), { once: true });
 document.addEventListener('keydown', () => unlock(), { once: true });
 
@@ -57,13 +58,11 @@ const app = {
   header() {
     const el = h(`<header class="app-head"><h1>${GAME_NAME} <small>${VERSION}</small></h1><div class="settings">
       <button class="small" data-howto>📖 怎麼玩</button>
-      <button class="small" data-arena>🎯 事件試玩場</button>
       <button class="small" data-full>⛶ 全螢幕</button>
       <label title="背景音樂"><input type="checkbox" data-set="music" ${settings.music ? 'checked' : ''}> 🎵 音樂</label>
       <label title="音效"><input type="checkbox" data-set="sfx" ${settings.sfx ? 'checked' : ''}> 🔊 音效</label></div></header>`);
     el.addEventListener('change', e => { const k = e.target.dataset.set; if (k) { settings[k] = e.target.checked; applySettings(); unlock(); } });
     el.querySelector('[data-howto]').addEventListener('click', () => { play('click'); showHowto(); });
-    el.querySelector('[data-arena]').addEventListener('click', () => { play('click'); showArena(); });
     el.querySelector('[data-full]').addEventListener('click', () => { play('click'); toggleFullscreen(); });
     return el;
   },
@@ -75,7 +74,7 @@ const app = {
     this.fromMulti = false;
     const el = h(`<div class="lobby"></div>`);
     el.append(this.header());
-    // 三欄排成一頁：左邊 ID 和開始按鈕、中間創角色、右邊事件試玩場
+    // 排成一頁：左邊 ID 和開始按鈕、右邊創角色
     const top = h(`<div class="lobby-col"><div class="panel id-box"><h3>遊戲 ID</h3></div>
       <div class="panel lobby-btns">
         <button class="primary big" data-a="solo">單人開始遊戲</button>
@@ -204,7 +203,7 @@ const app = {
     this.screen = 'room';
     const el = h(`<div class="room"></div>`);
     el.append(this.header());
-    // 三欄排成一頁：左邊房間（邀請碼、玩家、準備）、中間自己的 ID 顏色和聊天、右邊創角色。事件試玩場在右上角按鈕
+    // 三欄排成一頁：左邊房間（邀請碼、玩家、準備）、中間自己的 ID 顏色和聊天、右邊創角色
     const col = h(`<div class="lobby-col room-col"></div>`);
     const col2 = h(`<div class="lobby-col room-col2"><section class="panel my-id"><div class="my-name"></div><div class="my-colors"></div></section></div>`);
     const top = h(`<div class="room-top panel"><div class="code-box">邀請碼 <button class="code-btn big" data-copy>${s.room.code}</button><small>點一下複製</small></div>
@@ -335,15 +334,6 @@ function showHowto() {
   const pager = new Pager(m.querySelector('.ov-pager'), { fit: 'auto', maxH: 370 });
   const blocks = [...h(`<ul>${HOWTO}</ul>`).children].map(li => `<div class="howto-li">${li.innerHTML}</div>`);
   pager.update('howto', [{ id: 'a', blocks }]);
-  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) { play('click'); m.remove(); } });
-}
-
-// 事件試玩場：按大廳右上角的按鈕才彈出來
-function showArena() {
-  const old = root.querySelector('.modal'); if (old) old.remove();
-  const m = h(`<div class="modal show"><div class="ov-card wide arena-card"><button class="small modal-x" data-close>✕ 關閉</button></div></div>`);
-  m.querySelector('.ov-card').append(arenaPanel(() => me.char));
-  root.append(m);
   m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) { play('click'); m.remove(); } });
 }
 
