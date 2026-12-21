@@ -17,6 +17,9 @@ import { sceneHtml } from './scene.js';
 import { Pager } from './pager.js';
 
 const COLS = 7;
+const GFX_NAME = { low: '低', mid: '中', high: '高' };
+function loadGfx() { try { const v = localStorage.getItem('foolsparty.gfx'); return ['auto', 'low', 'mid', 'high', '2d'].includes(v) ? v : 'auto'; } catch { return 'auto'; } }
+function readAutoGfx() { try { const v = localStorage.getItem('foolsparty.gfxAuto'); return GFX_NAME[v] ? v : null; } catch { return null; } }
 function cellOf(i) {
   const row = Math.floor(i / COLS), c = i % COLS;
   return { row: row + 1, col: (row % 2 === 0 ? c : COLS - 1 - c) + 1 };
@@ -64,6 +67,9 @@ export class GameView {
     this.el = sel => root.querySelector(sel);
     this.tray = new DiceTray(this.el('canvas.dice'));
     this.jtray = new DiceTray(this.el('canvas.jdice'));
+    // v0.11.0：HD-2D 棋盤（載入失敗或選 2D 就用原本的格子棋盤）
+    this.gfx = loadGfx(); this.b3 = null; this.fpsSamples = [];
+    this.initB3();
     this.boxPager = new Pager(this.el('.box-pager'), { compact: true });
     this.popPager = new Pager(this.el('.pop-pager'));
     this.ovPager = new Pager(this.el('.ov-pager'), { fit: 'auto', maxH: 380 });
@@ -83,7 +89,7 @@ export class GameView {
     this.raf = requestAnimationFrame(() => this.tickTimers());
     this.update();
   }
-  destroy() { cancelAnimationFrame(this.raf); window.removeEventListener('resize', this.onResize); this.root.innerHTML = ''; }
+  destroy() { this.dead = true; this.b3?.dispose(); this.b3 = null; cancelAnimationFrame(this.raf); window.removeEventListener('resize', this.onResize); this.root.innerHTML = ''; }
 
   set(sel, html) { const el = this.el(sel); if (this.cache.get(sel) !== html) { this.cache.set(sel, html); el.innerHTML = html; } return el; }
   get g() { return this.s.game; }
@@ -130,6 +136,7 @@ export class GameView {
     this.renderLvPop(g);
     this.renderBox(g);
     this.renderPop(g);
+    this.b3?.setPaused(this.el('.ev-pop').classList.contains('show') || this.el('.g-overlay').classList.contains('show'));
     this.renderPeek(g);
     this.renderMe(g);
     this.renderLog(g);
@@ -180,7 +187,55 @@ export class GameView {
       <div class="gt-phase">${phase}</div>
       ${me ? `<div class="gt-me">Lv${me.lv} ❤️${me.hp}/${hpMax(me)} 🔷${me.mp}/${mpMax(me)} ${'⭐'.repeat(me.fate)}${me.fainted ? ' 💫' : ''} 💰 ${me.coins}</div>` : ''}
       ${this.s.room ? `<button class="small code-btn" data-copy="${this.s.room.code}" title="點一下複製邀請碼">邀請碼 ${this.s.room.code}</button>` : ''}
+      <button class="small" data-act="gfx" title="棋盤畫質：自動、低、中、高、2D（原本的格子棋盤）">${this.gfxLabel()}</button>
       <button class="small" data-act="full" title="全螢幕">⛶</button><button class="small" data-act="exit">離開</button>`);
+  }
+
+  // ---------------- HD-2D 棋盤（v0.11.0） ----------------
+  gfxLabel() {
+    if (this.gfx === '2d') return '畫質 2D';
+    if (this.gfx === 'auto') return `畫質 自動${this.b3 ? `（${GFX_NAME[this.b3.q]}）` : ''}`;
+    return `畫質 ${GFX_NAME[this.gfx]}`;
+  }
+  initB3() {
+    if (this.gfx === '2d' || this.b3 || this.b3Loading) return;
+    this.b3Loading = true;
+    import('./board3d.js').then(m => {
+      this.b3Loading = false;
+      if (this.dead || this.b3 || this.gfx === '2d') return;
+      if (!m.Board3D.supported()) throw new Error('沒有 WebGL');
+      const wrap = this.el('.board-wrap');
+      wrap.classList.add('hd');
+      const q = this.gfx === 'auto' ? (readAutoGfx() || 'mid') : this.gfx;
+      this.b3 = new m.Board3D(wrap, { quality: q, onLost: () => this.b3Fail('3D 棋盤被裝置中斷了，先改用 2D 棋盤'), onFps: f => this.onFps(f) });
+      this.relayout();
+    }).catch(err => { this.b3Loading = false; console.warn('3D 棋盤', err); this.b3Fail('這台裝置不能顯示 3D 棋盤，先用 2D 棋盤'); });
+  }
+  b3Fail(msg) {
+    this.b3?.dispose(); this.b3 = null;
+    this.el('.board-wrap').classList.remove('hd');
+    if (!this.dead) { toast(msg, 3500); this.relayout(); }
+  }
+  relayout() { this.tray.resize(); this.cache.delete('tray'); this.cache.delete('.g-top'); this.cache.delete('.board'); this.update(); }
+  // 自動畫質：第一次用中畫質量幾秒，太慢就降、很順就升，記在瀏覽器裡
+  onFps(f) {
+    if (this.gfx !== 'auto' || readAutoGfx() || !this.b3) return;
+    this.fpsSamples.push(f);
+    if (this.fpsSamples.length < 5) return;
+    const avg = this.fpsSamples.slice(1).reduce((a, b) => a + b, 0) / (this.fpsSamples.length - 1);
+    const q = avg < 28 ? 'low' : avg >= 55 ? 'high' : 'mid';
+    try { localStorage.setItem('foolsparty.gfxAuto', q); } catch { /* */ }
+    if (q !== this.b3.q) this.b3.setQuality(q);
+    this.cache.delete('.g-top'); this.update();
+  }
+  cycleGfx() {
+    const order = ['auto', 'low', 'mid', 'high', '2d'];
+    this.gfx = order[(order.indexOf(this.gfx) + 1) % order.length];
+    try { localStorage.setItem('foolsparty.gfx', this.gfx); } catch { /* */ }
+    if (this.gfx === '2d') { this.b3?.dispose(); this.b3 = null; this.el('.board-wrap').classList.remove('hd'); this.relayout(); }
+    else if (!this.b3) this.initB3();
+    else { this.b3.setQuality(this.gfx === 'auto' ? (readAutoGfx() || 'mid') : this.gfx); this.cache.delete('.g-top'); this.update(); }
+    toast(this.gfx === '2d' ? '棋盤改成 2D（原本的格子）' : `棋盤畫質：${this.gfxLabel().replace('畫質 ', '')}`);
   }
 
   renderBoard(g) {
@@ -207,6 +262,20 @@ export class GameView {
     }).join('');
     const board = this.set('.board', cells);
     board.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    if (this.b3) {
+      const cur = g.phase === 'pick' && g.pick ? g.pick.order[g.pick.idx] : null;
+      const end = g.phase === 'final' || g.phase === 'ending';
+      this.b3.update({
+        stopKey: `${g.stopNo}|${end ? 'final' : g.stop.locId}`, locId: end ? 'final' : g.stop.locId, seed: g.stopNo, path: g.stop.path,
+        players: g.players.map(p => ({
+          pid: p.pid, job: p.job, color: colorSolid(p.color), alt: jobVariant(g.players, p.pid) % 2 === 1,
+          chip: p.isAI && p.name.startsWith('電腦') && p.name.length > 2 ? p.name.slice(2, 3) : p.name.slice(0, 1),
+          pos: p.pos, fainted: !!p.fainted, glow: pendingLevels(p) > 0, me: p.pid === this.s.myPid, turn: cur === p.pid,
+        })),
+        targets, ear, emojiOf: sq => EVENTS[sq.ev]?.emoji || '❓',
+      });
+      return;
+    }
     // 棋子
     const tokens = this.el('.tokens');
     for (const p of g.players) {
@@ -966,6 +1035,7 @@ export class GameView {
     if (d.vote) { play('click'); this.s.act({ type: 'vote', locId: d.vote }); return; }
     if (d.pz) { play('click'); if (this.s.role === 'host') this.s.pauseVote('h', d.pz); else this.s.pauseVote(d.pz); return; }
     if (d.act === 'full') { window.__toggleFullscreen?.(); return; }
+    if (d.act === 'gfx') { play('click'); this.cycleGfx(); return; }
     if (d.act === 'exit') { if (confirm('確定要離開遊戲嗎？')) this.app.leave(); return; }
     if (d.act === 'backToRoom') { this.s.backToRoom(); return; }
     if (d.act === 'again') { this.app.startSolo(); return; }

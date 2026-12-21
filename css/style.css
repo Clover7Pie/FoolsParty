@@ -929,3 +929,14 @@ button.info-b { font: inherit; color: inherit; cursor: pointer; box-shadow: none
 .bk-st.ok { background: #2e7d32; color: #fff; }
 .bk-st.gap { background: #e6ddd0; color: #5d3a00; }
 .bk-d { font-size: 15px; }
+
+/* v0.11.0：HD-2D 棋盤（js/ui/board3d.js）。棋盤放大到中間上方約六成，骰桌縮小留在下面 */
+.board-wrap.hd { flex: 0 0 58%; padding: 0; background: #1d1626; overflow: hidden; border-color: #6b4a12; }
+.board-wrap.hd .board, .board-wrap.hd .tokens { display: none; }
+.b3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.b3-ov { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.b3-chip { position: absolute; left: 0; top: 0; margin: -20px 0 0 -10px; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #fff; color: #fff; font-size: 11px; font-weight: bold; display: flex; align-items: center; justify-content: center; text-shadow: 0 0 2px #000; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); will-change: transform; }
+.b3-chip.me { outline: 2px solid #3e2723; z-index: 2; }
+.b3-chip.turn { box-shadow: 0 0 0 3px #ffd760, 0 1px 3px rgba(0, 0, 0, .5); z-index: 3; }
+.b3-tgt { position: absolute; left: 0; top: 0; margin: -9px 0 0 -24px; width: 48px; text-align: center; font-size: 12px; font-weight: bold; line-height: 18px; color: #fff3c8; background: rgba(120, 40, 10, .88); border: 1px solid #ffd760; border-radius: 6px; will-change: transform; }
+.b3-tgt[hidden] { display: none; }

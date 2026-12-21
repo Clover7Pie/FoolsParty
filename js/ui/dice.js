@@ -116,13 +116,17 @@ export class DiceTray {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.W, this.H);
     const tw = TABLE.W * k, th = TABLE.H * k;
-    // 桌面：木框＋綠色絨布
-    ctx.fillStyle = '#6d4c41';
+    // 桌面：深色木框＋木頭桌面（v0.11.0 配合 HD-2D 棋盤，原本是綠色絨布）
+    ctx.fillStyle = '#4e342e';
     roundRect(ctx, ox - 8, oy - 8, tw + 16, th + 16, 14); ctx.fill();
     const grd = ctx.createRadialGradient(ox + tw / 2, oy + th / 2, 10, ox + tw / 2, oy + th / 2, tw * 0.7);
-    grd.addColorStop(0, '#3f8f5a'); grd.addColorStop(1, '#2c6b42');
+    grd.addColorStop(0, '#b07c4a'); grd.addColorStop(1, '#8a5a34');
     ctx.fillStyle = grd;
     roundRect(ctx, ox, oy, tw, th, 8); ctx.fill();
+    ctx.save(); roundRect(ctx, ox, oy, tw, th, 8); ctx.clip();
+    ctx.fillStyle = 'rgba(60, 34, 18, .35)';
+    for (let i = 1; i < 6; i++) ctx.fillRect(ox, oy + (th * i) / 6, tw, Math.max(1, k * 1.5));
+    ctx.restore();
     // 每個人丟骰的那一邊寫名字
     ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     for (const pl of this.players) {

@@ -62,3 +62,8 @@
 
 - 商店的室內、架子和櫃台是 CSS 畫的；道具用的是表情符號。
 - GPL 和 CC-BY-SA 都是「相同方式分享」：這幾張背景如果要用在不公開的版本，最好換掉。
+
+## HD-2D 棋盤（v0.11.0）
+
+- 3D 引擎：three.js r160（https://github.com/mrdoob/three.js ），MIT 授權，全文在 `js/vendor/three/LICENSE.txt`。放在 `js/vendor/three/` 的是 `build/three.module.min.js` 和 `examples/jsm` 裡的後製檔（EffectComposer、RenderPass、ShaderPass、MaskPass、Pass、UnrealBloomPass、OutputPass，以及它們用到的 CopyShader、LuminosityHighPassShader、OutputShader），沒有修改。
+- 棋盤的地形、房子、樹、格子和 6 個職業的像素小人，都是 `js/ui/pixelart.js` 用程式畫的，沒有用外部圖檔。

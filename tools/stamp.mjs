@@ -15,6 +15,8 @@ const files = [];
 })('js');
 files.sort();
 const map = { imports: Object.fromEntries(files.map(f => [f, `${f}?${version}`])) };
+// v0.11.0：three.js 放在 js/vendor/three/，用 import 'three' 載入
+map.imports.three = `./js/vendor/three/three.module.min.js?${version}`;
 const block = `<script type="importmap" data-stamp>\n${JSON.stringify(map, null, 2)}\n</script>`;
 for (const page of ['index.html', 'debug.html']) {
   const p = join(root, page);
