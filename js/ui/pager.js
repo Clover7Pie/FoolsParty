@@ -108,7 +108,8 @@ export class Pager {
         if (!started) { parts.push({ sec: s.id, k }); started = true; at = cur.length; }
         cur.push(b);
       }
-      if (s.gate && started) { gate = true; flush(); }
+      // brk：這段結束後換頁（技能手冊一頁一類）
+      if ((s.gate || s.brk) && started) { gate = !!s.gate; flush(); }
     }
     flush();
     return pages;

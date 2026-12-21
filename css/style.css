@@ -903,3 +903,29 @@ button.info-b { font: inherit; color: inherit; cursor: pointer; box-shadow: none
 .cp-skills .label { font-weight: bold; }
 .cp-skills button.info-b.sk { background: #fff3c4; border: 1.5px solid #e9cf7a; border-radius: 8px; padding: 1px 7px; color: #5d3a00; font-size: 14px; }
 .cp-skills button.info-b.sk small { color: inherit; margin-right: 2px; }
+
+/* ---------------- v0.10.0：共通技能、技能手冊 ---------------- */
+.skill-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.skill-tools button.on { background: #ffe08a; border-color: #b8860b; font-weight: bold; }
+.skill-tools small { color: #5d4c3e; }
+.pick-btn.scout { background: #eef6ff; }
+.pc-skills.cs button.info-b.sk { background: #e3f0ff; border-color: #9cc2ea; color: #133b63; }
+.si.skill { background: #eef6ff; }
+.si .info-b.nm { background: none; border: none; padding: 0; font-size: inherit; color: inherit; text-decoration: underline dotted; box-shadow: none; }
+.vote-lore { font-size: 16px; background: #eef6ff; border-radius: 8px; padding: 4px 8px; color: #133b63; }
+.book-pop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(62, 39, 35, .45); z-index: 60; padding: 10px; }
+.book-pop.show { display: flex; }
+.book-pop .ov-card.book-card { position: relative; max-width: 900px; width: 100%; height: 500px; display: flex; flex-direction: column; text-align: left; padding: 12px 18px; }
+.book-who { font-weight: bold; font-size: 18px; padding-right: 80px; margin-bottom: 4px; }
+.book-who small { font-weight: normal; font-size: 14px; color: #5d4c3e; }
+.book-pager { flex: 1; min-height: 0; }
+.bk-row { border-radius: 8px; padding: 3px 8px; margin: 3px 0; background: #fff; border-left: 5px solid #d3c8b8; }
+.bk-row.ok { border-left-color: #2e7d32; }
+.bk-row.have { border-left-color: #1565c0; background: #eef6ff; }
+.bk-h { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.bk-h small { color: #5d4c3e; }
+.bk-st { margin-left: auto; font-weight: bold; border-radius: 8px; padding: 0 8px; white-space: nowrap; }
+.bk-st.have { background: #1565c0; color: #fff; }
+.bk-st.ok { background: #2e7d32; color: #fff; }
+.bk-st.gap { background: #e6ddd0; color: #5d3a00; }
+.bk-d { font-size: 15px; }

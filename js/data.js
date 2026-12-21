@@ -94,6 +94,60 @@ export const SKILLS = {
 };
 export const skillsForJob = job => Object.entries(SKILLS).filter(([, k]) => k.job === job).map(([id, k]) => ({ id, ...k })).sort((a, b) => a.lv - b.lv);
 
+// ---------------- 商店共通技能（v0.10.0，照「笨蛋冒險團 商店共通技能（第一版）」）----------------
+// 誰都能學，在商店買；條件看現在的等級或能力值（包括轉生加減），學會後能力掉下來也不會忘。最多 3 張。
+// req：{ lv } 或 { stat, v }。use：什麼時候用（給說明用）。效果寫在 engine.js（找 hasSkill 和 c_ 開頭的 id）。
+export const MAX_CSKILLS = 3;
+export const CSKILLS = {
+  c_detour: { req: { lv: 3 }, price: 6, emoji: '🍀', name: '順路採買', desc: '走路經過商店格（沒停下）時，也可以買一樣東西。', use: '自動：經過商店時會開一間只給你逛的店。' },
+  c_allin: { req: { lv: 4 }, price: 10, emoji: '🎯', name: '孤注一擲', desc: '丟判定骰前可以宣告：這次超過目標值 2 就算大成功，但沒成功就算大失敗。', use: '在選藥水那一步按「孤注一擲」宣告。' },
+  c_inherit: { req: { lv: 5 }, price: 10, emoji: '🤝', name: '傳承', desc: '你的命運變轉可以讓給同一個事件裡的隊友用（每站一樣只有一次）。', use: '在改骰子那一步按「把命運變轉給〇〇」。' },
+  c_arms: { req: { lv: 6 }, price: 12, emoji: '🗡️', name: '十八般武藝', desc: '戰鬥時可以改用力量、智慧、敏捷裡最高的那項判定，不照職業。', use: '自動：戰鬥時用算起來最好的那項。' },
+  c_legend: { req: { lv: 7 }, price: 8, emoji: '👑', name: '傳說的冒險者', desc: '魔王戰時，你手上每 5 金幣，判定 +1（最多 +4）。', use: '自動：魔王戰判定時算你手上的金幣。' },
+  c_porter: { req: { stat: 'str', v: 10 }, price: 6, emoji: '🪨', name: '搬運工', desc: '合力事件裡，你的達成值 ≥ 目標值 −6 就算幫忙 +1（原本 −4）。', use: '自動。' },
+  c_pack: { req: { stat: 'str', v: 14 }, price: 6, emoji: '🎒', name: '背得動', desc: '藥水最多帶 5 瓶（原本 3）。', use: '自動。' },
+  c_brute: { req: { stat: 'str', v: 18 }, price: 12, emoji: '💪', name: '蠻幹', desc: '任何挑戰事件都可以改用力量判定，但目標值 +2。', use: '在選藥水那一步按「蠻幹」。' },
+  c_carry: { req: { stat: 'str', v: 20 }, price: 10, emoji: '🏋️', name: '扛人', desc: '你移動時，可以把同一格昏倒的隊友一起扛到你停的格子（他這回合不用自己走 1 格）。', use: '自動：你走的時候同一格有昏倒的隊友就一起扛走，他會醒來（體力回到一半）。' },
+  c_flip: { req: { stat: 'str', v: 22 }, price: 15, emoji: '🪓', name: '掀桌', desc: '每站 2 次：大家丟完骰後，你可以把桌上所有共用骰重丟一次（自己的骰子不動）。', use: '選點數的時候按「掀桌」（每回合最多 1 次）。' },
+  c_hurt: { req: { stat: 'end', v: 10 }, price: 6, emoji: '🩸', name: '以傷換錢', desc: '要扣金幣時，可以改扣體力，1 金幣換 2 體力。', use: '自動：扣金幣時改扣體力，扣到只剩 1 點就不再換，不會因此昏倒。' },
+  c_grit: { req: { stat: 'end', v: 14 }, price: 10, emoji: '🔥', name: '越挫越勇', desc: '體力剩一半以下時，判定 +2。', use: '自動。' },
+  c_hold: { req: { stat: 'end', v: 18 }, price: 12, emoji: '🧱', name: '頂住', desc: '每站一次：合力事件失敗時，你扣 等級+2 體力，結果改成成功。', use: '自動：體力夠扣（不會昏倒）時才會頂住。' },
+  c_tough: { req: { stat: 'end', v: 20 }, price: 10, emoji: '💤', name: '打不倒', desc: '昏倒後下次輪到你，還是照常選點數走，不會只走 1 格。', use: '自動。' },
+  c_sacrifice: { req: { stat: 'end', v: 22 }, price: 15, emoji: '🦾', name: '捨身', desc: '戰鬥判定前可以宣告捨身：這次骰數多算 2 顆（+4），但不管結果都照失敗受傷。', use: '戰鬥時在選藥水那一步按「捨身」宣告。' },
+  c_lore: { req: { stat: 'int', v: 10 }, price: 5, emoji: '📖', name: '博學', desc: '投票選下一站前，你可以多看一則傳聞，並看到一個勢力現在大概多少（高／中／低）。', use: '自動：投票畫面會多一行只有你看得到的消息。' },
+  c_spark: { req: { stat: 'int', v: 14 }, price: 10, emoji: '💡', name: '靈光一閃', desc: '每站一次：判定只差 1～2 沒成功時，花 等級 點魔力直接改成成功。', use: '在改骰子那一步按「靈光一閃」。' },
+  c_tactics: { req: { stat: 'int', v: 18 }, price: 12, emoji: '🧠', name: '戰術指導', desc: '你在的戰鬥裡，每場可以讓一個隊友用你的「智慧÷3」代替他自己的攻擊能力加成。', use: '自動：幫加成提高最多的那個隊友。' },
+  c_reflux: { req: { stat: 'int', v: 20 }, price: 10, emoji: '🌀', name: '魔力回流', desc: '花魔力重丟後拿到大成功時，退回那次花的魔力。', use: '自動。' },
+  c_puzzle: { req: { stat: 'int', v: 22 }, price: 18, emoji: '🔦', name: '解謎大師', desc: '用智慧判定的事件裡你拿到大成功時，同場隊友的失敗、大失敗都改成成功。', use: '自動。' },
+  c_meditate: { req: { stat: 'spi', v: 10 }, price: 6, emoji: '🧘', name: '冥想', desc: '這回合你選的點數是 1 時，回 等級+2 點魔力。', use: '自動。' },
+  c_wish: { req: { stat: 'spi', v: 14 }, price: 8, emoji: '🙏', name: '祈願', desc: '用命運變轉時，可以只翻其中一顆骰子。', use: '在改骰子那一步會多出「只翻這顆」的按鈕。' },
+  c_link: { req: { stat: 'spi', v: 18 }, price: 10, emoji: '🫂', name: '心靈連結', desc: '同一個事件裡的隊友重丟時，可以用你的魔力付。', use: '自動：隊友自己的魔力不夠時改用你的。' },
+  c_dream: { req: { stat: 'spi', v: 20 }, price: 12, emoji: '🔮', name: '預知夢', desc: '每站開始時先丟 2 顆骰子記下來；這站任一次判定，可以用這組點數換掉丟出來的（用了就沒了）。', use: '在改骰子那一步按「換成預知夢」。' },
+  c_shield: { req: { stat: 'spi', v: 22 }, price: 15, emoji: '🌌', name: '魔力護體', desc: '受到物理或刺擊傷害時，可以先用魔力擋，1 點魔力擋 1 點傷害。', use: '自動：有魔力就先用魔力擋。' },
+  c_dash: { req: { stat: 'agi', v: 10 }, price: 6, emoji: '👟', name: '搶快', desc: '搶事件裡，你的骰數多算 1 顆（排順序和判定都算）。', use: '自動。' },
+  c_slip: { req: { stat: 'agi', v: 14 }, price: 8, emoji: '🏃', name: '腳底抹油', desc: '每站 2 次：被拉進別人的壞事件時可以溜走，不參加也沒損失，改成往前走 1 格（不觸發那格）。', use: '被拉進壞事件時，在選藥水那一步按「腳底抹油」。' },
+  c_scout: { req: { stat: 'agi', v: 18 }, price: 10, emoji: '💨', name: '踩點', desc: '移動時如果會停在壞事件格，可以改停在它前一格。', use: '選點數時，會停在壞事件的點數旁邊多一個「停前一格」的按鈕。' },
+  c_chase: { req: { stat: 'agi', v: 20 }, price: 12, emoji: '🤸', name: '乘勝追擊', desc: '每站一次：你自己的事件拿到大成功時，馬上再往前走 1 格，觸發那格事件。', use: '自動。' },
+  c_cut: { req: { stat: 'agi', v: 22 }, price: 15, emoji: '⚡', name: '插隊', desc: '每回合丟完骰後，你可以決定自己第一個選或最後一個選點數（不管名次）。', use: '還沒輪到你選點數時，按「插隊：我先選」或「我最後選」。' },
+  c_haggle: { req: { stat: 'dex', v: 10 }, price: 5, emoji: '🏷️', name: '殺價', desc: '每次逛商店可以要店家換一批商品（重抽一次）。', use: '在商店按「殺價：換一批」，同一間店的人都會看到新商品。' },
+  c_brew: { req: { stat: 'dex', v: 14 }, price: 8, emoji: '🧴', name: '調藥', desc: '在商店可以把 2 瓶藥水換成 1 瓶任選的藥水。', use: '在商店的「調藥」選要的藥水，會用掉你最便宜的 2 瓶。' },
+  c_nimble: { req: { stat: 'dex', v: 18 }, price: 10, emoji: '🎲', name: '手巧', desc: '每站 2 次：丟完骰後，把自己的一顆骰子轉到隔壁點數（+1 或 −1）。', use: '還沒選點數時，按骰子旁邊的 +1／−1。' },
+  c_disarm: { req: { stat: 'dex', v: 20 }, price: 10, emoji: '🪤', name: '拆陷阱', desc: '危機事件你拿到成功以上時，同場隊友的損失也免掉。', use: '自動：包括被拉進別人的壞事件時做的危機判定。' },
+  c_swap: { req: { stat: 'dex', v: 22 }, price: 15, emoji: '🃏', name: '偷天換日', desc: '每站 2 次：和同一個事件裡的隊友交換兩人的判定骰點數。', use: '在改骰子那一步按「跟〇〇交換」。' },
+};
+// 條件的分類（技能手冊一頁一類）
+export const CSKILL_GROUPS = [
+  { key: 'lv', name: '等級', emoji: '⭐' },
+  ...['str', 'end', 'int', 'spi', 'agi', 'dex'].map(k => ({ key: k, name: STAT_NAME[k] })),
+];
+export const cskillGroup = id => CSKILLS[id].req.lv ? 'lv' : CSKILLS[id].req.stat;
+export const cskillReqText = id => { const r = CSKILLS[id].req; return r.lv ? `Lv${r.lv}` : `${STAT_NAME[r.stat]} ${r.v}`; };
+// 還差多少（0 = 條件夠）
+export function cskillGap(p, id) {
+  const r = CSKILLS[id].req;
+  return r.lv ? Math.max(0, r.lv - p.lv) : Math.max(0, r.v - (p.stats?.[r.stat] ?? 0));
+}
+
 export const POTIONS = {
   p_str: { name: '大力藥水', emoji: '💪', price: 3, stat: 'str', desc: '這次力量判定 +2。' },
   p_int: { name: '聰明糖', emoji: '🍬', price: 3, stat: 'int', desc: '這次智慧判定 +2。' },
@@ -119,7 +173,11 @@ export const RELICS = {
   r_slipper: { name: '落後拖鞋', emoji: '🩴', price: 10, desc: '你是最後一名時，選的點數多走 1 格。' },
   r_ear: { name: '八卦耳朵', emoji: '👂', price: 8, desc: '選點數前，可以看到前方格子是什麼事件。' },
   r_carrot: { name: '兔子的紅蘿蔔', emoji: '🥕', price: 15, desc: '兔子跑出來搗亂時會放過你：兔子事件失敗不扣東西。' },
+  // v0.10.0：每間商店固定多擺一格，永遠 1 金幣；事件不會掉
+  r_book: { name: '通用技能手冊', emoji: '📘', price: 1, book: true, desc: '技能介紹：點開可以看所有共通技能的完整說明，和你現在是已學習、可學習還是差幾點。' },
 };
+// 會隨機出現在商店、會從事件掉出來的遺物（手冊不算）
+export const RANDOM_RELICS = Object.keys(RELICS).filter(id => !RELICS[id].book);
 
 export const FACTIONS = {
   dragon: { name: '龍族', emoji: '🐉', start: 40 },

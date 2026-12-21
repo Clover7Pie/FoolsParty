@@ -1,5 +1,5 @@
 // 共用元件：名字輸入、顏色選擇、創角色、說明小彈窗、聊天室
-import { STATS, STAT_NAME, STAT_DESC, PAIR_OF, RULES, COLORS, POTIONS, RELICS, SKILLS, skillsForJob, JOBS, MOD_CAP, baseOf, jobStats } from '../data.js';
+import { STATS, STAT_NAME, STAT_DESC, PAIR_OF, RULES, COLORS, POTIONS, RELICS, SKILLS, skillsForJob, JOBS, MOD_CAP, baseOf, jobStats, CSKILLS, cskillReqText } from '../data.js';
 import { statsFrom, bonusOf } from '../engine.js';
 import { strWidth, truncWidth, esc, store, h } from '../util.js';
 import { play } from '../audio.js';
@@ -140,7 +140,7 @@ export function charPanel(char, onChange, { locked = false } = {}) {
 // ---------------- 說明小彈窗（v0.9.0：藥水、遺物、技能點一下看效果） ----------------
 // 按鈕寫法：<button class="info-b" data-info="potion:p_str">…</button>；技能可加 data-have="1|0"
 export function infoBtn(kind, id, inner, cls = '', have) {
-  const d = kind === 'potion' ? POTIONS[id] : kind === 'relic' ? RELICS[id] : SKILLS[id];
+  const d = kind === 'potion' ? POTIONS[id] : kind === 'relic' ? RELICS[id] : kind === 'cskill' ? CSKILLS[id] : SKILLS[id];
   if (!d) return '';
   return `<button type="button" class="info-b ${kind} ${cls}" data-info="${kind}:${id}"${have === undefined ? '' : ` data-have="${have ? 1 : 0}"`} aria-label="${esc(d.name)}的說明">${inner}</button>`;
 }
@@ -152,6 +152,12 @@ function infoBody(kind, id, have) {
   if (kind === 'relic') {
     const d = RELICS[id];
     return { d, type: '🏺 遺物', when: '一直有效，不用自己按。' };
+  }
+  if (kind === 'cskill') {
+    const d = CSKILLS[id];
+    if (!d) return {};
+    const state = have === '1' ? '已經學會。' : have === '0' ? '還沒學會。' : '';
+    return { d, type: '📘 共通技能（商店買）', when: `條件 ${cskillReqText(id)}・商店價格約 ${d.price} 金幣。${d.use} ${state}`, off: have === '0' };
   }
   const d = SKILLS[id];
   const job = JOBS[d.job];

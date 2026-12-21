@@ -1,8 +1,11 @@
 // 遊戲畫面（v0.4.0：整個畫面固定 16:9，不用捲動；事件、選擇和說明都用彈窗＋上一頁／下一頁）
-import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF, SKILLS, skillsForJob, LEVEL_EXP, FACTIONS } from '../data.js';
+import { STATS, STAT_NAME, RULES, POTIONS, RELICS, EVENTS, TIER_NAME, LOCATIONS, colorSolid, GAME_NAME, JOBS, baseOf, FACE_STAT, DMG_NAME, RACE_TRAITS, PAIR_OF, SKILLS, skillsForJob, LEVEL_EXP, FACTIONS,
+  CSKILLS, MAX_CSKILLS, CSKILL_GROUPS, cskillGroup, cskillReqText, cskillGap } from '../data.js';
 import {
   stepsFor, pullsFor, countFor, P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCostFor,
   hpMax, mpMax, bonusOf, expToNext, priceFor, chanceAtLeast, tnBase, bossTn, isFailTier, pendingLevels, canLevelUp, tnLevelUp,
+  maxPotions, buyBlock, itemDef, canRestock, canBrew, brewCost, declarables, canSpark, canDream, swapTargets, inheritTargets,
+  canFlip, canNudge, canCut, canScout, tierWith, hasSkill,
 } from '../engine.js';
 import { esc, nameTag, copyText, toast, h } from '../util.js';
 import { play } from '../audio.js';
@@ -56,6 +59,7 @@ export class GameView {
         <aside class="g-side"><div class="g-me"></div><div class="g-log"></div><div class="g-chat"></div><div class="g-credit">${esc(ART_CREDIT)}</div></aside>
       </div>
       <div class="g-overlay"><div class="ov-card"><div class="ov-pager"></div></div></div>
+      <div class="book-pop"><div class="ov-card book-card"><button type="button" class="small modal-x" data-book-close>✕ 關閉</button><div class="book-who"></div><div class="book-pager"></div></div></div>
     </div>`;
     this.el = sel => root.querySelector(sel);
     this.tray = new DiceTray(this.el('canvas.dice'));
@@ -63,6 +67,9 @@ export class GameView {
     this.boxPager = new Pager(this.el('.box-pager'), { compact: true });
     this.popPager = new Pager(this.el('.pop-pager'));
     this.ovPager = new Pager(this.el('.ov-pager'), { fit: 'auto', maxH: 380 });
+    this.bookPager = new Pager(this.el('.book-pager'));
+    this.bookFor = null; // 打開誰的技能手冊
+    this.forgetPick = null; // 商店：要學第 4 張共通技能時，選要忘掉哪張
     if (session.role !== 'solo') {
       this.chat = chatBox(session, (pid, name, color) => app.nameOf(pid, name, color));
       this.el('.g-chat').append(this.chat.el);
@@ -127,6 +134,7 @@ export class GameView {
     this.renderMe(g);
     this.renderLog(g);
     this.renderOverlay(g);
+    this.renderBook(g);
     this.chat?.render();
   }
 
@@ -252,22 +260,33 @@ export class GameView {
     const stats = STATS.map(k => `<span class="ps" title="${STAT_NAME[k]} ${p.stats[k]}，判定加成 +${bonusOf(p.stats[k])}">${STAT_NAME[k][0]}<b>${p.stats[k]}</b><i>+${bonusOf(p.stats[k])}</i></span>`).join('');
     // v0.9.0：藥水、遺物點一下開說明（手機也能看）
     const pots = p.potions.map(id => infoBtn('potion', id, POTIONS[id].emoji, 'it')).join('');
-    const rels = p.relics.map(id => infoBtn('relic', id, RELICS[id].emoji, 'it')).join('');
+    // 技能手冊：點開看所有共通技能（不是一般的說明小彈窗）
+    const bookBtn = (pid, inner, cls) => `<button type="button" class="info-b relic ${cls}" data-book="${pid}" aria-label="通用技能手冊">${inner}</button>`;
+    const rels = p.relics.map(id => (id === 'r_book' ? bookBtn(p.pid, RELICS[id].emoji, 'it') : infoBtn('relic', id, RELICS[id].emoji, 'it'))).join('');
     const member = this.s.room?.members.find(m => m.pid === p.pid);
     const off = member && !member.connected && !p.isAI;
     const hm = hpMax(p), mm = mpMax(p), nx = expToNext(p);
     const bar = (cls, v, max, label) => `<div class="bar ${cls}" title="${label} ${v}/${max}"><i style="width:${Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100))}%"></i><span>${label} ${v}/${max}</span></div>`;
-    const names = [...p.potions.map(id => infoBtn('potion', id, `${POTIONS[id].emoji} ${esc(POTIONS[id].name)}`, 'nm')), ...p.relics.map(id => infoBtn('relic', id, `${RELICS[id].emoji} ${esc(RELICS[id].name)}`, 'nm'))];
+    const names = [...p.potions.map(id => infoBtn('potion', id, `${POTIONS[id].emoji} ${esc(POTIONS[id].name)}`, 'nm')), ...p.relics.map(id => (id === 'r_book' ? bookBtn(p.pid, `${RELICS[id].emoji} ${esc(RELICS[id].name)}`, 'nm') : infoBtn('relic', id, `${RELICS[id].emoji} ${esc(RELICS[id].name)}`, 'nm')))];
     return `<div class="pc ${p.pid === this.s.myPid ? 'me' : ''}" style="--pc:${colorSolid(p.color)}">
       <div class="pc-h">${this.tag(p.pid)}${p.job ? `<span class="badge job">${JOBS[p.job].emoji}${JOBS[p.job].name}</span>` : ''}${p.isAI ? '<span class="badge">AI</span>' : ''}${off ? '<span class="badge off">斷線</span>' : ''}${p.fainted ? '<span class="badge off">昏倒</span>' : ''}
       </div>
       <div class="pc-lv"><b>Lv${p.lv}</b> <small>經驗 ${p.exp}${nx ? `/${nx}` : '（滿級）'}</small> <span class="pc-fate" title="命運變轉：兩顆判定骰翻面，每站 1 次">${'⭐'.repeat(p.fate) || '☆'}</span></div>
-      <div class="pc-lv2"><span class="pc-pos">${p.arrived ? `🏁 第${p.arrivedOrder}個到` : `第${p.pos}格`}</span><span class="pc-coin">💰${p.coins}</span><span class="pc-pot" title="藥水最多 ${RULES.MAX_POTIONS} 瓶">🧪${p.potions.length}/${RULES.MAX_POTIONS}</span></div>
+      <div class="pc-lv2"><span class="pc-pos">${p.arrived ? `🏁 第${p.arrivedOrder}個到` : `第${p.pos}格`}</span><span class="pc-coin">💰${p.coins}</span><span class="pc-pot" title="藥水最多 ${maxPotions(p)} 瓶">🧪${p.potions.length}/${maxPotions(p)}</span></div>
       <div class="pc-bars">${bar('hp', p.hp, hm, '體力')}${bar('mp', p.mp, mm, '魔力')}</div>
       <div class="pc-stats">${stats}</div>
       <div class="pc-items">${pots || '<small>沒有藥水</small>'}<span class="sep"></span>${rels}</div>
       ${names.length ? `<div class="pc-names">${names.join('')}</div>` : ''}
-      ${this.skillLine(p)}</div>`;
+      ${this.skillLine(p)}${this.cskillLine(p)}</div>`;
+  }
+
+  // 共通技能：學會的（最多 3 張）＋預知夢的點數
+  cskillLine(p) {
+    const list = p.cskills || [];
+    if (!list.length) return '';
+    const chips = list.map(id => infoBtn('cskill', id, `${CSKILLS[id].emoji}${esc(CSKILLS[id].name)}`, 'sk', true)).join('');
+    const dream = p.dream ? `<small class="sk-next">🔮 預知夢 ${p.dream.join('・')}</small>` : '';
+    return `<div class="pc-skills cs"><small>共通 ${list.length}/${MAX_CSKILLS}</small>${chips}${dream}</div>`;
   }
 
   // 技能：學會的 + 下一個要幾級
@@ -365,7 +384,7 @@ export class GameView {
     if (g.phase === 'pick' && g.pick) {
       const pk = g.pick;
       const order = pk.order.map((pid, i) => {
-        const st = i < pk.idx ? `✓ ${pk.choices[pid]} 點` : i === pk.idx ? (g.turnMode !== 'simul' && (g.events.length || g.queue.length) ? '下一個' : '▶ 選擇中') : '等待';
+        const st = i < pk.idx ? (pk.choices[pid] ? `✓ ${pk.choices[pid]} 點` : '🏋️ 被扛走') : i === pk.idx ? (g.turnMode !== 'simul' && (g.events.length || g.queue.length) ? '下一個' : '▶ 選擇中') : '等待';
         return `<span class="po ${i === pk.idx ? 'cur' : ''} ${i < pk.idx ? 'done' : ''}">${this.tag(pid)}<small>${st}</small></span>`;
       }).join('<span class="po-arrow">›</span>');
       const myPick = pk.order[pk.idx] === this.s.myPid && !(g.turnMode !== 'simul' && (g.events.length || g.queue.length));
@@ -376,6 +395,8 @@ export class GameView {
       if (cur && busy) {
         const owner = g.events[0] ? P(g, g.events[0].owner) : null;
         blocks.push(`<div class="box-line">${owner ? `${this.tag(owner.pid)} 的事件還沒結束，` : ''}結束後換 ${this.tag(cur)} 選點數…</div>`);
+        const tools = this.pickTools(g);
+        if (tools) blocks.push(tools);
       } else if (cur === this.s.myPid) {
         gate = true;
         const vals = [...new Set(g.dice.own[me.pid] || [])].sort((a, b) => a - b);
@@ -387,14 +408,24 @@ export class GameView {
           const pulls = sq.type === 'goal' || done ? [] : pullsFor(g, me.pid, v);
           const info = done ? `這格這回合處理過了，會改遇到別的事 · 骰數 ${countFor(g, me.pid, v)}${pullsFor(g, me.pid, v).length ? ` · 會拉到 ${pullsFor(g, me.pid, v).map(pid => esc(P(g, pid).name)).join('、')}` : ''}`
             : `骰數 ${countFor(g, me.pid, v)}${pulls.length ? ` · 會拉到 ${pulls.map(pid => esc(P(g, pid).name)).join('、')}` : ' · 不會拉到人'}`;
-          return `<button class="pick-btn" data-pick="${v}" data-hl="${v}"><b class="pv">${v}</b><span>走 ${to - me.pos} 格 → 第 ${to} 格 ${where}</span>
+          const btn = `<button class="pick-btn" data-pick="${v}" data-hl="${v}"><b class="pv">${v}</b><span>走 ${to - me.pos} 格 → 第 ${to} 格 ${where}</span>
             <small>${info}</small></button>`;
+          // 踩點：會停在壞事件就多一個「停前一格」
+          if (!canScout(g, me.pid, v)) return btn;
+          const sq2 = g.stop.path[to - 1];
+          const w2 = sq2.type === 'shop' ? '🛒 商店' : sq2.lucky ? `🍀 ${EVENTS[sq2.ev].name}` : me.relics.includes('r_ear') ? `${EVENTS[sq2.ev].emoji} ${EVENTS[sq2.ev].name}` : '❓ 事件';
+          return btn + `<button class="pick-btn scout" data-pick="${v}" data-short="1" data-hl="${v}"><b class="pv">${v}</b><span>💨 踩點：第 ${to} 格是壞事，改停第 ${to - 1} 格 ${w2}</span>
+            <small>${CSKILLS.c_scout.emoji} 踩點・骰數 ${countFor(g, me.pid, v)}${pullsFor(g, me.pid, v).length ? ` · 會拉到 ${pullsFor(g, me.pid, v).map(pid => esc(P(g, pid).name)).join('、')}` : ''}</small></button>`;
         }).join('');
         blocks.push(`<div class="box-say">輪到你了！選一顆自己的骰子走（沒有限時）</div>`);
         if (me.fainted) blocks.push('<div class="box-line">💫 你昏倒了，這次不管選幾點都只能被拖著走 1 格，走完會醒來（體力回到一半）</div>');
         blocks.push(`<div class="pick-btns">${btns}</div>`);
+        const tools = this.pickTools(g);
+        if (tools) blocks.push(tools);
       } else if (cur) {
         blocks.push(`<div class="box-line">等 ${this.tag(cur)} 選點數…</div>`);
+        const tools = this.pickTools(g);
+        if (tools) blocks.push(tools);
         if (me?.arrived) blocks.push('<div class="hint">你已經到終點了，回合結束時會擲骰加能力，但還是可能被拉進別人的事件。</div>');
       } else blocks.push(`<div class="box-line">${g.events.length || g.queue.length ? '等事件結算完…' : '回合結束'}</div>`);
     } else if (g.phase === 'roll') blocks.push('<div class="box-say big">🎲 大家一起擲骰！共用骰（金框）被撞到才會換點數</div>');
@@ -417,6 +448,29 @@ export class GameView {
     }
     secs.push({ id: 'main', blocks, gate });
     this.boxPager.update(`${g.phase}:${g.stopNo}:${g.round}:${g.pick?.idx ?? ''}`, secs);
+  }
+
+  // 選點數時可以用的共通技能：掀桌、手巧、插隊
+  pickTools(g) {
+    const me = this.me;
+    if (!me || me.isAI) return '';
+    const b = [];
+    if (canFlip(g, me.pid)) b.push(`<button class="small" data-flip="1" title="${esc(CSKILLS.c_flip.desc)}">🪓 掀桌：共用骰全部重丟（這站剩 ${me.flipLeft} 次）</button>`);
+    if (canNudge(g, me.pid)) {
+      const own = g.dice.own[me.pid] || [];
+      own.forEach((v, k) => {
+        if (v > 1) b.push(`<button class="small" data-nudge="${k}" data-d="-1">🎲 ${v} → ${v - 1}</button>`);
+        if (v < 6) b.push(`<button class="small" data-nudge="${k}" data-d="1">🎲 ${v} → ${v + 1}</button>`);
+      });
+      b.push(`<small>手巧這站剩 ${me.nudgeLeft} 次</small>`);
+    }
+    if (canCut(g, me.pid)) {
+      const pk = g.pick;
+      const i = pk.order.indexOf(me.pid);
+      if (i > pk.idx) b.push('<button class="small" data-cut="first">⚡ 插隊：下一個換我選</button>');
+      if (i < pk.order.length - 1) b.push('<button class="small" data-cut="last">⚡ 插隊：我最後再選</button>');
+    }
+    return b.length ? `<div class="skill-tools">${b.join('')}</div>` : '';
   }
 
   growthBlocks(me) {
@@ -513,6 +567,20 @@ export class GameView {
     return { info, text: `2D6 ${parts} ＝ 2D6 ${info.base >= 0 ? '+' : '−'} ${Math.abs(info.base)}，目標值 ${info.tn}，要擲 ${need} 以上（約 ${pct}%）` };
   }
 
+  // 選藥水那一步可以宣告的技能（再按一次取消）
+  declareBtns(g, ev, pt) {
+    const can = declarables(g, ev, pt);
+    if (!can.length) return '';
+    const p = P(g, pt.pid);
+    const label = {
+      allin: on => `🎯 孤注一擲${on ? '：已宣告（超過 2 就大成功，沒成功就大失敗）' : '：超過目標值 2 就大成功，沒成功就大失敗'}`,
+      brute: on => `💪 蠻幹${on ? '：已改用力量（目標值 +2）' : `：改用力量 ${p.stats.str}（目標值 +2）`}`,
+      sacrifice: on => `🦾 捨身${on ? '：已宣告（骰數 +2，照失敗受傷）' : '：骰數多算 2 顆（+4），但照失敗受傷'}`,
+      slip: on => `🏃 腳底抹油${on ? '：取消，留下來' : `：溜走往前 1 格（這站剩 ${p.slipLeft} 次）`}`,
+    };
+    return `<div class="skill-tools">${can.map(w => `<button class="small ${pt[w] ? 'on' : ''}" data-declare="${w}" data-eid="${ev.id}">${label[w](pt[w])}</button>`).join('')}</div>`;
+  }
+
   diceChips(d) { return d ? d.map(v => `<span class="die-chip">${v}</span>`).join('') : ''; }
 
   // 事件的每一段：劇情 → 誰被捲進來和藥水 → 判定骰和改骰子 → 結果總結 → 每人一頁（你先）
@@ -567,7 +635,11 @@ export class GameView {
           return `<button class="pot ${useful ? '' : 'meh'}" data-potion="${id}" data-eid="${ev.id}" data-i="${i}" ${dis ? 'disabled' : ''}><span class="pot-n">${pdef.emoji} ${pdef.name}</span><small class="pot-d">${esc(pdef.desc)}</small></button>`;
         }).join('');
         b.push(`<div class="ev-me">你這次用 <b>${STAT_NAME[f.info.stat]}</b>：${f.text}</div>`);
-        b.push(`<div class="choice"><div class="choice-t">要用藥水嗎？現在要擲 ${f.info.tn - f.info.base} 以上（約 ${Math.round(chanceAtLeast(f.info.tn - f.info.base) * 100)}%）</div><div class="pots">${pots}<button class="pot none primary" data-potion="" data-eid="${ev.id}">不用</button></div></div>`);
+        const decl = this.declareBtns(g, ev, mine);
+        if (decl) b.push(decl);
+        if (mine.slip) b.push(`<div class="choice"><div class="choice-t">🏃 你要腳底抹油溜走（這站剩 ${meP.slipLeft} 次）：不參加、沒損失，往前走 1 格。</div><div class="pots"><button class="pot none primary" data-potion="" data-eid="${ev.id}">溜！</button></div></div>`);
+        else if (!meP.potions.length) b.push(`<div class="choice"><div class="choice-t">現在要擲 ${f.info.tn - f.info.base} 以上（約 ${Math.round(chanceAtLeast(f.info.tn - f.info.base) * 100)}%）</div><div class="pots"><button class="pot none primary" data-potion="" data-eid="${ev.id}">就這樣，擲骰</button></div></div>`);
+        else b.push(`<div class="choice"><div class="choice-t">要用藥水嗎？現在要擲 ${f.info.tn - f.info.base} 以上（約 ${Math.round(chanceAtLeast(f.info.tn - f.info.base) * 100)}%）</div><div class="pots">${pots}<button class="pot none primary" data-potion="" data-eid="${ev.id}">不用</button></div></div>`);
       } else if (ev.stage === 'potion' && mine) {
         b.push(`<div class="ev-me muted">${this.formula(g, ev, mine).text}</div>`, '<div class="ev-wait">等其他人決定藥水…</div>');
       } else if (ev.stage === 'potion') b.push('<div class="ev-wait">被捲進來的人正在決定要不要用藥水…</div>');
@@ -592,6 +664,7 @@ export class GameView {
           const rr = canReroll(g, ev, mine);
           const btns = mine.dice.map((v, k) => `<button class="small" data-reroll="${k}" data-eid="${ev.id}" ${rr ? '' : 'disabled'}>${cost ? `🔷 花 ${cost} 魔力重丟 ${v}` : `🗝️ 免費重丟 ${v}（匠之技）`}</button>`).join('')
             + `<button class="small" data-fate="${ev.id}" ${canFate(g, ev, mine) ? '' : 'disabled'}>⭐ 命運變轉（翻成 ${mine.dice.map(v => 7 - v).join('+')}，會變${TIER_NAME[ft]}）</button>`
+            + this.adjustSkillBtns(g, ev, mine)
             + `<button class="primary small" data-adjdone="${ev.id}">就這樣</button>`;
           const myT = partTier(g, ev, mine), myTot = partTotal(g, ev, mine), myTn = judgeInfo(g, ev, mine).tn;
           b.push(`<div class="choice"><div class="choice-t">你擲出 ${this.diceChips(mine.dice)} ＝ ${myTot} / ${myTn}，<span class="tb tier-${myT}">${TIER_NAME[myT]}</span>。要改骰子嗎？魔力 ${meP.mp}${mine.noMp ? '（這場嚇到了，不能用魔力）' : ''}・命運變轉剩 ${meP.fate} 次（每站 1 次）</div><div class="pots">${btns}</div></div>`);
@@ -633,6 +706,24 @@ export class GameView {
     return secs;
   }
 
+  // 改骰子那一步的共通技能：祈願、靈光一閃、預知夢、偷天換日、傳承
+  adjustSkillBtns(g, ev, mine) {
+    const meP = P(g, mine.pid);
+    const out = [];
+    if (hasSkill(meP, 'c_wish') && canFate(g, ev, mine)) {
+      mine.dice.forEach((v, k) => out.push(`<button class="small" data-fate="${ev.id}" data-k="${k}">🙏 祈願：只翻 ${v} → ${7 - v}（會變${TIER_NAME[fateTier(g, ev, mine, k)]}）</button>`));
+    }
+    if (canSpark(g, ev, mine)) out.push(`<button class="small" data-spark="${ev.id}">💡 靈光一閃：花 ${meP.lv} 魔力改成成功（每站 1 次）</button>`);
+    if (canDream(g, ev, mine)) out.push(`<button class="small" data-dream="${ev.id}">🔮 換成預知夢 ${meP.dream.join('+')}（會變${TIER_NAME[tierWith(g, ev, mine, meP.dream)]}）</button>`);
+    for (const o of swapTargets(g, ev, mine)) {
+      out.push(`<button class="small" data-swap="${o.pid}" data-eid="${ev.id}">🃏 跟 ${esc(P(g, o.pid).name)} 交換（${mine.dice.join('+')} ↔ ${o.dice.join('+')}，你會變${TIER_NAME[tierWith(g, ev, mine, o.dice)]}、對方會變${TIER_NAME[tierWith(g, ev, o, mine.dice)]}，這站剩 ${meP.swapLeft} 次）</button>`);
+    }
+    for (const o of inheritTargets(g, ev, mine)) {
+      out.push(`<button class="small" data-fategive="${o.pid}" data-eid="${ev.id}">🤝 把命運變轉給 ${esc(P(g, o.pid).name)}（翻成 ${o.dice.map(v => 7 - v).join('+')}，會變${TIER_NAME[fateTier(g, ev, o)]}）</button>`);
+    }
+    return out.join('');
+  }
+
   // 「知道了」：每一頁結果下面都有，不想看別人的可以直接按
   ackBlock(g, ev, mine) {
     const humans = ev.parts.filter(pt => !P(g, pt.pid).isAI);
@@ -649,20 +740,71 @@ export class GameView {
     const mine = ev.parts.find(pt => pt.pid === me);
     const meP = P(g, me);
     const canShop = ev.stage === 'shop' && mine && !mine.done;
-    const who = ev.parts.map(pt => `<span class="ep">${this.tag(pt.pid)}<small>${pt.bought.length ? pt.bought.map(b => (b.kind === 'potion' ? POTIONS[b.id] : RELICS[b.id]).emoji).join('') : ''}${pt.done ? ' ✓' : ''}</small></span>`).join('');
+    const who = ev.parts.map(pt => `<span class="ep">${this.tag(pt.pid)}<small>${pt.bought.length ? pt.bought.map(b => itemDef(b).emoji).join('') : ''}${pt.done ? ' ✓' : ''}</small></span>`).join('');
+    // 共通技能 3 張滿了：先選要忘掉哪張
+    const fp = this.forgetPick && this.forgetPick.eid === ev.id && canShop && ev.offers[this.forgetPick.idx]?.id === this.forgetPick.id ? this.forgetPick : null;
+    if (fp) {
+      const o = ev.offers[fp.idx];
+      const btns = meP.cskills.map(id => `<button class="small" data-forget="${id}" data-buy="${fp.idx}" data-eid="${ev.id}">忘掉 ${CSKILLS[id].emoji}${esc(CSKILLS[id].name)}</button>`).join('');
+      return [{ id: 'forget', gate: true, blocks: [
+        `<div class="sec-t">共通技能最多 ${MAX_CSKILLS} 張</div>`,
+        `<div class="ev-me">要學 ${CSKILLS[o.id].emoji}<b>${esc(CSKILLS[o.id].name)}</b>，得先忘掉一張。忘掉的不退錢，之後在別間商店可以再買回來。</div>`,
+        `<div class="choice"><div class="pots">${btns}<button class="small" data-forgetno="1">不學了</button></div></div>`,
+      ] }];
+    }
     const items = ev.offers.map((o, i) => {
-      const d = o.kind === 'potion' ? POTIONS[o.id] : RELICS[o.id];
-      const owned = o.kind === 'relic' && meP?.relics.includes(o.id);
-      const full = o.kind === 'potion' && meP?.potions.length >= RULES.MAX_POTIONS;
+      const d = itemDef(o);
       const price = meP ? priceFor(meP, o) : o.price;
-      const can = canShop && meP.coins >= price && !owned && !full;
-      return `<div class="si ${o.kind}"><span class="si-e">${d.emoji}</span><b>${d.name}</b><small>${o.kind === 'relic' ? '遺物' : '藥水'} · ${esc(d.desc)}</small>
-        ${canShop ? `<button class="small" data-buy="${i}" data-eid="${ev.id}" ${can ? '' : 'disabled'}>${owned ? '已有' : full ? '滿了' : `買 💰${price}`}</button>` : `<span class="price">💰${price}</span>`}</div>`;
+      const why = meP ? buyBlock(g, ev, meP, o) : '';
+      const can = canShop && !why;
+      const kindName = o.kind === 'relic' ? (o.id === 'r_book' ? '遺物・永遠 1 金幣' : '遺物') : o.kind === 'skill' ? `共通技能・${cskillReqText(o.id)}` : '藥水';
+      const full = o.kind === 'skill' && meP && meP.cskills.length >= MAX_CSKILLS && !why;
+      const label = why === '錢不夠' ? `買 💰${price}` : why || (full ? `換學 💰${price}` : `買 💰${price}`);
+      const nameBtn = o.kind === 'skill' ? infoBtn('cskill', o.id, `<b>${d.name}</b>`, 'nm') : `<b>${d.name}</b>`;
+      return `<div class="si ${o.kind}"><span class="si-e">${d.emoji}</span>${nameBtn}<small>${kindName} · ${esc(d.desc)}</small>
+        ${canShop ? `<button class="small" data-buy="${i}" data-eid="${ev.id}" ${can ? '' : 'disabled'}>${label}</button>` : `<span class="price">💰${price}</span>`}</div>`;
     });
-    const head = [`<div class="ev-parts">${who}</div>`, `<div class="ev-meta">踩到商店的人和被拉進來的人可以同時逛${meP ? `・你有 💰${meP.coins}` : ''}</div>`];
+    const head = [`<div class="ev-parts">${who}</div>`, `<div class="ev-meta">${ev.passBy ? '🍀 順路採買：只有你逛，只能買 1 樣' : '踩到商店的人和被拉進來的人可以同時逛'}${meP ? `・你有 💰${meP.coins}` : ''}</div>`];
+    const extra = [];
+    if (canShop && canRestock(g, ev, me)) extra.push(`<div class="skill-tools"><button class="small" data-restock="${ev.id}">🏷️ 殺價：叫店家換一批（每次逛 1 次）</button></div>`);
+    if (canShop && canBrew(g, ev, me)) {
+      const used = brewCost(meP).map(u => POTIONS[u.id].name).join('＋');
+      extra.push(`<div class="choice"><div class="choice-t">🧴 調藥：用掉 ${esc(used)}，換 1 瓶</div><div class="pots">${Object.entries(POTIONS).map(([id, pd]) => `<button class="small" data-brew="${id}" data-eid="${ev.id}">${pd.emoji}${esc(pd.name)}</button>`).join('')}</div></div>`);
+    }
     const tail = canShop ? `<div class="choice"><button class="primary" data-shopdone="${ev.id}">逛完了</button> <small>你有 💰${meP.coins}</small></div>`
       : ev.stage === 'shop' && mine ? '<div class="ev-wait">你逛完了，等其他人…</div>' : '';
-    return [{ id: 'shop', blocks: [...head, ...items, tail], gate: canShop }];
+    return [{ id: 'shop', blocks: [...head, ...items, ...extra, tail], gate: canShop }];
+  }
+
+  // 技能手冊：所有共通技能，一頁一種條件，標出已學習／可學習／差幾點
+  bookSections(g, p) {
+    return CSKILL_GROUPS.map(gr => {
+      const ids = Object.keys(CSKILLS).filter(id => cskillGroup(id) === gr.key);
+      const rows = ids.map(id => {
+        const d = CSKILLS[id];
+        const gap = cskillGap(p, id);
+        const have = p.cskills.includes(id);
+        const st = have ? '<span class="bk-st have">已學習</span>'
+          : gap ? `<span class="bk-st gap">差 ${gap} ${d.req.lv ? '級' : '點'}</span>`
+            : `<span class="bk-st ok">可學習${p.cskills.length >= MAX_CSKILLS ? '（已滿 3 張）' : ''}</span>`;
+        return `<div class="bk-row ${have ? 'have' : gap ? 'gap' : 'ok'}"><div class="bk-h"><span>${d.emoji}</span><b>${esc(d.name)}</b><small>${cskillReqText(id)}・約 💰${d.price}</small>${st}</div><div class="bk-d">${esc(d.desc)}</div></div>`;
+      });
+      const now = gr.key === 'lv' ? `你現在 Lv${p.lv}` : `你現在 ${gr.name} ${p.stats[gr.key]}`;
+      return { id: gr.key, brk: true, blocks: [`<div class="sec-t">${gr.emoji || ''}${gr.name}條件　<small>${now}</small></div>`, ...rows] };
+    });
+  }
+
+  renderBook(g) {
+    const el = this.el('.book-pop');
+    const p = this.bookFor ? P(g, this.bookFor) : null;
+    if (!p || !p.relics.includes('r_book')) {
+      this.bookFor = null;
+      if (el.classList.contains('show')) el.classList.remove('show');
+      return;
+    }
+    if (!el.classList.contains('show')) { el.classList.add('show'); requestAnimationFrame(() => this.bookPager.relayout()); }
+    this.set('.book-who', `📘 通用技能手冊${p.pid === this.s.myPid ? '' : `（${esc(p.name)} 的）`}　<small>共通技能 ${p.cskills.length}/${MAX_CSKILLS}・條件看現在的等級和能力，在商店買</small>`);
+    this.bookPager.update(`book${p.pid}`, this.bookSections(g, p));
   }
 
   renderLog(g) {
@@ -725,8 +867,11 @@ export class GameView {
       return `<div class="vo ${mine ? 'on' : ''}"><div class="vo-e">${o.emoji}</div><b>${esc(o.name)}</b><p>「${esc(o.rumor)}」</p>
         <div class="vo-v">${voters}</div><button class="${mine ? '' : 'primary'}" data-vote="${o.locId}">${mine ? '已投這裡' : '投這裡'}</button></div>`;
     });
+    // 博學：只有自己看得到
+    const lore = v.lore?.[this.s.myPid];
+    const loreLine = lore ? `<p class="vote-lore">📖 博學：聽說${esc(lore.rumor)}另外，${esc(lore.faction)}。</p>` : '';
     // 選項太多放不下時，每頁放得下幾個就放幾個
-    return { key: `vote${g.stopNo}`, cls: 'wide', secs: [{ id: 'a', blocks: ['<h2>🗳️ 下一站要去哪裡？</h2>', '<p class="muted">只聽得到傳聞。大家都投完才會出發，票數一樣就抽籤。</p>', `<div class="vote-opts">${opts.join('')}</div>`] }] };
+    return { key: `vote${g.stopNo}`, cls: 'wide', secs: [{ id: 'a', blocks: ['<h2>🗳️ 下一站要去哪裡？</h2>', '<p class="muted">只聽得到傳聞。大家都投完才會出發，票數一樣就抽籤。</p>', loreLine, `<div class="vote-opts">${opts.join('')}</div>`] }] };
   }
 
   endingOverlay(g) {
@@ -765,6 +910,10 @@ export class GameView {
   // ---------------- 操作 ----------------
   onClick(e) {
     if (e.target.closest('[data-info], .info-modal')) return; // 說明小彈窗自己處理（widgets.js）
+    const bk = e.target.closest('[data-book]');
+    if (bk) { play('click'); this.bookFor = bk.dataset.book; this.cache.delete('.book-who'); this.update(); return; }
+    if (e.target.closest('[data-book-close]') || (this.bookFor && e.target.classList.contains('book-pop'))) { play('click'); this.bookFor = null; this.update(); return; }
+    if (this.bookFor && e.target.closest('.book-pop')) return;
     const lc = e.target.closest('[data-lvclose]');
     if (lc) { if (lc.disabled) return; this.prev.lvSeen = +lc.dataset.lvclose; this.lvShow = null; this.update(); return; }
     if (e.target.closest('[data-lvwait]')) { toast('你的事件還沒做完，做完才能升級'); return; }
@@ -784,14 +933,33 @@ export class GameView {
     if (d.copy) { copyText(d.copy).then(() => toast('已複製邀請碼')); return; }
     if (d.evtab) { this.pickedEv = +d.evtab; this.update(); return; }
     if (d.scene) { const id = +d.sid; if (d.scene === 'hide') { this.sceneHidden.add(id); this.sceneShown.delete(id); } else { this.sceneHidden.delete(id); this.sceneShown.add(id); } this.update(); return; }
-    if (d.pick) { play('click'); this.s.act({ type: 'pick', value: +d.pick }); return; }
+    if (d.pick) { play('click'); this.s.act({ type: 'pick', value: +d.pick, short: !!d.short }); return; }
+    if (d.declare && d.eid) { play('click'); this.s.act({ type: 'declare', eid: +d.eid, what: d.declare }); return; }
+    if (d.spark) { play('great'); this.s.act({ type: 'spark', eid: +d.spark }); return; }
+    if (d.dream) { play('great'); this.s.act({ type: 'dream', eid: +d.dream }); return; }
+    if (d.swap && d.eid) { play('roll'); this.s.act({ type: 'swap', eid: +d.eid, to: d.swap }); return; }
+    if (d.fategive && d.eid) { play('great'); this.s.act({ type: 'fateGive', eid: +d.eid, to: d.fategive }); return; }
+    if (d.flip) { play('roll'); this.s.act({ type: 'flip' }); return; }
+    if (d.nudge !== undefined) { play('click'); this.s.act({ type: 'nudge', k: +d.nudge, d: +d.d }); return; }
+    if (d.cut) { play('click'); this.s.act({ type: 'cut', where: d.cut }); return; }
+    if (d.restock) { play('coin'); this.s.act({ type: 'restock', eid: +d.restock }); return; }
+    if (d.brew && d.eid) { play('good'); this.s.act({ type: 'brew', eid: +d.eid, potion: d.brew }); return; }
+    if (d.forgetno) { play('click'); this.forgetPick = null; this.update(); return; }
     if (d.potion !== undefined && d.eid) { play('click'); this.s.act({ type: 'potion', eid: +d.eid, potion: d.potion || null }); return; }
     if (d.reroll !== undefined && d.eid) { play('roll'); this.s.act({ type: 'reroll', eid: +d.eid, k: +d.reroll }); return; }
-    if (d.fate) { play('great'); this.s.act({ type: 'fate', eid: +d.fate }); return; }
+    if (d.fate) { play('great'); this.s.act({ type: 'fate', eid: +d.fate, k: d.k === undefined ? undefined : +d.k }); return; }
     if (d.adjdone) { play('click'); this.s.act({ type: 'adjustDone', eid: +d.adjdone }); return; }
     if (d.grow) { play('good'); this.s.act({ type: 'grow', gid: +d.grow, k: d.k }); return; }
     if (d.growauto) { play('good'); this.s.act({ type: 'growAuto' }); return; }
-    if (d.buy !== undefined && d.eid) { play('coin'); this.s.act({ type: 'buy', eid: +d.eid, idx: +d.buy }); return; }
+    if (d.buy !== undefined && d.eid) {
+      const ev = this.g?.events.find(x => x.id === +d.eid);
+      const o = ev?.offers?.[+d.buy];
+      // 共通技能滿 3 張：先選要忘掉哪張
+      if (o?.kind === 'skill' && !d.forget && this.me?.cskills.length >= MAX_CSKILLS) { play('click'); this.forgetPick = { eid: +d.eid, idx: +d.buy, id: o.id }; this.update(); return; }
+      play('coin'); this.forgetPick = null;
+      this.s.act({ type: 'buy', eid: +d.eid, idx: +d.buy, forget: d.forget || undefined });
+      return;
+    }
     if (d.shopdone) { play('click'); this.s.act({ type: 'shopDone', eid: +d.shopdone }); return; }
     if (d.ok) { play('click'); this.s.act({ type: 'ok', gid: +d.ok }); return; }
     if (d.ack) { play('click'); this.s.act({ type: 'ack', eid: +d.ack }); return; }
