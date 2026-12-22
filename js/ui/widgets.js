@@ -182,6 +182,22 @@ export function showInfo(kind, id, have) {
   });
   app.append(m);
 }
+// 同樣的小彈窗，內容自己給（事件類型的規則說明）
+export function showRule({ emoji, name, type, lines }) {
+  const app = document.getElementById('app') || document.body;
+  app.querySelector('.info-modal')?.remove();
+  const m = h(`<div class="modal show info-modal"><div class="ov-card info-card rule" role="dialog" aria-modal="true">
+    <button type="button" class="small modal-x" data-info-close>✕ 關閉</button>
+    <div class="info-h"><span class="info-e">${emoji}</span><b>${esc(name)}</b></div>
+    <div class="info-type">${esc(type)}</div>
+    ${lines.map(l => `<p class="info-line">${esc(l)}</p>`).join('')}
+  </div></div>`);
+  m.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.target === m || e.target.closest('[data-info-close]')) { play('click'); m.remove(); }
+  });
+  app.append(m);
+}
 // 整頁共用一個點擊監聽：大廳、房間、遊戲畫面都能點
 let infoBound = false;
 export function bindInfo() {

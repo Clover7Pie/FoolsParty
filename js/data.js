@@ -155,11 +155,11 @@ export const POTIONS = {
   p_end: { name: '鐵皮藥膏', emoji: '🩹', price: 3, stat: 'end', desc: '這次耐力判定 +2。' },
   p_spi: { name: '定心茶', emoji: '🍵', price: 3, stat: 'spi', desc: '這次精神判定 +2。' },
   p_dex: { name: '巧手油', emoji: '🫙', price: 3, stat: 'dex', desc: '這次靈巧判定 +2。' },
-  p_dice: { name: '灌鉛骰', emoji: '🎲', price: 5, desc: '這次事件你的骰數多算 1 顆（判定 +2）。' },
-  p_smoke: { name: '煙霧彈', emoji: '💨', price: 5, desc: '被拉進事件時直接溜走，不參加。' },
-  p_blame: { name: '甩鍋符', emoji: '🍳', price: 6, desc: '失敗時把你的損失（金幣、體力）丟給同一個事件裡的另一個人。' },
-  p_cure: { name: '萬能藥', emoji: '💊', price: 6, desc: '這次事件的損失減半；沒有損失就把體力回滿。' },
-  p_hourglass: { name: '命運沙漏', emoji: '⏳', price: 5, desc: '這一站多一次命運變轉。' },
+  p_dice: { name: '灌鉛骰', emoji: '🎲', price: 5, short: '判定 +2', desc: '這次事件你的骰數多算 1 顆（判定 +2）。' },
+  p_smoke: { name: '煙霧彈', emoji: '💨', price: 5, short: '溜走不參加', desc: '被拉進事件時直接溜走，不參加。' },
+  p_blame: { name: '甩鍋符', emoji: '🍳', price: 6, short: '損失丟給別人', desc: '失敗時把你的損失（金幣、體力）丟給同一個事件裡的另一個人。' },
+  p_cure: { name: '萬能藥', emoji: '💊', price: 6, short: '損失減半', desc: '這次事件的損失減半；沒有損失就把體力回滿。' },
+  p_hourglass: { name: '命運沙漏', emoji: '⏳', price: 5, short: '命運變轉 +1', desc: '這一站多一次命運變轉。' },
 };
 
 export const RELICS = {
@@ -205,7 +205,7 @@ export const EVENTS = {
   boar: {
     name: '暴走野豬', emoji: '🐗', type: 'fight', nature: 'bad', animal: true,
     monster: { resist: { str: 0, int: 3, agi: -3 }, dmg: 'end' },
-    intro: '一頭野豬衝進村子！同點數的人被拉來一起打。',
+    intro: '一頭野豬衝進村子！',
     outcomes: {
       bigSuccess: T('野豬被扛起來遊街，晚上變成全村烤肉。'),
       success: T('大家把野豬趕回森林，村長發了謝禮。'),
@@ -215,7 +215,7 @@ export const EVENTS = {
   },
   riddle: {
     name: '村長的謎語', emoji: '🧓', type: 'challenge', stat: 'int', mode: 'each', nature: 'mixed',
-    intro: '村長捻著鬍子出謎語，被拉進來的人各自作答。',
+    intro: '村長捻著鬍子出謎語，要大家各自作答。',
     outcomes: {
       bigSuccess: T('答案正確，村長感動到把私房錢拿出來。'),
       success: T('答對了！村長點點頭。'),
@@ -236,7 +236,7 @@ export const EVENTS = {
   },
   wedding: {
     name: '喜宴', emoji: '💒', type: 'free', nature: 'good',
-    intro: '村裡有人結婚，同點數的人都被請來吃喜酒。每人包 1 金幣禮金。',
+    intro: '村裡有人結婚，請大家吃喜酒。每人包 1 金幣禮金。',
     outcomes: {
       success: T('吃得心滿意足，體力回滿。', { coins: -1, heal: 'hp' }),
       bigSuccess: T('骰數太多吃太撐，撐到吐，下回合少一顆骰子。', { coins: -1, heal: 'hp', stuffed: true }),
@@ -244,7 +244,7 @@ export const EVENTS = {
   },
   merchant: {
     name: '可疑的藥水商人', emoji: '🧙', type: 'challenge', stat: 'int', mode: 'each', nature: 'mixed',
-    intro: '商人賣藥水（2 金幣）。被拉進來的人都買了一瓶，用智慧看穿是真是假。',
+    intro: '商人賣藥水（2 金幣）。每人都買了一瓶，用智慧看穿是真是假。',
     outcomes: {
       bigSuccess: T('你殺價成功，還多拿一瓶。', { noCoins: true, coinsAdd: -2, potion: 2 }),
       success: T('買到真的藥水。', { noCoins: true, coinsAdd: -2, potion: 1 }),
@@ -265,7 +265,7 @@ export const EVENTS = {
   },
   tug: {
     name: '拔河大賽', emoji: '🪢', type: 'challenge', stat: 'end', mode: 'pool', nature: 'good',
-    intro: '對面是隔壁村的壯漢隊，同點數的人一起拉！拼的是耐力。',
+    intro: '對面是隔壁村的壯漢隊！拼的是耐力。',
     outcomes: {
       bigSuccess: T('對面整隊被拖進泥巴池，全村歡呼。'),
       success: T('贏了！獎品是一籃雞蛋和一點錢。'),
@@ -299,7 +299,7 @@ export const EVENTS = {
   },
   mushroom: {
     name: '會說話的蘑菇', emoji: '🍄', type: 'free', nature: 'good',
-    intro: '路邊的蘑菇開始講八卦，被拉進來的人一起聽。',
+    intro: '路邊的蘑菇開始講八卦，大家停下來聽。',
     outcomes: {
       success: T('聽到很多有用的情報。'),
       bigSuccess: T('蘑菇講到興起，把藏在樹洞的金幣送你。', { coins: 2 }),
@@ -489,7 +489,7 @@ export const EVENTS = {
   },
   taxman: {
     name: '收稅官', emoji: '📜', type: 'challenge', stat: 'int', mode: 'each', nature: 'bad',
-    intro: '收稅官拿著一張很長的單子攔住你們。被拉進來的人只要躲開就好。',
+    intro: '收稅官拿著一張很長的單子攔住你們。',
     outcomes: {
       bigSuccess: T('你找到單子上的錯，收稅官反而退錢給你。'),
       success: T('你說服他這筆不用繳。', { noCoins: true }),
@@ -611,7 +611,7 @@ export const EVENTS = {
   // ---- 好運格（不判定）----
   wallet: {
     name: '撿到錢包', emoji: '👝', type: 'free', nature: 'good', lucky: true,
-    intro: '路邊有個錢包，同點數的人都看到了。',
+    intro: '路邊有個錢包，大家都看到了。',
     outcomes: {
       success: T('大家平分裡面的錢。', { coins: 2 }),
       bigSuccess: T('骰數夠多，眼睛也夠尖，在旁邊又找到一個。', { coins: 4 }),

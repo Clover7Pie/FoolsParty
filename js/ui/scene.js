@@ -22,7 +22,7 @@ function hero(p, i, anim, n) {
     ${img}<span class="sc-name">${esc(p.name)}</span></div>`;
 }
 
-// o: { locId, kind: 'fight' | 'shop' | 'event', heroes: [{ name, color, job }], defId, boss, emoji, title, sub, tier, tierName, toggle }
+// o: { locId, kind: 'fight' | 'shop' | 'event', heroes: [{ name, color, job }], defId, boss, emoji, tier, tierName, toggle }
 export function sceneHtml(o) {
   const fight = o.kind === 'fight' || o.boss;
   const anim = fight ? 'lunge' : 'bob';
@@ -42,6 +42,5 @@ export function sceneHtml(o) {
     } else middle = `<div class="sc-sign bob">${o.emoji || '❓'}</div>`;
   }
   const tier = o.tier ? `<div class="sc-tier tier-${o.tier}">${esc(o.tierName)}</div>` : '';
-  return `<div class="scene ${o.kind === 'shop' ? 'shop' : ''}">${bg}${middle}${heroes}
-    <div class="sc-cap">${esc(o.emoji || '')} ${esc(o.title)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</div>${tier}${o.toggle || ''}</div>`;
+  return `<div class="scene ${o.kind === 'shop' ? 'shop' : ''}">${bg}${middle}${heroes}${tier}${o.toggle || ''}</div>`;
 }

@@ -491,6 +491,27 @@ export function statFor(ev, pt, p) {
 export function tnFor(ev, pt) {
   return ev.tn + (pt.role === 'crisis' && pt.pid !== ev.owner ? RULES.PULLED_TN : 0) + (pt.shadow ? -2 : 0) + (pt.brute ? 2 : 0);
 }
+// 合力事件全隊成功的機率（還沒決定的人先當作不用藥水）。over：把某個人換成另一種選擇來試算
+export function teamChance(s, ev, over) {
+  const act = activeParts({ ...ev, parts: ev.parts.map(pt => (over && pt.pid === over.pid ? over : pt)) }).filter(pt => pt.role === 'main');
+  if (!act.length) return 0;
+  const info = act.map(pt => { const i = judgeInfo(s, ev, pt); return { base: i.base, help: i.tn - (hasSkill(P(s, pt.pid), 'c_porter') ? 6 : RULES.MARGIN) }; });
+  const roll = [];
+  let ok = 0;
+  const walk = (k, w) => {
+    if (k < act.length) { for (let r = 2; r <= 12; r++) { roll[k] = r; walk(k + 1, w * (6 - Math.abs(r - 7)) / 36); } return; }
+    // 跟 resolveEvent 的合力算法一樣：最高的人當代表，其他人差 4 以內每人幫 +1（最多 +3）
+    let rep = 0, best = -Infinity;
+    for (let i = 0; i < k; i++) { const v = roll[i] === 12 ? 999 : roll[i] + info[i].base; if (v > best) { best = v; rep = i; } }
+    if (roll[rep] === 12) { ok += w; return; }
+    if (roll[rep] === 2) return;
+    let helpers = 0;
+    for (let i = 0; i < k; i++) if (i !== rep && roll[i] + info[i].base >= info[i].help) helpers++;
+    if (roll[rep] + info[rep].base + Math.min(3, helpers) >= ev.tn) ok += w;
+  };
+  walk(0, 1);
+  return ok;
+}
 // 大成功要超過目標值幾分（先制：戰鬥 3；孤注一擲：2）
 export function bsMarginFor(s, ev, pt) {
   if (pt.allin) return 2;
@@ -1062,7 +1083,6 @@ export function doPotion(s, pid, eid, potion) {
   if (potion) {
     const i = p.potions.indexOf(potion);
     if (i < 0) return false;
-    if (potion === 'p_smoke' && pid === ev.owner) return false;
     p.potions.splice(i, 1);
     pt.potion = potion;
     if (potion === 'p_hourglass') p.fate++;
