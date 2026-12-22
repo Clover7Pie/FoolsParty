@@ -1,0 +1,458 @@
+// 房間與遊戲的連線邏輯：房主（HostSession）、訪客（GuestSession）、單人或接手（LocalSession）
+import { VERSION } from './version.js';
+import { RULES, COLORS, ANIMALS, JOBS, MOD_CAP, baseOf, PAIR_OF, STATS } from './data.js';
+import { createGame, step, applyAction, shiftDeadlines, setAI, P } from './engine.js';
+import { openPeer, connectTo } from './net.js';
+import { genCode, genToken, store, cmpVersion } from './util.js';
+
+const PING_MS = 2000, DEAD_MS = 8000, COUNTDOWN_MS = 3000;
+
+class Emitter {
+  constructor() { this.handlers = {}; }
+  on(ev, fn) { (this.handlers[ev] ||= []).push(fn); return this; }
+  emit(ev, ...a) { for (const fn of this.handlers[ev] || []) try { fn(...a); } catch (e) { console.error(e); } }
+}
+
+function snapshot(s) { const { ai, ...rest } = s; void ai; return rest; }
+
+function aiPlayers(n, taken) {
+  const free = COLORS.filter(c => !taken.includes(c.id));
+  const names = ANIMALS.slice().sort(() => Math.random() - 0.5);
+  const jobIds = Object.keys(JOBS);
+  return Array.from({ length: n }, (_, i) => {
+    // 電腦隊友隨機職業，自由點加在職業那一組能力
+    const job = jobIds[Math.floor(Math.random() * jobIds.length)];
+    const m = JOBS[job].main;
+    const pair = PAIR_OF[m];
+    const alloc = { str: 1, end: 1, int: 1, spi: 1, agi: 1, dex: 1 };
+    alloc[m] += 3; alloc[pair] += 3;
+    // 剩下 2 點隨機加在其他能力
+    const others = STATS.filter(k => k !== m && k !== pair);
+    for (let n = 0; n < 2; n++) alloc[others[Math.floor(Math.random() * others.length)]]++;
+    return { pid: `ai${i}`, name: `電腦${names[i]}`, color: free[i % free.length].id, isAI: true, job, mods: {}, base: baseOf(job, {}), alloc };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 單人或房主斷線後由自己接手
+export class LocalSession extends Emitter {
+  constructor(me, { state = null, offset = 0 } = {}) {
+    super();
+    this.role = 'solo';
+    this.myPid = me.pid || 'me';
+    this.offset = offset;
+    this.me = me;
+    if (state) {
+      this.game = state;
+      this.game.ai = this.game.ai || {};
+      for (const p of this.game.players) p.isAI = p.pid !== this.myPid;
+    } else {
+      const players = [{ pid: this.myPid, name: me.name, color: me.color, isAI: false, ...charFields(me.char) }]
+        .concat(aiPlayers(RULES.MAX_PLAYERS - 1, [me.color]));
+      this.game = createGame({ players, turnMode: me.turnMode || 'turn' }, this.now());
+    }
+    this.room = null;
+    this.timer = setInterval(() => this.tick(), 100);
+  }
+  now() { return Date.now() + this.offset; }
+  tick() { if (this.game && step(this.game, this.now())) this.emit('game'); }
+  act(a) { if (this.game && applyAction(this.game, this.myPid, a, this.now())) this.emit('game'); }
+  chat() { /* 單人沒有聊天對象 */ }
+  leave() { clearInterval(this.timer); this.game = null; }
+}
+
+// ---------------------------------------------------------------------------
+export class HostSession extends Emitter {
+  constructor(me) {
+    super();
+    this.role = 'host';
+    this.me = me;
+    this.myPid = 'h';
+    this.offset = 0;
+    this.conns = new Map(); // pid -> {conn, lastSeen}
+    this.game = null;
+    this.room = null;
+    this.dirtyGame = false;
+    this.lastGameSend = 0;
+  }
+  now() { return Date.now(); }
+
+  async start() {
+    let lastErr;
+    for (let i = 0; i < 4; i++) {
+      const code = genCode();
+      try { this.peer = await openPeer(`foolsparty-room-${code.toLowerCase()}`); this.code = code; break; }
+      catch (e) { lastErr = e; if (e.type !== 'unavailable-id') throw e; }
+    }
+    if (!this.peer) throw lastErr;
+    this.room = {
+      code: this.code, hostPid: 'h', phase: 'room', fillAI: true, turnMode: 'turn', countdown: null, pause: null, chat: [], seq: 1,
+      members: [{ pid: 'h', name: this.me.name, color: this.me.color, ready: false, connected: true, char: this.me.char, joinOrder: 0, isHost: true }],
+    };
+    this.joinSeq = 1;
+    this.peer.on('connection', conn => this.onConn(conn));
+    this.peer.on('disconnected', () => { try { this.peer.reconnect(); } catch { /* */ } });
+    this.timer = setInterval(() => this.tick(), 100);
+    this.pingTimer = setInterval(() => this.ping(), PING_MS);
+    return this.code;
+  }
+
+  member(pid) { return this.room.members.find(m => m.pid === pid); }
+  send(pid, msg) { const c = this.conns.get(pid); if (c?.conn.open) try { c.conn.send(msg); } catch { /* */ } }
+  broadcast(msg, except) { for (const pid of this.conns.keys()) if (pid !== except) this.send(pid, msg); }
+  publicRoom() {
+    return { ...this.room, members: this.room.members.map(({ token, ...m }) => { void token; return m; }) };
+  }
+  pushRoom() { const r = this.publicRoom(); this.broadcast({ t: 'room', room: r, now: this.now() }); this.emit('room'); }
+
+  onConn(conn) {
+    let pid = null;
+    const seen = () => { if (pid && this.conns.get(pid)) this.conns.get(pid).lastSeen = Date.now(); };
+    conn.on('data', msg => {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.t === 'hello') { pid = this.onHello(conn, msg); return; }
+      if (!pid) return;
+      seen();
+      this.onMsg(pid, msg);
+    });
+    conn.on('close', () => { if (pid && this.conns.get(pid)?.conn === conn) this.dropped(pid); });
+    conn.on('error', () => { if (pid && this.conns.get(pid)?.conn === conn) this.dropped(pid); });
+  }
+
+  reject(conn, reason, extra = {}) {
+    try { conn.send({ t: 'reject', reason, hostV: VERSION, ...extra }); } catch { /* */ }
+    setTimeout(() => { try { conn.close(); } catch { /* */ } }, 800);
+    return null;
+  }
+
+  onHello(conn, msg) {
+    if (msg.v !== VERSION) return this.reject(conn, 'version');
+    const r = this.room;
+    const byToken = msg.token ? r.members.find(m => m.token === msg.token) : null;
+    // 原玩家回來（遊戲中或房間中）
+    if (byToken && !byToken.connected) return this.attach(conn, byToken, msg, true);
+    if (r.countdown) return this.reject(conn, 'countdown');
+    if (r.phase === 'game') {
+      const open = r.pause?.opened ? r.members.find(m => !m.connected && r.pause.pids.includes(m.pid)) : null;
+      if (!open) return this.reject(conn, 'ingame');
+      // 接手開放席位：沿用該席位的資源與顏色
+      open.name = msg.name;
+      if (this.game) { const gp = P(this.game, open.pid); if (gp) { gp.name = msg.name; gp.isAI = false; } }
+      return this.attach(conn, open, msg, false);
+    }
+    if (r.members.length >= RULES.MAX_PLAYERS) return this.reject(conn, 'full');
+    const taken = r.members.map(m => m.color);
+    const color = taken.includes(msg.color) ? COLORS.find(c => !taken.includes(c.id)).id : msg.color;
+    const m = { pid: `g${this.joinSeq}`, name: msg.name, color, ready: false, connected: true, char: msg.char, joinOrder: this.joinSeq++, token: genToken() };
+    r.members.push(m);
+    this.unreadyAll();
+    return this.attach(conn, m, msg, false);
+  }
+
+  attach(conn, m, msg, returning) {
+    const old = this.conns.get(m.pid);
+    if (old && old.conn !== conn) try { old.conn.close(); } catch { /* */ }
+    m.connected = true;
+    if (!m.token || !returning) m.token = m.token && returning ? m.token : genToken();
+    this.conns.set(m.pid, { conn, lastSeen: Date.now() });
+    conn.send({ t: 'welcome', pid: m.pid, token: m.token, room: this.publicRoom(), now: this.now(), returning });
+    if (this.game) {
+      const gp = P(this.game, m.pid);
+      if (gp) gp.isAI = false;
+      conn.send({ t: 'game', s: snapshot(this.game), now: this.now() });
+    }
+    const pz = this.room.pause;
+    if (pz) {
+      pz.pids = pz.pids.filter(x => x !== m.pid);
+      if (!pz.pids.length) pz.resumeAt = this.now() + COUNTDOWN_MS;
+    }
+    this.sysChat(`${m.name} ${returning ? '回來了' : '進入房間'}`);
+    this.pushRoom();
+    return m.pid;
+  }
+
+  dropped(pid) {
+    const m = this.member(pid);
+    this.conns.delete(pid);
+    if (!m || !m.connected) return;
+    const r = this.room;
+    if (r.phase === 'room') {
+      r.members = r.members.filter(x => x.pid !== pid);
+      this.unreadyAll();
+      this.sysChat(`${m.name} 離開了`);
+    } else {
+      m.connected = false;
+      const gp = this.game && P(this.game, pid);
+      if (gp && !gp.isAI && this.game.phase !== 'ending') {
+        if (!r.pause) r.pause = { since: this.now(), pids: [], votes: {}, opened: false, resumeAt: null };
+        if (!r.pause.pids.includes(pid)) r.pause.pids.push(pid);
+        r.pause.resumeAt = null;
+        this.sysChat(`${m.name} 斷線了，遊戲暫停`);
+      }
+    }
+    this.pushRoom();
+  }
+
+  unreadyAll() {
+    for (const m of this.room.members) m.ready = false;
+    if (this.room.countdown) { this.room.countdown = null; }
+  }
+
+  sysChat(text) { this.addChat({ pid: null, text, sys: true }); }
+  addChat(msg) {
+    msg.id = this.room.seq++;
+    msg.at = Date.now();
+    this.room.chat.push(msg);
+    if (this.room.chat.length > 60) this.room.chat.shift();
+    this.broadcast({ t: 'chat', msg });
+    this.emit('chat', msg);
+  }
+
+  onMsg(pid, msg) {
+    const m = this.member(pid);
+    if (!m) return;
+    const r = this.room;
+    const cd = !!r.countdown;
+    switch (msg.t) {
+      case 'ping': break;
+      case 'leave': this.dropped(pid); break;
+      case 'chat': if (typeof msg.text === 'string' && msg.text.trim()) this.addChat({ pid, name: m.name, color: m.color, text: msg.text.slice(0, 200) }); break;
+      case 'cursor': this.broadcast({ t: 'cursor', pid, x: msg.x, y: msg.y }, pid); this.emit('cursor', pid, msg.x, msg.y); break;
+      case 'name': if (!cd && r.phase === 'room' && typeof msg.name === 'string') { m.name = msg.name.slice(0, 16); this.pushRoom(); } break;
+      case 'color': if (!cd && r.phase === 'room' && !r.members.some(x => x.color === msg.color && x.pid !== pid)) { m.color = msg.color; this.pushRoom(); } break;
+      case 'char': if (!cd && r.phase === 'room' && validChar(msg.char)) { m.char = msg.char; this.pushRoom(); } break;
+      case 'ready': if (r.phase === 'room') { if (cd && msg.on) break; m.ready = !!msg.on; if (!m.ready) r.countdown = null; this.checkCountdown(); this.pushRoom(); } break;
+      case 'act': if (this.game && !r.pause && applyAction(this.game, pid, msg.a, this.now())) this.dirtyGame = true; break;
+      case 'pauseVote': this.pauseVote(pid, msg.choice); break;
+      default: break;
+    }
+  }
+
+  // ---- 房主自己的操作 ----
+  setName(name) { const m = this.member('h'); if (this.room.countdown) return; m.name = name; this.me.name = name; this.pushRoom(); }
+  setColor(color) { if (this.room.countdown) return; if (this.room.members.some(x => x.color === color && x.pid !== 'h')) return; this.member('h').color = color; this.pushRoom(); }
+  setChar(char) { if (this.room.countdown) return; this.member('h').char = char; this.pushRoom(); }
+  setReady(on) { const r = this.room; if (r.phase !== 'room') return; if (r.countdown && on) return; this.member('h').ready = on; if (!on) r.countdown = null; this.checkCountdown(); this.pushRoom(); }
+  setFillAI(on) { if (this.room.countdown) return; this.room.fillAI = on; this.pushRoom(); }
+  // 回合方式只有房主能改：turn 輪流（預設）／simul 事件同時進行
+  setTurnMode(mode) { if (this.room.countdown || !['turn', 'simul'].includes(mode)) return; this.room.turnMode = mode; this.pushRoom(); }
+  chat(text) { const m = this.member('h'); this.addChat({ pid: 'h', name: m.name, color: m.color, text: text.slice(0, 200) }); }
+  cursor(x, y) { this.broadcast({ t: 'cursor', pid: 'h', x, y }); }
+  act(a) { if (this.game && !this.room.pause && applyAction(this.game, 'h', a, this.now())) { this.dirtyGame = true; this.emit('game'); } }
+  pauseVote(pid, choice) {
+    const pz = this.room.pause;
+    if (!pz || !['wait', 'ai', 'open', 'forceAI', 'forceOpen'].includes(choice)) return;
+    if ((choice === 'forceAI' || choice === 'forceOpen') && pid !== 'h') return;
+    if (choice === 'open' && pz.opened) return;
+    if (choice === 'forceAI') return this.makeAI();
+    if (choice === 'forceOpen') { pz.opened = true; this.sysChat('房主開放了席位'); return this.pushRoom(); }
+    pz.votes[pid] = choice;
+    const voters = this.room.members.filter(m => m.connected);
+    if (voters.every(m => pz.votes[m.pid] === 'ai')) return this.makeAI();
+    if (!pz.opened && voters.every(m => pz.votes[m.pid] === 'open')) { pz.opened = true; this.sysChat('大家同意開放席位'); }
+    this.pushRoom();
+  }
+  makeAI() {
+    const pz = this.room.pause;
+    for (const pid of pz.pids) { setAI(this.game, pid, true); const m = this.member(pid); if (m) this.sysChat(`${m.name} 改由 AI 代理`); }
+    pz.pids = [];
+    pz.resumeAt = this.now() + COUNTDOWN_MS;
+    this.pushRoom();
+  }
+
+  checkCountdown() {
+    const r = this.room;
+    if (r.phase !== 'room' || r.countdown) return;
+    if (r.members.length && r.members.every(m => m.ready && m.connected)) r.countdown = { endsAt: this.now() + COUNTDOWN_MS };
+  }
+
+  startGame() {
+    const r = this.room;
+    r.countdown = null;
+    const players = r.members.map(m => ({ pid: m.pid, name: m.name, color: m.color, isAI: false, ...charFields(m.char) }));
+    if (r.fillAI && players.length < RULES.MAX_PLAYERS) players.push(...aiPlayers(RULES.MAX_PLAYERS - players.length, players.map(p => p.color)));
+    this.game = createGame({ players, turnMode: r.turnMode }, this.now());
+    r.phase = 'game';
+    r.pause = null;
+    for (const m of r.members) m.ready = false;
+    this.dirtyGame = true;
+    this.pushRoom();
+    this.emit('start');
+  }
+
+  backToRoom() {
+    const r = this.room;
+    this.game = null;
+    r.phase = 'room'; r.pause = null; r.countdown = null;
+    r.members = r.members.filter(m => m.connected);
+    for (const m of r.members) m.ready = false;
+    this.broadcast({ t: 'backToRoom' });
+    this.pushRoom();
+    this.emit('back');
+  }
+
+  tick() {
+    const now = this.now();
+    const r = this.room;
+    if (r.countdown && now >= r.countdown.endsAt) this.startGame();
+    if (this.game) {
+      const pz = r.pause;
+      if (pz) {
+        if (pz.resumeAt && now >= pz.resumeAt) {
+          shiftDeadlines(this.game, now - pz.since);
+          r.pause = null; this.dirtyGame = true; this.pushRoom();
+        }
+      } else if (step(this.game, now)) this.dirtyGame = true;
+      if ((this.dirtyGame && now - this.lastGameSend > 90) || now - this.lastGameSend > 1000) {
+        this.broadcast({ t: 'game', s: snapshot(this.game), now });
+        this.lastGameSend = now;
+        if (this.dirtyGame) this.emit('game');
+        this.dirtyGame = false;
+      }
+    }
+    // 心跳逾時
+    for (const [pid, c] of this.conns) if (Date.now() - c.lastSeen > DEAD_MS) { try { c.conn.close(); } catch { /* */ } this.dropped(pid); }
+  }
+  ping() { this.broadcast({ t: 'ping', now: this.now() }); }
+
+  leave() {
+    this.broadcast({ t: 'closed', reason: 'hostLeft' });
+    clearInterval(this.timer); clearInterval(this.pingTimer);
+    setTimeout(() => { try { this.peer.destroy(); } catch { /* */ } }, 300);
+  }
+}
+
+function validChar(c) {
+  if (!c || typeof c !== 'object' || !JOBS[c.job]) return false;
+  let sum = 0;
+  for (const k of ['str', 'end', 'int', 'spi', 'agi', 'dex']) {
+    const md = c.mods?.[k] ?? 0, a = c.alloc?.[k] ?? 0;
+    if (!Number.isInteger(md) || !Number.isInteger(a) || Math.abs(md) > MOD_CAP || a < 0) return false;
+    sum += a;
+  }
+  if (sum > RULES.FREE_POINTS) return false;
+  const base = baseOf(c.job, c.mods);
+  return ['str', 'end', 'int', 'spi', 'agi', 'dex'].every(k => base[k] + (c.alloc?.[k] ?? 0) <= Math.max(RULES.CREATE_CAP, base[k]));
+}
+
+// 房主自己用職業＋轉生加減算基礎數值，不信任傳來的 base
+function charFields(c) {
+  if (!c || !validChar(c)) return { job: 'warrior', mods: {}, base: baseOf('warrior', {}), alloc: { str: 2, end: 2, int: 2, spi: 2, agi: 2, dex: 2 } };
+  return { job: c.job, mods: { ...c.mods }, base: baseOf(c.job, c.mods), alloc: { ...c.alloc } };
+}
+
+// ---------------------------------------------------------------------------
+export class GuestSession extends Emitter {
+  constructor(me) {
+    super();
+    this.role = 'guest';
+    this.me = me;
+    this.myPid = null;
+    this.offset = 0;
+    this.game = null;
+    this.room = null;
+    this.lastSeen = Date.now();
+    this.closedByMe = false;
+  }
+  now() { return Date.now() + this.offset; }
+
+  async join(code) {
+    code = code.toUpperCase();
+    this.code = code;
+    this.peer = await openPeer(null);
+    await this.connect();
+    this.hb = setInterval(() => this.heartbeat(), PING_MS);
+  }
+
+  async connect() {
+    const conn = await connectTo(this.peer, this.code);
+    this.conn = conn;
+    // 同一個分頁重新整理時優先用分頁自己的記錄，避免同瀏覽器開兩個分頁時互相蓋掉
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(`foolsparty.next.token.${this.code}`) || 'null'); } catch { /* */ }
+    saved = saved || store.get(`token.${this.code}`);
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      conn.on('data', msg => {
+        this.lastSeen = Date.now();
+        if (msg?.t === 'reject' && !settled) { settled = true; reject(Object.assign(new Error('rejected'), { type: 'rejected', reason: msg.reason, hostV: msg.hostV })); return; }
+        if (msg?.t === 'welcome' && !settled) { settled = true; resolve(); }
+        this.onMsg(msg);
+      });
+      conn.on('close', () => { if (conn === this.conn) this.lost(); });
+      conn.send({ t: 'hello', v: VERSION, name: this.me.name, color: this.me.color, char: this.me.char, token: saved?.token || null });
+      setTimeout(() => { if (!settled) { settled = true; reject(Object.assign(new Error('房主沒有回應'), { type: 'timeout' })); } }, 9000);
+    });
+  }
+
+  sync(now) { if (typeof now === 'number') this.offset = now - Date.now(); }
+
+  onMsg(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    switch (msg.t) {
+      case 'welcome':
+        this.myPid = msg.pid; this.room = msg.room; this.sync(msg.now);
+        store.set(`token.${this.code}`, { token: msg.token, pid: msg.pid });
+        try { sessionStorage.setItem(`foolsparty.next.token.${this.code}`, JSON.stringify({ token: msg.token, pid: msg.pid })); } catch { /* */ }
+        this.emit('room'); break;
+      case 'room': this.room = msg.room; this.sync(msg.now); this.emit('room'); break;
+      case 'game': this.game = msg.s; this.sync(msg.now); this.emit('game'); break;
+      case 'chat': if (this.room) { this.room.chat.push(msg.msg); if (this.room.chat.length > 60) this.room.chat.shift(); } this.emit('chat', msg.msg); break;
+      case 'cursor': this.emit('cursor', msg.pid, msg.x, msg.y); break;
+      case 'ping': this.sync(msg.now); this.send({ t: 'ping' }); break;
+      case 'backToRoom': this.game = null; this.emit('back'); break;
+      case 'closed': this.closedByMe = true; this.cleanup(); this.emit('closed', msg.reason); break;
+      default: break;
+    }
+  }
+
+  send(msg) { if (this.conn?.open) try { this.conn.send(msg); } catch { /* */ } }
+  heartbeat() {
+    if (this.closedByMe) return;
+    this.send({ t: 'ping' });
+    if (Date.now() - this.lastSeen > DEAD_MS) this.lost();
+  }
+
+  async lost() {
+    if (this.closedByMe || this.recovering) return;
+    this.recovering = true;
+    this.emit('reconnecting');
+    // 先試著重連：房主還在就回到原席位
+    for (let i = 0; i < 3; i++) {
+      try {
+        if (this.peer.disconnected) this.peer.reconnect();
+        await this.connect();
+        this.lastSeen = Date.now();
+        this.recovering = false;
+        this.emit('reconnected');
+        return;
+      } catch (e) {
+        if (e.type === 'rejected') break;
+        if (e.type === 'peer-unavailable') break;
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+    this.recovering = false;
+    this.cleanup();
+    this.emit('hostLost');
+  }
+
+  cleanup() { clearInterval(this.hb); this.closedByMe = true; try { this.conn?.close(); } catch { /* */ } setTimeout(() => { try { this.peer?.destroy(); } catch { /* */ } }, 300); }
+
+  setName(name) { this.send({ t: 'name', name }); }
+  setColor(color) { this.send({ t: 'color', color }); }
+  setChar(char) { this.send({ t: 'char', char }); }
+  setReady(on) { this.send({ t: 'ready', on }); }
+  chat(text) { this.send({ t: 'chat', text }); }
+  cursor(x, y) { this.send({ t: 'cursor', x, y }); }
+  act(a) { this.send({ t: 'act', a }); }
+  pauseVote(choice) { this.send({ t: 'pauseVote', choice }); }
+  leave() { this.send({ t: 'leave' }); this.cleanup(); }
+}
+
+export function versionAdvice(mine, host) {
+  const c = cmpVersion(mine, host);
+  if (c < 0) return `你的版本 ${mine} 比房主 ${host} 舊，請重新整理頁面更新。`;
+  if (c > 0) return `房主的版本 ${host} 比你 ${mine} 舊，請房主重新整理頁面更新。`;
+  return '';
+}
