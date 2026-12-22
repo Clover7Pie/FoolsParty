@@ -217,7 +217,7 @@ canvas.dice { width: 100%; height: 250px; display: block; }
 .ep { display: inline-flex; flex-direction: column; align-items: flex-start; }
 .ev-me { background: #fff3dc; border-radius: 8px; padding: 8px; margin: 6px 0; }
 .pots { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.pot.meh { opacity: .65; }
+.pot.meh { opacity: 1; } /* 能力不合也能喝，不要看起來像不能按 */
 .ev-tier { font-size: 22px; font-weight: 900; padding: 4px 10px; border-radius: 8px; border: 2px solid; margin: 6px 0; animation: popin .35s ease; }
 .ev-tier small { font-size: 13px; font-weight: normal; margin-left: 8px; color: inherit; }
 .er { border-top: 1px dashed var(--line); padding: 6px 0; animation: popin .35s ease; }
