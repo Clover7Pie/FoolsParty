@@ -71,6 +71,7 @@ export class Board3D {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = true;
+    this.canvas.style.touchAction = 'none';
     this.lostH = e => { e.preventDefault(); this.stop(); this.onLost?.(); };
     this.canvas.addEventListener('webglcontextlost', this.lostH);
 
@@ -94,7 +95,11 @@ export class Board3D {
     this.world = null;
     this.stopKey = null;
     this.targets = {};
-    this.follow = null; this.followUntil = 0;
+    // v0.12.0：鏡頭固定近距離。跟隨模式跟著正在走的人／輪到選點數的人／自己；拖曳地圖就變自由
+    this.free = false; this.freeT = new THREE.Vector3(); this.lastWalker = null; this.myTurnWas = false;
+    this.ray = new THREE.Raycaster(); this.gplane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -.16);
+    this.sqIcons = [];
+    this.makeUi();
 
     this.ring = new THREE.Mesh(new THREE.RingGeometry(.36, .5, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.2, 1.2), transparent: true, opacity: 0, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2; this.scene.add(this.ring); this.ringT = 9;
@@ -150,6 +155,130 @@ export class Board3D {
     this.resize();
   }
 
+  // v0.12.0：這個人還在走、或剛落地不到 0.4 秒（事件視窗要等）
+  busy(pid) {
+    const h = this.heroes.get(pid);
+    if (!h || !this.squares) return false;
+    return !!(h.mv || h.queue.length || performance.now() - (h.landMs || 0) < 400);
+  }
+
+  // ---------- 跟隨按鈕、小地圖、拖曳 ----------
+  makeUi() {
+    const ui = this.ui = document.createElement('div'); ui.className = 'b3-ui';
+    ui.innerHTML = `<button type="button" class="b3-follow" title="鏡頭跟著角色（拖曳地圖就會變成自由視角）">📍 跟隨</button>
+      <div class="b3-mini"><canvas></canvas><button type="button" class="b3-mini-x" title="收起小地圖">－</button></div>
+      <button type="button" class="b3-mini-open" title="打開小地圖">🗺 小地圖</button>`;
+    this.host.append(ui);
+    this.followBtn = ui.querySelector('.b3-follow');
+    this.mini = ui.querySelector('.b3-mini'); this.miniCv = this.mini.querySelector('canvas');
+    let shut = false; try { shut = localStorage.getItem('foolsparty.minimap') === '0'; } catch { /* */ }
+    this.setMini(!shut);
+    const stop = e => e.stopPropagation();
+    ui.addEventListener('click', e => {
+      stop(e);
+      if (e.target.closest('.b3-follow')) this.setFree(false);
+      else if (e.target.closest('.b3-mini-x')) this.setMini(false);
+      else if (e.target.closest('.b3-mini-open')) this.setMini(true);
+    });
+    // 拖大地圖：抓住地面拖（移動超過 5 點才算拖，才變自由）
+    this.downH = e => {
+      if (this.drag || (e.button !== undefined && e.button !== 0)) return;
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, g0: this.groundAt(e.clientX, e.clientY) };
+      try { this.canvas.setPointerCapture(e.pointerId); } catch { /* */ }
+    };
+    this.moveH = e => {
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      if (!d.moved) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return; d.moved = true; this.setFree(true); this.canvas.classList.add('dragging'); }
+      const g1 = this.groundAt(e.clientX, e.clientY);
+      if (d.g0 && g1) { this.freeT.add(d.g0.sub(g1)); this.clampT(this.freeT); this.camT.copy(this.freeT); this.applyCam(); d.g0 = this.groundAt(e.clientX, e.clientY); }
+    };
+    this.upH = e => { if (this.drag?.id === e.pointerId) { this.drag = null; this.canvas.classList.remove('dragging'); } };
+    this.canvas.addEventListener('pointerdown', this.downH);
+    this.canvas.addEventListener('pointermove', this.moveH);
+    this.canvas.addEventListener('pointerup', this.upH);
+    this.canvas.addEventListener('pointercancel', this.upH);
+    // 點或拖小地圖：鏡頭移過去，變自由
+    const miniAt = e => {
+      if (!this.mm) return;
+      const r = this.miniCv.getBoundingClientRect(), m = this.mm;
+      if (!r.width || !r.height) return;
+      const x = (e.clientX - r.left) / r.width * m.w, y = (e.clientY - r.top) / r.height * m.h;
+      this.setFree(true);
+      this.freeT.set(m.x0 + (x - m.ox) / m.k, 0, m.z0 + (y - m.oy) / m.k); this.clampT(this.freeT);
+    };
+    this.miniCv.addEventListener('pointerdown', e => { e.stopPropagation(); this.miniDrag = e.pointerId; try { this.miniCv.setPointerCapture(e.pointerId); } catch { /* */ } miniAt(e); });
+    this.miniCv.addEventListener('pointermove', e => { if (this.miniDrag === e.pointerId) miniAt(e); });
+    const miniUp = e => { if (this.miniDrag === e.pointerId) this.miniDrag = null; };
+    this.miniCv.addEventListener('pointerup', miniUp); this.miniCv.addEventListener('pointercancel', miniUp);
+    this.miniCv.addEventListener('click', stop);
+  }
+  setFree(f) {
+    if (f && !this.free) this.freeT.copy(this.camT).setY(0);
+    this.free = f;
+    this.followBtn.classList.toggle('off', f);
+    this.followBtn.title = f ? '現在是自由視角，按一下讓鏡頭跟著角色' : '鏡頭跟著角色（拖曳地圖就會變成自由視角）';
+  }
+  setMini(on) {
+    this.miniOn = on;
+    this.mini.hidden = !on; this.ui.querySelector('.b3-mini-open').hidden = on;
+    try { localStorage.setItem('foolsparty.minimap', on ? '1' : '0'); } catch { /* */ }
+  }
+  clampT(v) { v.x = Math.max(X0 + 1, Math.min(X1 - 1, v.x)); v.z = Math.max(Z0, Math.min(Z1, v.z)); v.y = 0; return v; }
+  groundNdc(nx, ny) { this.ray.setFromCamera({ x: nx, y: ny }, this.camera); return this.ray.ray.intersectPlane(this.gplane, new THREE.Vector3()); }
+  groundAt(cx, cy) { const r = this.canvas.getBoundingClientRect(); if (!r.width || !r.height) return null; return this.groundNdc((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1)); }
+  applyCam() {
+    const cam = this.camera, pitch = .6;
+    cam.position.set(this.camT.x, this.camT.y + Math.sin(pitch) * this.camD, this.camT.z + Math.cos(pitch) * this.camD);
+    cam.lookAt(this.camT); cam.updateMatrixWorld();
+  }
+
+  // 小地圖：正上方看的路線、每格圖示、玩家圓點、鏡頭看到的範圍（梯形）
+  drawMini() {
+    if (!this.miniOn || !this.squares) return;
+    const cv = this.miniCv, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    const k0 = this.host.getBoundingClientRect().width / (this.host.clientWidth || 1) || 1;
+    const dpr = Math.min(3, (window.devicePixelRatio || 1) * k0);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const pad = 4, k = Math.min((W - pad * 2) / (X1 - X0), (H - pad * 2) / (Z1 - Z0));
+    const ox = (W - (X1 - X0) * k) / 2, oy = (H - (Z1 - Z0) * k) / 2;
+    this.mm = { w: W, h: H, k, ox, oy, x0: X0, z0: Z0 };
+    const mx = x => ox + (x - X0) * k, mz = z => oy + (z - Z0) * k;
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    // 地面
+    c.fillStyle = 'rgba(70, 96, 52, .55)'; c.fillRect(mx(X0), mz(Z0), (X1 - X0) * k, (Z1 - Z0) * k);
+    // 路
+    c.strokeStyle = 'rgba(255, 232, 176, .55)'; c.lineWidth = 2.5; c.lineJoin = 'round'; c.beginPath();
+    this.squares.forEach((s, i) => (i ? c.lineTo(mx(s.x), mz(s.z)) : c.moveTo(mx(s.x), mz(s.z)))); c.stroke();
+    // 鏡頭看到的範圍
+    const cs = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => this.groundNdc(a, b));
+    if (cs.every(Boolean)) {
+      c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
+      c.beginPath(); cs.forEach((p, i) => (i ? c.lineTo(mx(p.x), mz(p.z)) : c.moveTo(mx(p.x), mz(p.z)))); c.closePath();
+      c.fillStyle = 'rgba(255, 255, 255, .13)'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.stroke(); c.restore();
+    }
+    // 格子圖示
+    const pulse = .55 + Math.sin(this.t * 5) * .45;
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '9px sans-serif';
+    this.squares.forEach((s, i) => {
+      const x = mx(s.x), y = mz(s.z), ic = this.sqIcons[i];
+      c.fillStyle = ic?.bg || 'rgba(255, 244, 214, .92)';
+      c.beginPath(); c.arc(x, y, 5.2, 0, Math.PI * 2); c.fill();
+      if (this.targets[i]) { c.strokeStyle = `rgba(255, 215, 96, ${pulse})`; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.stroke(); }
+      if (ic?.g) c.fillText(ic.g, x, y + .5);
+    });
+    // 玩家
+    for (const hh of this.heroes.values()) {
+      const p = hh.mesh.position, sl = SLOT[hh.seat % 4];
+      const x = mx(p.x - sl[0]) + [-4.5, -1.5, 1.5, 4.5][hh.seat % 4], y = mz(p.z - sl[1]) - 7;
+      if (hh.p?.me) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.stroke(); }
+      c.fillStyle = hh.p?.color || '#fff'; c.strokeStyle = '#2a1a0a'; c.lineWidth = 1;
+      c.beginPath(); c.arc(x, y, 3.2, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
+  }
+
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
@@ -168,6 +297,7 @@ export class Board3D {
   // ---------- 換站：重做一塊小模型 ----------
   build(locId, path, seedN) {
     this.disposeWorld();
+    this.setFree(false); this.lastWalker = null;
     const th = THEMES[locId] || THEMES.village, gp = GRASS[locId] || GRASS.village;
     const rnd = seeded(seedN * 7919 + 17);
     const W = this.world = new THREE.Group(); this.scene.add(W);
@@ -386,6 +516,7 @@ export class Board3D {
     this.path.forEach((sq, i) => {
       const type = sq.type === 'event' && sq.lucky ? 'lucky' : sq.type;
       const glyph = ear && sq.type === 'event' && !sq.lucky ? emojiOf(sq) : null;
+      this.sqIcons[i] = sq.type === 'start' ? { g: '🚩' } : sq.type === 'goal' ? { g: '🏁' } : sq.type === 'shop' ? { g: '🛒' } : type === 'lucky' ? { g: '🍀' } : { g: glyph || '❓' };
       const m = this.sqMeshes[i].material[2];
       m.map?.dispose(); m.map = texOf(PX.squareTop(type, glyph)); m.needsUpdate = true;
     });
@@ -428,10 +559,13 @@ export class Board3D {
         const dir = p.pos > last ? 1 : -1;
         for (let k = last + dir; dir > 0 ? k <= p.pos : k >= p.pos; k += dir) h.queue.push(k);
         if (h.queue.length > 10) { h.queue = []; h.mv = null; h.shown = p.pos; this.placeHero(h); }
-        else { this.follow = h; this.followUntil = Infinity; }
+        if (p.me) this.setFree(false); // 自己的角色要走了：切回跟隨
       }
       if (!h.mv && !h.queue.length) this.placeHero(h);
     });
+    const myTurn = view.players.some(p => p.me && p.turn);
+    if (myTurn && !this.myTurnWas) this.setFree(false); // 輪到自己選點數：切回跟隨
+    this.myTurnWas = myTurn;
     for (const [pid, h] of this.heroes) if (!seen.has(pid)) { this.scene.remove(h.mesh, h.shadow); this.heroes.delete(pid); this.labels.get(pid)?.remove(); this.labels.delete(pid); }
     this.targets = view.targets || {};
     this.syncLabels();
@@ -466,18 +600,24 @@ export class Board3D {
     const dt = Math.min((now - this.last) / 1000, 1 / 15); this.last = now; this.t += dt;
     const T = this.t, cam = this.camera;
     this.anim.forEach(f => f(dt));
-    // 鏡頭：平常看整條路，有人在走就跟過去
+    // 鏡頭（v0.12.0）：固定近距離。跟隨：正在走的人 → 輪到選點數的人 → 自己；自由：停在拖到的地方
     const [w, h] = this.size, aspect = w / h;
     const hf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * aspect);
     const wideD = Math.min(40, Math.max(14, 15.2 / Math.tan(hf / 2)));
-    let goal = this.tmp.set(.2, 0, .6), dGoal = wideD;
-    const moving = [...this.heroes.values()].find(x => x.mv);
-    if (moving) { this.follow = moving; this.followUntil = now + 900; }
-    if (this.follow && now < this.followUntil && this.heroes.has(this.follow.pid)) { goal = this.follow.mesh.position.clone().setY(.4); dGoal = wideD * .6; }
-    this.camT.lerp(goal, 1 - Math.exp(-dt * 2.5)); this.camD += (dGoal - this.camD) * (1 - Math.exp(-dt * 2));
-    const pitch = .6;
-    cam.position.set(this.camT.x, this.camT.y + Math.sin(pitch) * this.camD, this.camT.z + Math.cos(pitch) * this.camD);
-    cam.lookAt(this.camT);
+    const dGoal = wideD * .6;
+    let goal;
+    if (this.free) goal = this.tmp.copy(this.freeT);
+    else {
+      const hs = [...this.heroes.values()];
+      const walker = hs.find(x => x.mv || x.queue.length);
+      if (walker) this.lastWalker = walker;
+      const lw = this.lastWalker && this.heroes.has(this.lastWalker.pid) && now - (this.lastWalker.landMs || 0) < 900 ? this.lastWalker : null;
+      const tgt = walker || lw || hs.find(x => x.p?.turn) || hs.find(x => x.p?.me) || hs[0];
+      goal = tgt ? this.tmp.copy(tgt.mesh.position).setY(.4) : this.tmp.set(.2, 0, .6);
+    }
+    if (!this.drag?.moved) this.camT.lerp(goal, 1 - Math.exp(-dt * 2.5));
+    this.camD += (dGoal - this.camD) * (1 - Math.exp(-dt * 2));
+    this.applyCam();
     const yaw = Math.atan2(cam.position.x - this.camT.x, cam.position.z - this.camT.z);
     this.billboards.forEach(b => { b.rotation.y = yaw; });
     // 角色
@@ -493,7 +633,7 @@ export class Board3D {
         const k = Math.min(mv.t, 1);
         m.position.lerpVectors(mv.from, end, k); m.position.y += Math.sin(k * Math.PI) * .35;
         this.setFrame(hh, 2 + ((T * 10) | 0) % 4);
-        if (mv.t >= 1) { hh.shown = mv.to; hh.mv = null; hh.landT = 0; if (!hh.queue.length) { const s = this.squares[hh.shown]; this.ring.position.set(s.x, s.y + .02, s.z); this.ringT = 0; } }
+        if (mv.t >= 1) { hh.shown = mv.to; hh.mv = null; hh.landT = 0; hh.landMs = performance.now(); if (!hh.queue.length) { const s = this.squares[hh.shown]; this.ring.position.set(s.x, s.y + .02, s.z); this.ringT = 0; } }
       } else this.setFrame(hh, ((T + hh.phase) * 2 | 0) % 2);
       hh.landT += dt;
       const sq = hh.landT < .15 ? 1 - Math.sin(hh.landT / .15 * Math.PI) * .12 : 1;
@@ -513,10 +653,11 @@ export class Board3D {
     // 景深對焦：跟著鏡頭目標
     this.tmp.copy(this.camT).project(cam);
     const fy = (this.tmp.y + 1) / 2, qb = Q.blur * this.renderer.getPixelRatio();
-    const band = this.camD < wideD * .8 ? .1 : .2;
+    const band = .1;
     [this.blurH, this.blurV].forEach(pp => { pp.uniforms.uFocus.value += (fy - pp.uniforms.uFocus.value) * .1; pp.uniforms.uMax.value = qb; pp.uniforms.uBand.value = band; });
     this.composer.render(dt);
     this.placeLabels();
+    this.drawMini();
     this.fpsN++; this.fpsT += dt;
     if (this.fpsT > 1) { this.onFps?.(this.fpsN / this.fpsT); this.fpsN = 0; this.fpsT = 0; }
   }
@@ -532,6 +673,7 @@ export class Board3D {
   dispose() {
     this.stop(); this.ro.disconnect();
     this.canvas.removeEventListener('webglcontextlost', this.lostH);
+    this.ui.remove();
     this.disposeWorld();
     this.composer.dispose?.();
     this.renderer.dispose();

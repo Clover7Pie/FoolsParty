@@ -35,6 +35,8 @@ export class GameView {
     this.sceneShown = new Set(); // 輪到自己選點數時自動收起，但玩家又打開的事件
     this.pickedEv = null; // 同時模式有好幾個事件時，玩家點選要看的那個
     this.peek = null; // 點頭像看完整能力
+    this.t2 = new Map(); this.t2Key = null; // v0.12.0：2D 棋子一格一格跳（pid → 顯示位置、還要走的格子）
+    this.evSeen = new Map(); this.popHold = null; // v0.12.0：事件視窗等踩到的人落地
     root.innerHTML = `<div class="game">
       <header class="g-top"></header>
       <div class="g-main">
@@ -116,6 +118,8 @@ export class GameView {
       t.firstElementChild.style.width = `${Math.min(100, (left / +t.dataset.total) * 100)}%`;
       t.lastElementChild.textContent = `${Math.ceil(left / 1000)}`;
     }
+    if (this.t2Step()) this.place2d();
+    if (this.popHold != null && this.g) { const ev = this.g.events.find(e => e.id === this.popHold); if (!ev || !this.popWaiting(ev)) { this.popHold = null; this.update(); } }
     const cd = this.root.querySelector('.pg-body [data-countdown]');
     if (cd) {
       const n = Math.max(1, Math.ceil((+cd.dataset.countdown - now) / 1000));
@@ -263,6 +267,7 @@ export class GameView {
     const board = this.set('.board', cells);
     board.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
     if (this.b3) {
+      this.t2.clear(); this.t2Key = null;
       const cur = g.phase === 'pick' && g.pick ? g.pick.order[g.pick.idx] : null;
       const end = g.phase === 'final' || g.phase === 'ending';
       this.b3.update({
@@ -276,8 +281,43 @@ export class GameView {
       });
       return;
     }
-    // 棋子
-    const tokens = this.el('.tokens');
+    // 棋子（v0.12.0：一格一格跳，跟 3D 一樣一格約 0.34 秒）
+    const key = `${g.stopNo}|${g.phase === 'final' || g.phase === 'ending' ? 'f' : g.stop.locId}`;
+    if (key !== this.t2Key) { this.t2Key = key; this.t2.clear(); }
+    for (const p of g.players) {
+      let st = this.t2.get(p.pid);
+      if (!st) { st = { shown: p.pos, queue: [], next: 0, landAt: 0 }; this.t2.set(p.pid, st); }
+      const last = st.queue.length ? st.queue[st.queue.length - 1] : st.shown;
+      if (p.pos !== last) {
+        const dir = p.pos > last ? 1 : -1;
+        for (let k = last + dir; dir > 0 ? k <= p.pos : k >= p.pos; k += dir) st.queue.push(k);
+        if (st.queue.length > 10) { st.queue = []; st.shown = p.pos; }
+      }
+    }
+    for (const pid of [...this.t2.keys()]) if (!g.players.some(p => p.pid === pid)) this.t2.delete(pid);
+    this.t2Step();
+    this.place2d();
+  }
+
+  // 2D 棋子往前走一格（時間到才走）；有走就回傳 true
+  t2Step() {
+    if (this.b3 || !this.t2.size) return false;
+    const now = performance.now();
+    let moved = false;
+    for (const [pid, st] of this.t2) {
+      if (!st.queue.length || now < st.next) continue;
+      st.shown = st.queue.shift(); st.next = now + 340; moved = true;
+      if (!st.queue.length) st.landAt = now + 320;
+      const t = this.el('.tokens')?.querySelector(`[data-pid="${pid}"]`);
+      if (t) { t.classList.remove('hop'); void t.offsetWidth; t.classList.add('hop'); }
+    }
+    return moved;
+  }
+
+  place2d() {
+    const g = this.g;
+    if (!g || this.b3) return;
+    const tokens = this.el('.tokens'), board = this.el('.board');
     for (const p of g.players) {
       let t = tokens.querySelector(`[data-pid="${p.pid}"]`);
       if (!t) { t = h(`<div class="token" data-pid="${p.pid}" title="${esc(p.name)}"></div>`); tokens.append(t); }
@@ -285,14 +325,26 @@ export class GameView {
       // 電腦隊友的名字都是「電腦○○」，棋子上改寫第三個字才分得出來
       t.textContent = p.isAI && p.name.startsWith('電腦') && p.name.length > 2 ? p.name.slice(2, 3) : p.name.slice(0, 1);
       t.classList.toggle('me', p.pid === this.s.myPid);
-      const sq = board.querySelector(`[data-i="${p.pos}"]`);
+      const at = this.t2.get(p.pid)?.shown ?? p.pos;
+      const sq = board.querySelector(`[data-i="${at}"]`);
       if (sq) {
-        const same = g.players.filter(q => q.pos === p.pos);
+        const same = g.players.filter(q => (this.t2.get(q.pid)?.shown ?? q.pos) === at);
         const k = same.indexOf(p);
         t.style.left = `${sq.offsetLeft + 3 + (k % 2) * 18}px`;
         t.style.top = `${sq.offsetTop + sq.offsetHeight - 21 - Math.floor(k / 2) * 14}px`;
       }
     }
+  }
+
+  // v0.12.0：事件的主人還在走（或剛落地不到 0.4 秒）就先不彈事件視窗；最多等 6 秒以防萬一
+  popWaiting(ev) {
+    if (ev.owner == null) return false;
+    const now = performance.now();
+    if (!this.evSeen.has(ev.id)) this.evSeen.set(ev.id, now);
+    if (now - this.evSeen.get(ev.id) > 6000) return false;
+    if (this.b3) return this.b3.busy(ev.owner);
+    const st = this.t2.get(ev.owner);
+    return !!(st && (st.queue.length || now < st.landAt + 400));
   }
 
   // 四角頭像：照座位順序放在場地四個角落，點一下看完整能力
@@ -556,9 +608,11 @@ export class GameView {
     const ev = this.featuredEvent(g);
     if (!ev) {
       pop.classList.remove('show'); tab.classList.remove('show'); this.cache.delete('jtray');
-      this.pickedEv = null;
+      this.pickedEv = null; this.popHold = null;
       return;
     }
+    if (this.popWaiting(ev)) { pop.classList.remove('show'); tab.classList.remove('show'); this.popHold = ev.id; return; }
+    this.popHold = null;
     const pk = g.pick;
     const myPickTurn = g.phase === 'pick' && pk && pk.order[pk.idx] === this.s.myPid && g.turnMode === 'simul';
     // v0.8.0：只有電腦隊友的事件先收起來，不蓋住棋盤（上面的按鈕可以打開來看）
