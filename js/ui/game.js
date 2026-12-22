@@ -129,9 +129,9 @@ export class GameView {
     const gt = g.gate;
     if (!gt) return '';
     const waiting = g.players.filter(p => !p.isAI && !gt.ok[p.pid]);
-    if (this.me && !this.me.isAI && !gt.ok[this.s.myPid] && this.me.growth?.length && gt.kind === 'stopEnd') return `<div class="muted gate-wait">先選完上面的成長擲骰</div>`;
-    if (this.me && !this.me.isAI && !gt.ok[this.s.myPid]) return `<div class="gate-row"><button class="primary big-btn" data-ok="${gt.id}">${label}</button></div>`;
-    return `<div class="muted gate-wait">${waiting.length ? `等 ${waiting.map(p => this.tag(p.pid)).join('')} 按下去…` : '馬上開始…'}</div>`;
+    if (this.me && !this.me.isAI && !gt.ok[this.s.myPid] && this.me.growth?.length && gt.kind === 'stopEnd') return `<div class="muted gate-wait tail">先選完上面的成長擲骰</div>`;
+    if (this.me && !this.me.isAI && !gt.ok[this.s.myPid]) return `<div class="gate-row tail"><button class="primary big-btn" data-ok="${gt.id}">${label}</button></div>`;
+    return `<div class="muted gate-wait tail">${waiting.length ? `等 ${waiting.map(p => this.tag(p.pid)).join('')} 按下去…` : '馬上開始…'}</div>`;
   }
   gateMine(g) { return !!(g.gate && this.me && !this.me.isAI && !g.gate.ok[this.s.myPid]); }
 
@@ -562,8 +562,8 @@ export class GameView {
           return btn + `<button class="pick-btn scout" data-pick="${v}" data-short="1" data-hl="${v}"><b class="pv">${v}</b><span>💨 踩點：第 ${to} 格是壞事，改停第 ${to - 1} 格 ${w2}</span>
             <small>${CSKILLS.c_scout.emoji} 踩點・骰數 ${countFor(g, me.pid, v)}${pullsFor(g, me.pid, v).length ? ` · 會拉到 ${pullsFor(g, me.pid, v).map(pid => esc(P(g, pid).name)).join('、')}` : ''}</small></button>`;
         }).join('');
-        blocks.push(`<div class="box-say">輪到你了！選一顆自己的骰子走（沒有限時）</div>`);
-        if (me.fainted) blocks.push('<div class="box-line">💫 你昏倒了，這次不管選幾點都只能被拖著走 1 格，走完會醒來（體力回到一半）</div>');
+        // 只留一行，點數按鈕才放得進同一頁
+        blocks.push(`<div class="box-say">${me.fainted ? '💫 你昏倒了：選幾點都只走 1 格，走完醒來，體力回到一半' : '輪到你了！選一顆自己的骰子走（沒有限時）'}</div>`);
         blocks.push(`<div class="pick-btns">${btns}</div>`);
         const tools = this.pickTools(g);
         if (tools) blocks.push(tools);
@@ -903,10 +903,10 @@ export class GameView {
   // 「知道了」：每一頁結果下面都有，不想看別人的可以直接按
   ackBlock(g, ev, mine) {
     const humans = ev.parts.filter(pt => !P(g, pt.pid).isAI);
-    if (mine && !this.me.isAI && !mine.ack) return `<div class="ev-ack"><button class="primary" data-ack="${ev.id}">知道了</button></div>`;
+    if (mine && !this.me.isAI && !mine.ack) return `<div class="ev-ack tail"><button class="primary" data-ack="${ev.id}">知道了</button></div>`;
     if (humans.length) {
       const left = humans.filter(pt => !pt.ack);
-      return left.length ? `<div class="ev-ack muted">等 ${left.map(pt => this.tag(pt.pid)).join('')} 看完…</div>` : '';
+      return left.length ? `<div class="ev-ack muted tail">等 ${left.map(pt => this.tag(pt.pid)).join('')} 看完…</div>` : '';
     }
     return '';
   }
@@ -947,8 +947,8 @@ export class GameView {
       const used = brewCost(meP).map(u => POTIONS[u.id].name).join('＋');
       extra.push(`<div class="choice"><div class="choice-t">🧴 調藥：用掉 ${esc(used)}，換 1 瓶</div><div class="pots">${Object.entries(POTIONS).map(([id, pd]) => `<button class="small" data-brew="${id}" data-eid="${ev.id}">${pd.emoji}${esc(pd.name)}</button>`).join('')}</div></div>`);
     }
-    const tail = canShop ? `<div class="choice"><button class="primary" data-shopdone="${ev.id}">逛完了</button> <small>你有 💰${meP.coins}</small></div>`
-      : ev.stage === 'shop' && mine ? '<div class="ev-wait">你逛完了，等其他人…</div>' : '';
+    const tail = canShop ? `<div class="choice tail"><button class="primary" data-shopdone="${ev.id}">逛完了</button> <small>你有 💰${meP.coins}</small></div>`
+      : ev.stage === 'shop' && mine ? '<div class="ev-wait tail">你逛完了，等其他人…</div>' : '';
     return [{ id: 'shop', blocks: [...head, ...items, ...extra, tail], gate: canShop }];
   }
 
@@ -1078,7 +1078,7 @@ export class GameView {
       key: 'ending', cls: 'wide ending', secs: [
         { id: 'world', blocks: [`<h1>${esc(e.world.title)}</h1>`, `<p>${esc(e.world.text)}</p>`, `<p class="muted">最後一戰得分 ${e.score}。旅途中暗中變化的勢力（括號是跟出發時比）：</p>`, `<div class="fx-list">${fx}</div>`] },
         { id: 'people', blocks: rows },
-        { id: 'end', blocks: [reb, `<div class="end-btns">${btns}</div>`] },
+        { id: 'end', blocks: [reb, `<div class="end-btns tail">${btns}</div>`] },
       ],
     };
   }

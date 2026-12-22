@@ -970,3 +970,9 @@ button.info-b { font: inherit; color: inherit; cursor: pointer; box-shadow: none
 .choice .pots button.pot.none { margin-left: auto; }
 .info-line { font-size: 17px; line-height: 1.45; margin: 8px 0 0; }
 .info-modal .ov-card.info-card.rule { max-width: 560px; }
+
+/* v0.13.2：只剩按鈕的頁不另外開一頁，按鈕放在前一頁的右上角，字繞開它 */
+.pg-side { float: right; margin: 0 0 2px 12px; position: relative; z-index: 1; }
+.pg-side > * { margin: 0; }
+.pg-page > .pg-side + *, .pop-pager .pg-page > .pg-side + *, .g-box .pg-page > .pg-side + * { margin-top: 0; }
+.g-box .box-say { line-height: 1.25; }

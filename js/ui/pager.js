@@ -6,6 +6,23 @@
 // fit: 'fixed' → 外框高度固定（事件彈窗、訊息框），內容照外框高度分頁。
 //      'auto'  → 外框高度跟著內容，但最多 maxH（中間跳出的卡片）。
 
+// tail：一段最後只有按鈕（或「等誰…」）的區塊，不會自己佔一頁（v0.13.2）
+const isTail = html => /^<div class="[^"]*\btail\b/.test(html);
+const TAIL_GROW = 60; // 高度跟著內容的卡片，為了收尾按鈕最多可以再長高多少
+
+// 把「劇情＋每個人的變化」那塊從第 n 個人後面切成兩塊（-1：只切下最後一個人）
+function splitRows(html, n) {
+  if (!html.startsWith('<div class="er-grp')) return null;
+  const t = document.createElement('div');
+  t.innerHTML = html;
+  const a = t.firstElementChild, rows = [...a.children].filter(x => x.classList.contains('er-c-row'));
+  const at = n < 0 ? rows.length + n : n;
+  if (at < 1 || at >= rows.length) return null;
+  const b = a.cloneNode(false);
+  b.append(...rows.slice(at));
+  return [a.outerHTML, b.outerHTML];
+}
+
 const DWELL = 2500; // 停在最後一頁超過這麼久，有新內容就自動翻過去
 
 export class Pager {
@@ -60,6 +77,11 @@ export class Pager {
         const gi = this.pages.findIndex(p => p.gate);
         i = gi >= 0 ? gi : Math.min(this.idx, this.pages.length - 1);
       }
+      // 正在選的那頁重排後往後移（例如算式變成兩行）：跟著按鈕走
+      if (old.gate && !this.pages[i]?.gate) {
+        const gi = this.pages.findIndex(p => p.gate && this.has(p, tail.sec));
+        if (gi >= 0) i = gi;
+      }
       this.idx = Math.max(0, i);
       // 停在最後一頁一陣子了，後面又多了新的段落：自動翻過去
       const oldSecs = new Set(old.parts.map(q => q.sec));
@@ -84,32 +106,63 @@ export class Pager {
     const m = this.measure;
     m.style.width = `${w}px`; m.style.height = `${hgt}px`;
     m.innerHTML = '';
-    let cur = [], parts = [], gate = false;
-    const flush = () => {
-      if (cur.length) pages.push({ sec: parts[0].sec, k: parts[0].k, parts, html: cur.join(''), gate });
-      cur = []; parts = []; gate = false; m.innerHTML = '';
+    // cur：這頁的區塊 [{ s: 段落, html }]；side：放到這頁右上角的收尾按鈕
+    let cur = [], side = '';
+    const draw = (list, sd) => { m.innerHTML = (sd ? `<div class="pg-side">${sd}</div>` : '') + list.map(x => x.html).join(''); return m.scrollHeight; };
+    const isHead = x => /^<div class="sec-t"/.test(x.html);
+    const flush = (gate = false) => {
+      if (cur.length) {
+        const parts = [];
+        for (const x of cur) if (parts[parts.length - 1]?.sec !== x.s.id) parts.push({ sec: x.s.id, k: pages.filter(p => p.parts.some(q => q.sec === x.s.id)).length });
+        pages.push({ sec: parts[0].sec, k: parts[0].k, parts, html: (side ? `<div class="pg-side">${side}</div>` : '') + cur.map(x => x.html).join(''), gate });
+      }
+      cur = []; side = ''; m.innerHTML = '';
     };
     for (const s of sections) {
-      let k = 0, started = false, at = 0; // at：這段在這頁的第一塊是 cur 的第幾個
-      for (const b of s.blocks.filter(Boolean)) {
+      const bs = s.blocks.filter(Boolean);
+      for (let i = 0; i < bs.length; i++) {
+        const b = bs[i];
         m.insertAdjacentHTML('beforeend', b);
-        if (m.scrollHeight > hgt + 1 && cur.length) {
-          // 小標題不留在頁尾：跟著下一塊一起換頁
-          const last = cur.length - 1;
-          const head = started && last > 0 && last >= at && /^<div class="sec-t"/.test(cur[last]) ? cur.pop() : null;
-          const onlyHead = head && last === at; // 這段在舊頁上只剩小標題
-          if (onlyHead) parts.pop();
-          flush();
-          m.innerHTML = (head || '') + b;
-          if (started && !onlyHead) k++;
-          started = false;
-          if (head) { parts.push({ sec: s.id, k }); started = true; at = 0; cur.push(head); }
+        const over = m.scrollHeight - hgt - 1;
+        const it = { s, html: b };
+        if (over <= 0) { cur.push(it); continue; }
+        if (cur.length && isTail(b)) {
+          // 卡片的高度跟著內容：長高一點就放得下
+          if (this.fit === 'auto' && over <= TAIL_GROW) { cur.push(it); continue; }
+          // 外框高度固定：放到這頁的右上角（就是它自己一頁時的位置），字會繞開它
+          if (this.fit === 'fixed' && !side && draw(cur, b) <= hgt + 1) { side = b; continue; }
+          // 還是放不下：把這頁最後一塊內容（連同它的小標題）一起帶到下一頁，按鈕旁邊一定有內容
+          let n = cur.length - 1;
+          if (n > 0 && isHead(cur[n - 1])) n--;
+          if (n > 0 && draw([...cur.slice(n), it]) <= hgt + 1) {
+            const carry = cur.slice(n);
+            cur = cur.slice(0, n); flush();
+            cur = [...carry, it]; draw(cur);
+            continue;
+          }
+          // 整頁就是一大塊：把它的最後一個人帶過去
+          const two = splitRows(cur[cur.length - 1].html, -1);
+          if (two) {
+            const cs = cur.pop().s;
+            cur.push({ s: cs, html: two[0] }); flush();
+            cur = [{ s: cs, html: two[1] }, it]; draw(cur);
+            continue;
+          }
         }
-        if (!started) { parts.push({ sec: s.id, k }); started = true; at = cur.length; }
-        cur.push(b);
+        // 小標題不留在頁尾：跟著下一塊一起換頁
+        const last = cur.length - 1;
+        const head = last >= 0 && cur[last].s === s && isHead(cur[last]) ? cur.pop() : null;
+        flush();
+        if (head) cur = [head];
+        if (draw([...cur, it]) <= hgt + 1) { cur.push(it); continue; }
+        // 自己一頁也放不下（很多人、每人好幾行）：照人拆開，剩下的接在後面
+        let two = null;
+        for (let n = 1, t; (t = splitRows(b, n)); n++) { if (draw([...cur, { html: t[0] }]) > hgt + 1) break; two = t; }
+        if (two) { cur.push({ s, html: two[0] }); bs.splice(i + 1, 0, two[1]); } else cur.push(it);
+        draw(cur);
       }
       // brk：這段結束後換頁（技能手冊一頁一類）
-      if ((s.gate || s.brk) && started) { gate = !!s.gate; flush(); }
+      if ((s.gate || s.brk) && bs.length) flush(!!s.gate);
     }
     flush();
     return pages;
