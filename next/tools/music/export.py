@@ -1,6 +1,6 @@
 # 輸出：全部音樂、短曲、環境音、音效 → next/assets/audio/*.mp3 ＋ js/audio-data.js（循環點、音效位置、長度）
 import sys, json, time; from tracks import *
-OUT = os.environ.get('OUT', '/home/claude/foolsparty/next/assets/audio'); DATA = os.environ.get('DATA', '/home/claude/foolsparty/next/js/audio-data.js'); J = 'out/manifest.json'; os.makedirs('out', exist_ok=True)
+OUT = os.environ.get('OUT', './foolsparty/next/assets/audio'); DATA = os.environ.get('DATA', './foolsparty/next/js/audio-data.js'); J = 'out/manifest.json'; os.makedirs('out', exist_ok=True)
 UI_ = ['ui_move', 'ui_ok', 'ui_ok2', 'ui_cancel', 'page', 'page2', 'ui_open', 'ui_close', 'ui_err', 'dice1', 'dice2', 'dice3', 'dice4', 'dice5', 'dice6', 'dice_shake', 'dice_throw', 'dice_settle', 'turn', 'tick', 'go', 'good', 'great', 'bad', 'awful', 'pop', 'coin1', 'coin2', 'coin3', 'grass1', 'grass2', 'grass3', 'grass4', 'stone1', 'stone2', 'stone3', 'stone4', 'plank1', 'plank2']
 _k = np.arange(200); MARK = round(.1 + float(np.argmax(np.abs(np.hanning(200) * np.sin(_k / 200 * np.pi * 8)))) / SR, 6)
 def main(names):

@@ -1,6 +1,6 @@
 # 成品體檢：響度、峰值、單聲道損失、接縫、直流、尖銳共振、mp3 解回來的差異
 import sys, json; from mix import *
-M = json.load(open('out/manifest.json')); O = '/home/claude/foolsparty/next/assets/audio/'
+M = json.load(open('out/manifest.json')); O = './foolsparty/next/assets/audio/'
 for n in sys.argv[1:] or list(M['music']) + ['st-' + k for k in M['sting']] + ['amb-' + k for k in M['amb']]:
     f = O + n + '.mp3'; w = f'/tmp/qa.wav'; subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f, w]); y, _ = sf.read(w); m = y.mean(1); L = lufs(y); LM = lufs(np.stack([m, m], 1)); r = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', f, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr; g = re.findall(r'I:\s+(-?[\d.]+) LUFS', r)[-1]; lra = re.findall(r'LRA:\s+([\d.]+)', r)[-1]; tp = re.findall(r'Peak:\s+(-?[\d.]+)', r)[-1]
     lp_ = M['music'].get(n) or M['amb'].get(n[4:]); seam = ''

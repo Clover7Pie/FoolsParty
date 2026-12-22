@@ -2,8 +2,8 @@
 import os, re, glob, pickle, zlib, numpy as np, soundfile as sf, scipy.signal as ss, subprocess
 from numba import njit
 SR = 44100
-ROOT = os.environ.get('SMP', '/home/claude/lab/samples'); SFD = os.environ.get('SFD', '/home/claude/lab/sf/node_modules')
-CACHE = os.environ.get('SMPCACHE', '/home/claude/lab/music/cache'); os.makedirs(CACHE, exist_ok=True)
+ROOT = os.environ.get('SMP', './samples'); SFD = os.environ.get('SFD', './sf/node_modules')
+CACHE = os.environ.get('SMPCACHE', './music/cache'); os.makedirs(CACHE, exist_ok=True)
 V, C = ROOT + '/VSCO-2-CE/', ROOT + '/VCSL/'
 PC = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 def midi(n):
