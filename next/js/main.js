@@ -1,11 +1,13 @@
 import { VERSION } from './version.js';
-import { GAME_NAME, COLORS, RULES } from './data.js';
-import { store, randomAnimal, esc, nameTag, nameSuffixes, copyText, toast, h, CODE_CHARS } from './util.js';
-import { settings, applySettings, unlock, play } from './audio.js';
+import { COLORS, RULES } from './data.js';
+import { store, randomAnimal, nameTag, nameSuffixes, copyText, toast, h } from './util.js';
+import { unlock, play } from './audio.js';
 import { LocalSession, HostSession, GuestSession, versionAdvice } from './session.js';
-import { nameInput, colorPicker, charPanel, chatBox, loadChar, saveChar, bindInfo } from './ui/widgets.js';
+import { loadChar, bindInfo } from './ui/widgets.js';
+import { initIcons, iconTexture } from './ui/icons.js';
+import { titleView, createView, roomView } from './ui/lobby.js';
 import { GameView } from './ui/game.js';
-import { Pager } from './ui/pager.js';
+import { makeHero } from './world/actors.js';
 import { World } from './world/world.js';
 
 const root = document.getElementById('app');
@@ -17,7 +19,7 @@ export const STAGE_W = 960, STAGE_H = 540;
 function fitStage() {
   const s = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H) || 1;
   window.__stageScale = s;
-  root.style.setProperty('--s', s);
+  document.documentElement.style.setProperty('--s', s);
   root.style.width = `${window.innerWidth / s}px`; root.style.height = `${window.innerHeight / s}px`;
 }
 fitStage();
@@ -32,6 +34,7 @@ const me = {
 const saveMe = () => store.set('me', { name: me.name, color: me.color });
 saveMe();
 
+initIcons();
 bindInfo(); // 藥水、遺物、技能點一下看說明
 document.addEventListener('pointerdown', () => unlock(), { once: true });
 document.addEventListener('keydown', () => unlock(), { once: true });
@@ -44,6 +47,7 @@ const world = World.supported() ? new World(document.getElementById('world'), {
   quality: gfx === 'auto' ? store.get('gfxAuto') || (touch ? 'low' : 'mid') : gfx,
   onLost: () => toast('3D 畫面被裝置中斷了，請重新整理', 6000), onFps: f => app.onFps(f),
 }) : null;
+if (world) world.iconTexture = iconTexture;
 
 const app = {
   world, fps: [],
@@ -56,7 +60,7 @@ const app = {
     const q = avg < 28 ? 'low' : avg >= 55 ? 'high' : 'mid'; store.set('gfxAuto', q); if (q !== world.q) world.setQuality(q);
   },
   setGfx(v) { gfx = v; store.set('gfx', v); if (v === 'auto') { store.del('gfxAuto'); this.fps = []; } world.setQuality(v === 'auto' ? (touch ? 'low' : 'mid') : v); },
-  session: null, view: null, screen: null, fromMulti: false, roomParts: null,
+  session: null, view: null, screen: null, fromMulti: false, roomV: null, staged: false, hero: null, heroKey: null,
 
   nameOf(pid, fallbackName, fallbackColor) {
     const s = this.session;
@@ -69,66 +73,42 @@ const app = {
   },
 
   clear() {
+    this.titleHero(null);
     this.view?.destroy?.(); this.view = null;
-    this.roomParts = null;
-    clearInterval(this.roomTimer);
+    this.roomV?.destroy(); this.roomV = null;
     cursorsEl.innerHTML = '';
     root.innerHTML = '';
   },
 
-  header() {
-    const el = h(`<header class="app-head"><h1>${GAME_NAME} <small>${VERSION}</small></h1><div class="settings">
-      <button class="small" data-howto>📖 怎麼玩</button>
-      <button class="small" data-full>⛶ 全螢幕</button>
-      <label title="背景音樂"><input type="checkbox" data-set="music" ${settings.music ? 'checked' : ''}> 🎵 音樂</label>
-      <label title="音效"><input type="checkbox" data-set="sfx" ${settings.sfx ? 'checked' : ''}> 🔊 音效</label></div></header>`);
-    el.addEventListener('change', e => { const k = e.target.dataset.set; if (k) { settings[k] = e.target.checked; applySettings(); unlock(); } });
-    el.querySelector('[data-howto]').addEventListener('click', () => { play('click'); showHowto(); });
-    el.querySelector('[data-full]').addEventListener('click', () => { play('click'); toggleFullscreen(); });
-    return el;
-  },
-
-  // ---------------- 大廳 ----------------
+  // ---------------- 標題、創角色 ----------------
   showLobby(msg) {
-    this.clear();
-    this.screen = 'lobby';
-    this.fromMulti = false;
-    const el = h(`<div class="lobby"></div>`);
-    el.append(this.header());
-    // 排成一頁：左邊 ID 和開始按鈕、右邊創角色
-    const top = h(`<div class="lobby-col"><div class="panel id-box"><h3>遊戲 ID</h3></div>
-      <div class="panel lobby-btns">
-        <button class="primary big" data-a="solo">單人開始遊戲</button>
-        <button class="big" data-a="host">創建房間（房主）</button>
-        <div class="join"><input class="code-input" maxlength="6" placeholder="邀請碼" autocomplete="off" spellcheck="false"><button class="big" data-a="join">加入房間（訪客）</button></div>
-        <div class="lobby-msg">${esc(msg || '')}</div>
-      </div></div>`);
-    const idBox = top.querySelector('.id-box');
-    idBox.append(nameInput(me.name, v => { me.name = v; saveMe(); }));
-    const cp = () => colorPicker(me.color, [], c => { me.color = c; saveMe(); idBox.querySelector('.colors').replaceWith(cp()); });
-    idBox.append(cp());
-    const grid = h(`<div class="lobby-grid"></div>`);
-    grid.append(top, charPanel(me.char, c => { me.char = c; }));
-    el.append(grid);
-    root.append(el);
-    const codeIn = top.querySelector('.code-input');
-    codeIn.value = store.get('lastCode', '') || '';
-    let composing = false;
-    codeIn.addEventListener('compositionstart', () => { composing = true; });
-    codeIn.addEventListener('compositionend', () => { composing = false; codeIn.value = clean(codeIn.value); });
-    const clean = v => v.toUpperCase().split('').filter(ch => CODE_CHARS.includes(ch) || /[A-Z0-9]/.test(ch)).join('').slice(0, 6);
-    codeIn.addEventListener('input', () => { if (!composing) codeIn.value = clean(codeIn.value); });
-    codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (composing || e.isComposing || e.keyCode === 229) return; this.joinRoom(codeIn.value); } });
-    top.addEventListener('click', e => {
-      const b = e.target.closest('button[data-a]'); if (!b) return;
-      play('click');
-      if (b.dataset.a === 'solo') this.startSolo();
-      if (b.dataset.a === 'host') this.createRoom();
-      if (b.dataset.a === 'join') this.joinRoom(codeIn.value);
-    });
+    this.cover(false); this.clear(); this.screen = 'lobby'; this.fromMulti = false; this.stage(true);
+    root.append(titleView(this, msg));
   },
-  lobbyMsg(t) { const m = root.querySelector('.lobby-msg'); if (m) m.textContent = t; },
-  busy(on) { for (const b of root.querySelectorAll('.lobby-btns button')) b.disabled = on; },
+  showCreate() {
+    this.clear(); this.screen = 'create'; this.stage(true);
+    root.append(createView(me, { onName: saveMe, onColor: saveMe, onDone: () => this.startSolo(), onBack: () => this.showLobby(), onHero: this.titleHero }));
+  },
+  // 標題畫面的 3D 村子
+  stage(on) { if (on === this.staged) return; this.staged = on; this.stageP = Promise.resolve(world?.showTitle?.(on)); world?.setSafeArea({}); if (!on) this.titleHero(null); },
+  // 創角色時站在村子裡的像素小人；look 是 null 就收掉，鏡頭回去慢慢逛
+  titleHero: async look => {
+    const key = look && JSON.stringify(look); if (key === app.heroKey) return; app.heroKey = key;
+    if (!look) { app.hero?.dispose(); app.hero = null; app.heroOn = false; world?.titleFocus?.(false); world?.setSafeArea({}); return; }
+    await app.stageP; if (app.heroKey !== key || !world?.titleSpot) return;
+    app.hero?.dispose(); const a = app.hero = makeHero(world, look); a.root.position.set(...world.titleSpot.pos); world.scene.add(a.root);
+    if (!app.heroOn) { app.heroOn = true; const wide = root.clientWidth - 444 - 516 > 170, top = wide ? 170 : 384, c = world.titleSpot.cam; c.dist0 ||= c.dist; c.dist = c.dist0 * Math.max(1, 270 / (root.clientHeight - top)); world.setSafeArea(wide ? { left: 516, right: 444, top } : { left: 280, right: 444, top }); world.titleFocus?.(true); } // 寬螢幕站在中間，窄的站在立繪下面
+    a.play('cheer').then(() => { if (app.hero === a) a.play('idle', { loop: true }); });
+  },
+  // 換場景的黑幕
+  cover(on) {
+    let c = document.getElementById('cover'); if (!c) { c = h('<div id="cover"></div>'); document.body.append(c); void c.offsetWidth; }
+    if (on) { c.classList.add('on'); return new Promise(r => setTimeout(r, 280)); }
+    return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { c.classList.remove('on'); r(); })));
+  },
+  lobbyMsg(t) { const m = root.querySelector('.lobby-msg'); if (m) m.textContent = t; else if (t) toast(t, 3500); },
+  busy(on) { for (const b of root.querySelectorAll('.t-menu button')) b.disabled = on; },
+  saveMe, toggleFullscreen,
 
   startSolo() {
     this.session?.leave?.();
@@ -188,7 +168,7 @@ const app = {
     s.on('start', () => { if (this.session === s && this.screen !== 'game') this.showGame(); });
     s.on('game', () => { if (this.session !== s) return; if (this.screen !== 'game') this.showGame(); else this.view?.update(); });
     s.on('back', () => { if (this.session === s && this.screen !== 'room') this.showRoom(); });
-    s.on('chat', () => { this.roomChat?.render(); this.view?.chat?.render(); play('pop'); });
+    s.on('chat', () => { this.roomV?.chat.render(); this.view?.onChat?.(); play('pop'); });
     s.on('cursor', (pid, x, y) => this.showCursor(pid, x, y));
     s.on('closed', () => { this.session = null; this.showLobby('房主關閉了房間。'); toast('房主關閉了房間'); });
     s.on('reconnecting', () => toast('連線中斷，正在重新連線…', 4000));
@@ -219,92 +199,15 @@ const app = {
 
   // ---------------- 房間 ----------------
   showRoom() {
-    const s = this.session;
-    this.clear();
-    this.screen = 'room';
-    const el = h(`<div class="room"></div>`);
-    el.append(this.header());
-    // 三欄排成一頁：左邊房間（邀請碼、玩家、準備）、中間自己的 ID 顏色和聊天、右邊創角色
-    const col = h(`<div class="lobby-col room-col"></div>`);
-    const col2 = h(`<div class="lobby-col room-col2"><section class="panel my-id"><div class="my-name"></div><div class="my-colors"></div></section></div>`);
-    const top = h(`<div class="room-top panel"><div class="code-box">邀請碼 <button class="code-btn big" data-copy>${s.room.code}</button><small>點一下複製</small></div>
-      <button class="small" data-a="exit">退出房間</button></div>`);
-    const main = h(`<div class="room-main"><section class="panel members"><h3>玩家</h3><div class="mlist"></div></section>
-      <section class="panel my"><div class="fill-ai"></div><button class="ready-btn big"></button></section></div>`);
-    const myM = () => s.room.members.find(m => m.pid === s.myPid);
-    col2.querySelector('.my-name').append(nameInput(myM()?.name || me.name, v => { me.name = v; saveMe(); s.setName(v); }));
-    this.roomChat = chatBox(s, (pid, name, color) => this.nameOf(pid, name, color));
-    col.append(top, main);
-    col2.append(this.roomChat.el);
-    const grid = h(`<div class="lobby-grid room-grid"></div>`);
-    grid.append(col, col2, charPanel(me.char, c => { me.char = c; s.setChar(c); }));
-    el.append(grid);
-    el.append(h(`<div class="room-cd"></div>`));
-    root.append(el);
-    // 同步一次自己的角色（可能在大廳改過）
-    s.setChar(me.char);
-
-    top.addEventListener('click', e => {
-      if (e.target.closest('[data-copy]')) copyText(s.room.code).then(() => toast('已複製邀請碼'));
-      if (e.target.closest('[data-a="exit"]')) { play('click'); this.leave(); }
-    });
-    main.querySelector('.ready-btn').addEventListener('click', () => {
-      const m = myM(); play('click'); s.setReady(!m?.ready);
-    });
-    main.querySelector('.fill-ai').addEventListener('change', e => {
-      if (e.target.matches('input[type=checkbox]')) s.setFillAI(e.target.checked);
-      if (e.target.matches('input[name=turnMode]')) s.setTurnMode(e.target.value);
-    });
-    this.roomParts = { el, main, col2 };
-    this.updateRoom();
-    // 滑鼠位置
-    let last = 0;
-    el.addEventListener('mousemove', e => {
-      const n = performance.now(); if (n - last < 60) return; last = n;
-      const r = root.getBoundingClientRect();
-      s.cursor((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-    });
-    // 倒數
-    let lastN = null;
-    this.roomTimer = setInterval(() => {
-      const cd = s.room?.countdown;
-      const box = el.querySelector('.room-cd');
-      if (!cd) { box.classList.remove('show'); lastN = null; return; }
-      const n = Math.max(1, Math.ceil((cd.endsAt - s.now()) / 1000));
-      box.classList.add('show');
-      if (n !== lastN) { lastN = n; box.innerHTML = `<div class="countdown">${n}</div><p>倒數中，按「取消準備」可以停下來</p>`; play('beep'); }
-    }, 50);
+    this.cover(false); this.clear(); this.screen = 'room'; this.stage(true);
+    this.roomV = roomView(this, me); root.append(this.roomV.el);
+    this.session.setChar(me.char); // 同步一次自己的角色（可能在大廳改過）
   },
-
   updateRoom() {
-    const s = this.session;
-    if (!this.roomParts || !s?.room) return;
-    const { main, col2 } = this.roomParts;
-    const r = s.room;
-    const sfx = nameSuffixes(r.members);
-    const members = r.members.slice().sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0) || a.joinOrder - b.joinOrder);
-    main.querySelector('.members h3').textContent = `玩家 ${r.members.length} / ${RULES.MAX_PLAYERS}`;
-    main.querySelector('.mlist').innerHTML = members.map(m => `<div class="mrow ${m.pid === s.myPid ? 'me' : ''}">
-      ${m.isHost ? '<span title="房主">👑</span>' : '<span></span>'}${nameTag(m.name, m.color, sfx[m.pid])}${m.pid === s.myPid ? '<small>（你）</small>' : ''}
-      <span class="rd ${m.ready ? 'ok' : ''}">${m.ready ? '準備' : '未準備'}</span></div>`).join('');
-    const myM = r.members.find(m => m.pid === s.myPid);
-    const taken = r.members.filter(m => m.pid !== s.myPid).map(m => m.color);
-    col2.querySelector('.my-colors').replaceChildren(colorPicker(myM?.color || me.color, taken, c => { me.color = c; saveMe(); s.setColor(c); }));
-    const fill = main.querySelector('.fill-ai');
-    const tm = r.turnMode === 'simul' ? 'simul' : 'turn';
-    const tmName = { turn: '輪流（一個人的事件結束才換下一個）', simul: '同時（事件可以同時進行）' };
-    const fillHtml = s.role === 'host'
-      ? `<label><input type="checkbox" ${r.fillAI ? 'checked' : ''} ${r.countdown ? 'disabled' : ''}> 不到 ${RULES.MAX_PLAYERS} 人時用電腦隊友補滿</label>
-        <div class="mode-pick">回合方式：${['turn', 'simul'].map(k => `<label><input type="radio" name="turnMode" value="${k}" ${tm === k ? 'checked' : ''} ${r.countdown ? 'disabled' : ''}> ${tmName[k]}</label>`).join('')}</div>`
-      : `<small>${r.fillAI ? `不到 ${RULES.MAX_PLAYERS} 人時會用電腦隊友補滿` : '不補電腦隊友'}</small><div class="mode-pick"><small>回合方式：${tmName[tm]}（房主設定）</small></div>`;
-    if (fill.innerHTML !== fillHtml) fill.innerHTML = fillHtml;
-    const rb = main.querySelector('.ready-btn');
-    rb.textContent = myM?.ready ? '按下取消準備' : '準備開始';
-    rb.classList.toggle('readied', !!myM?.ready);
-    rb.classList.toggle('primary', !myM?.ready);
-    this.roomChat?.render();
+    const s = this.session; if (!this.roomV || !s?.room) return;
+    this.roomV.update();
     // 移除已離開玩家的游標
-    for (const c of cursorsEl.children) if (!r.members.some(m => m.pid === c.dataset.pid)) c.remove();
+    for (const c of [...cursorsEl.children]) if (!s.room.members.some(m => m.pid === c.dataset.pid)) c.remove();
   },
 
   showCursor(pid, x, y) {
@@ -327,36 +230,13 @@ const app = {
   // ---------------- 遊戲 ----------------
   showGame() {
     this.clear();
-    this.screen = 'game';
-    this.view = new GameView(root, this.session, this);
+    this.screen = 'game'; const s = this.session;
+    // 蓋上黑幕再蓋地點（要一兩秒），蓋好才淡入
+    this.cover(true).then(() => { if (this.session !== s || this.screen !== 'game' || this.view) return; this.stage(false); this.view = new GameView(root, s, this); this.cover(false); });
   },
 };
 
 setInterval(() => { for (const c of [...cursorsEl.children]) if (Date.now() - +c.dataset.t > 6000) c.remove(); }, 2000);
-
-// 怎麼玩：按大廳右上角的按鈕才彈出來，字多就分頁
-const HOWTO = `<li>大家是一支<b>勇者團</b>，一起旅行到魔王出現、打完最後一戰，看會走到哪個結局。沒有輸贏。</li>
-    <li>先<b>選職業</b>：主打的能力 14、配對的能力 10、其他 6，再自由分配 12 點（每項最多 17）。戰士、騎士用力量打怪，法師、僧侶用智慧，遊俠、盜賊用敏捷。</li>
-    <li>每回合大家<b>一起擲骰</b>：每人從自己那一邊把 2 顆骰子丟上桌。桌上的 2 顆<b>共用骰</b>（金框）一直留著，被撞到才會翻成新點數。</li>
-    <li><b>落後的人先選</b>：從自己的骰子挑一個點數，走那麼多格，事件結束才換下一個人選。後面的人可以選一樣的點數。</li>
-    <li>別人的骰子裡也有你選的點數，就會被<b>拉進你的事件</b>。共用骰加自己骰子裡有幾顆這個點數，就是你的<b>骰數</b>，多 1 顆 +2。</li>
-    <li><b>判定</b>：大家在判定骰桌上一起丟 2 顆骰子，達成值 ＝ 2D6 ＋ 等級 ＋ 能力÷3 ＋ 骰數加成 ＋ 藥水，對目標值（12 ＋ 第幾站，後面幾站再多加一點）。超過 4 以上大成功、達到就成功、差 4 以內失敗、更低大失敗；6-6 一定大成功，1-1 一定大失敗。</li>
-    <li>丟完還能改：花<b>魔力</b>重丟其中 1 顆，或用每站一次的<b>命運變轉</b>把兩顆都翻到背面（1↔6、2↔5、3↔4）。</li>
-    <li>事件有三種：<b>挑戰</b>用指定能力；<b>戰鬥</b>每人照職業攻擊（目標值多 2），獎勵看全隊最好的結果，不是大成功的人都會受傷；<b>危機</b>用耐力、精神或靈巧躲。被拉進別人的壞事件只做危機判定。</li>
-    <li>事件給<b>經驗</b>和金幣，一場大約能升到 10 級。經驗夠了你的<b>頭像會發光</b>，點一下就升級：所有判定 +1，單數級主能力 +1、雙數級配對能力 +1，再丟 2 顆成長骰選一項 +1。輪到你選點數前、或別人的事件進行時都能點；選了點數就要等你的事件做完。</li>
-    <li>每個職業在 <b>3、5、7 級自動學會技能</b>，例如戰士的全力一擊、騎士的掩護、僧侶的治療，點頭像可以看到下一個技能。</li>
-    <li>每站結束丟 2 顆<b>成長骰</b>，選一項能力 +1。體力歸零會昏倒，下次只能走 1 格。</li>
-    <li>每站 ${RULES.ROUNDS} 回合，結束後全隊看傳聞<b>投票</b>選下一站。世界上的勢力會在背後偷偷變化。</li>
-    <li>結局後角色會<b>轉生</b>：這局的大成功、大失敗會留下加減（每項最多 ±3），跟著角色走，換職業也一樣。</li>`;
-function showHowto() {
-  const old = root.querySelector('.modal'); if (old) old.remove();
-  const m = h(`<div class="modal show"><div class="ov-card wide howto"><button class="small modal-x" data-close>✕ 關閉</button><h2>怎麼玩</h2><div class="ov-pager"></div></div></div>`);
-  root.append(m);
-  const pager = new Pager(m.querySelector('.ov-pager'), { fit: 'auto', maxH: 370 });
-  const blocks = [...h(`<ul>${HOWTO}</ul>`).children].map(li => `<div class="howto-li">${li.innerHTML}</div>`);
-  pager.update('howto', [{ id: 'a', blocks }]);
-  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) { play('click'); m.remove(); } });
-}
 
 // 全螢幕（手機上可以多出瀏覽器網址列那一塊，字會更大）
 export function toggleFullscreen() {
@@ -371,3 +251,4 @@ window.__toggleFullscreen = toggleFullscreen;
 
 app.showLobby();
 window.__app = app;
+if (!world) toast('這個裝置不能顯示 3D 畫面，請換一個瀏覽器試試', 8000);

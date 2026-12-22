@@ -1,7 +1,7 @@
 // 3D 骰桌：照房主算好的軌跡（physics.js）播 3D 骰子滾動和互撞，畫在世界畫面的上面。
 // 介面跟原本的 2D DiceTray 一樣（set、highlight、animating、onSettle），另外：
 //   anchor(el)：骰桌貼齊這個 HTML 元素的位置和大小（el 可以動畫移動）；show(on)
-//   arm(pid, look)：手上拿著自己的 2 顆骰子等你丟；拖出去放開、或點一下 → onFling()
+//   arm(pid, look, 座位, 幾顆)：手上拿著自己的骰子等你丟；拖出去放開、或點一下 → onFling()
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/three/geometries/RoundedBoxGeometry.js';
 import { TABLE } from '../physics.js';
@@ -31,7 +31,7 @@ function faceTex(v, look) {
 export class Dice3D {
   constructor(world) {
     this.world = world; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, W / H, .1, 60);
-    this.scene.add(new THREE.HemisphereLight('#cfd6ff', '#6a4a30', 1.5));
+    this.scene.add(new THREE.HemisphereLight('#cfd6ff', '#6a4a30', 1.9));
     const sun = new THREE.DirectionalLight('#ffd9a0', 2.6); sun.position.set(-4, 8, 3); sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 4, bottom: -4, near: 1, far: 20 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.001; this.scene.add(sun);
     this.table(); this.geo = new RoundedBoxGeometry(S, S, S, 3, S * .14);
@@ -39,11 +39,25 @@ export class Dice3D {
     this.anim = null; this.hl = null; this.rollId = null; this.on = false; this.rect = null; this.W = W; this.H = H; this.hand = null; this.t = 0;
     this.offs = [world.addOverlay((r, dt) => this.render(r, dt)), world.addPicker({ hit: (ray, x, y) => this.hitHand(x, y), onDown: () => true, onDrag: e => this.dragHand(e), onDrop: e => this.dropHand(e), cursor: 'grab' })];
   }
+  // 桌子：深色木框、包角、深藍絨布，布上繡一圈金線（像素風，跟場景同一種顆粒）
   table() {
-    const w = PX.woodTex(), t = (rx, ry) => { const q = new THREE.CanvasTexture(w); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.repeat.set(rx, ry); q.magFilter = THREE.NearestFilter; q.colorSpace = THREE.SRGBColorSpace; return q; };
-    const top = new THREE.Mesh(new THREE.BoxGeometry(W + .3, .3, H + .3), new THREE.MeshLambertMaterial({ map: t(5, 3), color: '#d9a874' })); top.position.y = -.15; top.receiveShadow = true; this.scene.add(top);
-    const m = new THREE.MeshLambertMaterial({ map: t(6, .3), color: '#8a5a3a' });
-    for (const [x, z, a, b] of [[0, H / 2 + .2, W + .8, .3], [0, -H / 2 - .2, W + .8, .3], [W / 2 + .2, 0, .3, H + .5], [-W / 2 - .2, 0, .3, H + .5]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(a, .5, b), m); r.position.set(x, .05, z); r.castShadow = r.receiveShadow = true; this.scene.add(r); }
+    const cw = 320, ch = 150, c = PX.mkCanvas(cw, ch), x = c.getContext('2d'); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    x.fillStyle = '#1d3a5c'; x.fillRect(0, 0, cw, ch);
+    for (let i = 0; i < 9000; i++) { x.fillStyle = ['#234468', '#19324f', '#28507a', '#1b3858'][rnd() * 4 | 0]; x.fillRect(rnd() * cw | 0, rnd() * ch | 0, 1, 1); }
+    const g = x.createRadialGradient(cw / 2, ch / 2, 20, cw / 2, ch / 2, cw * .56); g.addColorStop(0, 'rgba(120,170,220,.22)'); g.addColorStop(1, 'rgba(4,8,24,.5)'); x.fillStyle = g; x.fillRect(0, 0, cw, ch);
+    const line = (col, d, w) => { x.fillStyle = col; x.fillRect(d, d, cw - 2 * d, w); x.fillRect(d, ch - d - w, cw - 2 * d, w); x.fillRect(d, d, w, ch - 2 * d); x.fillRect(cw - d - w, d, w, ch - 2 * d); };
+    line('#6d5526', 9, 3); line('#d9b45f', 10, 1); line('#7d6431', 15, 1);
+    const dia = (cx, cy, r, col) => { x.fillStyle = col; for (let i = -r; i <= r; i++) x.fillRect(cx - (r - Math.abs(i)), cy + i, 2 * (r - Math.abs(i)) + 1, 1); };
+    for (const [cx, cy] of [[12, 12], [cw - 13, 12], [12, ch - 13], [cw - 13, ch - 13]]) { dia(cx, cy, 8, '#6d5526'); dia(cx, cy, 6, '#d9b45f'); dia(cx, cy, 3, '#fff0be'); }
+    for (const [cx, cy] of [[cw / 2, 12], [cw / 2, ch - 13]]) { dia(cx, cy, 5, '#d9b45f'); dia(cx, cy, 2, '#fff0be'); }
+    x.globalAlpha = .4; dia(cw / 2, ch / 2, 34, '#c7a252'); dia(cw / 2, ch / 2, 32, '#1f3d60'); dia(cw / 2, ch / 2, 22, '#c7a252'); dia(cw / 2, ch / 2, 21, '#1f3d60'); for (const [a, q] of [[0, -11], [0, 11], [-11, 0], [11, 0], [0, 0]]) dia(cw / 2 + a, ch / 2 + q, 4, '#c7a252'); x.globalAlpha = 1;
+    const ft = new THREE.CanvasTexture(c); ft.magFilter = THREE.NearestFilter; ft.colorSpace = THREE.SRGBColorSpace; ft.anisotropy = 4;
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(W + .1, H + .1), new THREE.MeshLambertMaterial({ map: ft })); top.rotation.x = -Math.PI / 2; top.receiveShadow = true; this.scene.add(top);
+    const wd = PX.mkCanvas(64, 8), y = wd.getContext('2d'); for (let j = 0; j < 8; j++) for (let i = 0; i < 64; i++) { const n = rnd(); y.fillStyle = j === 0 ? '#a8703c' : j > 6 ? '#3e2212' : n > .86 ? '#7d4c26' : n > .4 ? '#6a3f20' : '#5c361b'; y.fillRect(i, j, n > .8 ? 3 : 1, 1); }
+    const wt = (r, rot) => { const t = new THREE.CanvasTexture(wd); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(r, 1); if (rot) { t.center.set(.5, .5); t.rotation = Math.PI / 2; t.repeat.set(1, r); } t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const mh = new THREE.MeshLambertMaterial({ map: wt(5) }), mv = new THREE.MeshLambertMaterial({ map: wt(1) }); mv.map.repeat.set(1, 1); mv.map.center.set(.5, .5); mv.map.rotation = Math.PI / 2; mv.map.repeat.set(1, 3);
+    for (const [px0, z, a, d, m] of [[0, H / 2 + .2, W + .8, .34, mh], [0, -H / 2 - .2, W + .8, .34, mh], [W / 2 + .2, 0, .34, H + .5, mv], [-W / 2 - .2, 0, .34, H + .5, mv]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(a, .5, d), m); r.position.set(px0, .05, z); r.castShadow = r.receiveShadow = true; this.scene.add(r); }
+    const gold = new THREE.MeshLambertMaterial({ color: '#b5822c', emissive: '#2a1a04' }); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.62, .56, .62), gold); m.position.set(sx * (W / 2 + .16), .07, sz * (H / 2 + .16)); m.castShadow = true; this.scene.add(m); }
   }
   matsOf(key) {
     const look = this.look[key] || {}, k = JSON.stringify(look); let m = this.mats.get(k);
@@ -97,24 +111,25 @@ export class Dice3D {
     });
   }
   // ---------- 手上的骰子 ----------
-  arm(pid, look, seat = 0) {
+  arm(pid, look, seat = 0, n = 2) {
     if (this.hand && this.hand.pid === pid) return;
     if (this.hand) { this.hand.ms.forEach(m => this.scene.remove(m)); this.hand = null; }
     if (!pid) return; if (look) this.look[pid] = look;
     const edge = [[0, H / 2 - .5], [0, -H / 2 + .5], [-W / 2 + .6, 0], [W / 2 - .6, 0]][seat % 4];
-    this.hand = { pid, base: edge, at: [...edge], drag: null, ms: [0, 1].map(i => { const m = new THREE.Mesh(this.geo, this.matsOf(pid)); m.castShadow = true; m.i = i; this.scene.add(m); return m; }) };
+    this.hand = { pid, base: edge, at: [...edge], drag: null, ms: Array.from({ length: n }, (_, i) => i).map(i => { const m = new THREE.Mesh(this.geo, this.matsOf(pid)); m.castShadow = true; m.i = i; this.scene.add(m); return m; }) };
   }
   local(cx, cy) { const r = this.rect; if (!r) return null; const ray = this.ray ||= new THREE.Raycaster(); ray.setFromCamera({ x: (cx - r.x) / r.w * 2 - 1, y: -((cy - r.y) / r.h * 2 - 1) }, this.cam); return ray.ray.intersectPlane(new THREE.Plane(Y, -.9), new THREE.Vector3()); }
   hitHand(cx, cy) { const h = this.hand; if (!h || !this.on || h.gone) return null; const p = this.local(cx, cy); return p && Math.hypot(p.x - h.at[0], p.z - h.at[1]) < 1.5 ? h : null; }
   dragHand(e) { const h = this.hand; if (!h) return; const p = this.local(e.clientX, e.clientY); if (!p) return; const now = performance.now(); h.drag = { x: p.x, z: p.z }; h.vel = h.lastP ? [(p.x - h.lastP[0]) / Math.max(8, now - h.lastP[2]), (p.z - h.lastP[1]) / Math.max(8, now - h.lastP[2])] : [0, 0]; h.lastP = [p.x, p.z, now]; }
-  dropHand() { const h = this.hand; if (!h) return; h.drag = null; const v = h.vel || [0, 0], sp = Math.hypot(...v); h.fly = sp > .002 ? [v[0] / sp, v[1] / sp] : [-Math.sign(h.base[0]) || 0, -Math.sign(h.base[1]) || 0]; h.gone = performance.now(); play('roll'); this.onFling?.(); }
+  fling() { if (this.hand) this.dropHand(); else this.onFling?.(); } // 按鈕「擲骰」
+  dropHand() { const h = this.hand; if (!h || h.gone) return; h.drag = null; const v = h.vel || [0, 0], sp = Math.hypot(...v); h.fly = sp > .002 ? [v[0] / sp, v[1] / sp] : [-Math.sign(h.base[0]) || 0, -Math.sign(h.base[1]) || 0]; h.gone = performance.now(); play('roll'); this.onFling?.(); }
   render(r, dt) {
     if (!this.on || !this.el) return;
     const b = this.el.getBoundingClientRect(); if (b.width < 4 || b.height < 4) return;
     this.rect = { x: b.left, y: b.top, w: b.width, h: b.height }; this.t += dt;
     if (this.anim) this.step();
     for (const m of this.dice.values()) { const on = !this.anim && this.hl != null; m.halo.visible = on && m.v === this.hl && m.visible; m.halo.position.set(m.position.x, .012, m.position.z); const tgt = on && m.v === this.hl ? S / 2 + .18 + Math.sin(this.t * 6) * .05 : S / 2; if (!this.anim) m.position.y += (tgt - m.position.y) * Math.min(1, dt * 10); }
-    const h = this.hand; if (h) { const g = h.gone ? (performance.now() - h.gone) / 260 : 0; const tx = h.drag ? h.drag.x : h.base[0], tz = h.drag ? h.drag.z : h.base[1]; if (!h.gone) { h.at[0] += (tx - h.at[0]) * Math.min(1, dt * 16); h.at[1] += (tz - h.at[1]) * Math.min(1, dt * 16); } h.ms.forEach((m, i) => { m.visible = g < 1; m.position.set(h.at[0] + (i - .5) * .75 + (g ? h.fly[0] * g * 3 : 0), 1 + Math.sin(this.t * 3 + i) * .08 - g * .5, h.at[1] + (g ? h.fly[1] * g * 3 : 0)); m.rotation.set(this.t * 1.1 + i + g * 6, this.t * .8 + i * 2, g * 4); }); }
+    const h = this.hand; if (h) { const g = h.gone ? (performance.now() - h.gone) / 260 : 0; const tx = h.drag ? h.drag.x : h.base[0], tz = h.drag ? h.drag.z : h.base[1]; if (!h.gone) { h.at[0] += (tx - h.at[0]) * Math.min(1, dt * 16); h.at[1] += (tz - h.at[1]) * Math.min(1, dt * 16); } h.ms.forEach((m, i) => { m.visible = g < 1; m.position.set(h.at[0] + (i - (h.ms.length - 1) / 2) * .75 + (g ? h.fly[0] * g * 3 : 0), 1 + Math.sin(this.t * 3 + i) * .08 - g * .5, h.at[1] + (g ? h.fly[1] * g * 3 : 0)); m.rotation.set(this.t * 1.1 + i + g * 6, this.t * .8 + i * 2, g * 4); }); }
     // 鏡頭：整張桌子剛好放進框裡
     const asp = b.width / b.height, c = this.cam, pitch = 1.08; c.aspect = asp; const tan = Math.tan(c.fov * Math.PI / 360), dist = Math.max((W + 1) / (2 * tan * asp), (H * Math.sin(pitch) + 1.1) / (2 * tan)) + 1.1;
     c.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist); c.lookAt(0, 0, 0); c.updateProjectionMatrix(); c.updateMatrixWorld();
@@ -122,5 +137,7 @@ export class Dice3D {
   }
   // 桌上某個位置（骰桌座標）→ 介面邏輯像素，給名字標籤用
   tablePoint(x, y, h = 0) { if (!this.rect) return null; const v = (this.v ||= new THREE.Vector3()).set(px(x), h, pz(y)).project(this.cam), s = this.world.scale; return { x: (this.rect.x + (v.x + 1) / 2 * this.rect.w) / s, y: (this.rect.y + (1 - v.y) / 2 * this.rect.h) / s }; }
+  // 手上骰子現在的位置（介面邏輯像素），沒拿著就是 null
+  handPoint() { const h = this.hand; if (!h || h.gone || h.drag || !this.rect) return null; const v = (this.v ||= new THREE.Vector3()).set(h.at[0], 1, h.at[1]).project(this.cam), s = this.world.scale; return { x: (this.rect.x + (v.x + 1) / 2 * this.rect.w) / s, y: (this.rect.y + (1 - v.y) / 2 * this.rect.h) / s }; }
   dispose() { this.offs.forEach(f => f()); }
 }

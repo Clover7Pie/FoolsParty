@@ -2,18 +2,36 @@
 // 遊戲的每個畫面（標題、棋盤、事件舞台、商店、旅行地圖）都用同一個 World，畫布鋪滿整個視窗。
 // 規則和連線都不經過這裡，只把狀態畫出來。
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/three/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/three/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '../vendor/three/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from '../vendor/three/postprocessing/ShaderPass.js';
-import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js';
+import { Post } from './post.js';
+import { MOODS, TIMES } from './moods.js';
 
 export const QUALITY = {
-  low: { name: '低', pr: 0.6, shadow: 1024, soft: false, bloom: false, lamps: false, dust: 30, shafts: false, cap: 30, blur: 1.2 },
-  mid: { name: '中', pr: 0.85, shadow: 1024, soft: false, bloom: true, lamps: false, dust: 80, shafts: true, cap: 60, blur: 1.8 },
-  high: { name: '高', pr: 1, shadow: 2048, soft: true, bloom: true, lamps: true, dust: 150, shafts: true, cap: 60, blur: 2.4 },
+  low: { name: '低', pr: .62, maxPx: 1.0e6, samples: 0, taps: 10, levels: 4, shadow: 1024, soft: false, bloom: true, lamps: 1, dust: 40, shafts: true, cap: 30, grass: .55 },
+  mid: { name: '中', pr: .9, maxPx: 1.7e6, samples: 0, taps: 16, levels: 5, shadow: 1536, soft: false, bloom: true, lamps: 2, dust: 90, shafts: true, cap: 60, grass: .8 },
+  high: { name: '高', pr: 1, maxPx: 3.2e6, samples: 4, taps: 28, levels: 5, shadow: 2560, soft: true, bloom: true, lamps: 4, dust: 150, shafts: true, cap: 60, grass: 1 },
 };
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-dt * k));
+
+// ---------- 薄霧 ----------
+// 換掉 three 內建的霧：越遠、越低越濃，靠近太陽那一側偏暖色。所有材質（角色也是）自動套用。
+const HAZE = { a: { value: { x: 1, y: .8, z: .6, w: 3 } }, b: { value: { x: 0, y: .12, z: .02, w: .96 } }, c: { value: { x: -.6, y: .1, z: -.8, w: 16 } } };
+{
+  const C = THREE.ShaderChunk;
+  C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogP;\n#endif';
+  C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogP = mvPosition.xyz * mat3( viewMatrix ) + cameraPosition;\n#endif';
+  C.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogP; uniform float fogDensity; uniform float fogNear; uniform float fogFar; uniform vec4 uHazeA, uHazeB, uHazeC;\n#endif';
+  C.fog_fragment = `#ifdef USE_FOG
+    float hzD = max( 0., vFogDepth - uHazeC.w ), hzH = exp( - max( 0., vFogP.y - uHazeB.x ) * uHazeB.y );
+    float hzF = min( ( 1. - exp( - hzD * uHazeB.z * ( .3 + .7 * hzH ) ) ), uHazeB.w );
+    float hzS = pow( clamp( dot( normalize( vFogP - cameraPosition ), uHazeC.xyz ) * .5 + .5, 0., 1. ), max( uHazeA.w, .01 ) );
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, uHazeA.rgb, hzS ), hzF );
+  #endif`;
+  // 不是 three 的向量物件，複製 uniform 時會共用同一份，改一次全部材質都變
+  for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u.fogColor) { u.uHazeA = HAZE.a; u.uHazeB = HAZE.b; u.uHazeC = HAZE.c; } }
+}
+const SKY_FS = `uniform vec3 uTop, uMid, uLow, uSun; uniform vec3 uDir; varying vec3 vP;
+  void main(){ vec3 d=normalize(vP); float h=d.y; vec3 c=mix(uLow,uMid,smoothstep(-.02,.16,h)); c=mix(c,uTop,smoothstep(.12,.55,h));
+    float s=max(dot(d,normalize(uDir)),0.); c+=uSun*(pow(s,6.)*.35+pow(s,48.)*.6); gl_FragColor=vec4(c,1.); }`;
 
 export class World {
   static supported() { try { const c = document.createElement('canvas'); return !!c.getContext('webgl2'); } catch { return false; } }
@@ -25,15 +43,23 @@ export class World {
     canvas.style.touchAction = 'none';
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.stop(); this.onLost?.(); });
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(26, 16 / 9, 0.5, 300);
+    this.camera = new THREE.PerspectiveCamera(26, 16 / 9, 1, 260);
+    this.scene.fog = new THREE.FogExp2('#cdb6b0', .01);
     this.hemi = new THREE.HemisphereLight('#a9b8ff', '#5a3b2a', 0.85);
     this.sun = new THREE.DirectionalLight('#ffcf98', 2.6); this.sun.position.set(-14, 12, 9); this.sun.castShadow = true;
-    Object.assign(this.sun.shadow.camera, { left: -20, right: 20, top: 14, bottom: -14, near: 1, far: 80 });
-    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
+    Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 90 });
+    this.sun.shadow.bias = -0.0009; this.sun.shadow.normalBias = 0.045;
     this.scene.add(this.hemi, this.sun, this.sun.target);
+    const sky = this.sky = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+      uniforms: { uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uDir: { value: new THREE.Vector3(-.6, .16, -.8) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: SKY_FS }));
+    sky.frustumCulled = false; sky.renderOrder = -100; this.scene.add(sky);
+    // 燈光氣氛：時間（白天／黃昏／夜晚）＋場景（穀倉、商店、戰鬥…）疊起來，慢慢變過去
+    this.time = 'day'; this.mood = null; this.moods = { ...MOODS }; this.look = null; this.lampSpots = []; this.lamps = [];
+    this.setMood(null, { instant: true });
 
     // 鏡頭：look 是看的點，dist/pitch/yaw 決定位置。goal 是目標，cur 每格往 goal 靠近
-    this.cam = { x: 0, y: 0, z: 0, dist: 24, pitch: .6, yaw: 0, fov: 26 };
+    this.cam = { x: 0, y: 0, z: 0, dist: 24, pitch: .5, yaw: 0, fov: 26, foc: 5, dof: 1 };
     this.camGoal = { ...this.cam }; this.camK = 2.5;
     this.safe = { top: 0, right: 0, bottom: 0, left: 0 }; this.safeCur = { x: 0, y: 0 };
     this.shakeAmp = 0;
@@ -46,44 +72,53 @@ export class World {
   }
 
   // ---------- 後製 ----------
-  initPost() {
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 0.92); this.composer.addPass(this.bloom);
-    const blur = {
-      uniforms: { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2(1, 0) }, uRes: { value: new THREE.Vector2(1, 1) }, uFocus: { value: .5 }, uBand: { value: .16 }, uMax: { value: 2 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uDir,uRes; uniform float uFocus,uBand,uMax; varying vec2 vUv;
-        void main(){ float d=abs(vUv.y-uFocus); float r=smoothstep(uBand,uBand+.34,d)*uMax; vec2 s=uDir/uRes*r; vec4 c=texture2D(tDiffuse,vUv)*.2270270270;
-          c+=(texture2D(tDiffuse,vUv+s*1.3846153846)+texture2D(tDiffuse,vUv-s*1.3846153846))*.3162162162;
-          c+=(texture2D(tDiffuse,vUv+s*3.2307692308)+texture2D(tDiffuse,vUv-s*3.2307692308))*.0702702703; gl_FragColor=c; }`,
-    };
-    this.blurH = new ShaderPass(blur); this.blurV = new ShaderPass(blur); this.blurV.uniforms.uDir.value.set(0, 1);
-    this.composer.addPass(this.blurH); this.composer.addPass(this.blurV);
-    this.grade = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uFlash: { value: new THREE.Vector4(1, 1, 1, 0) }, uFade: { value: 0 } }, vertexShader: blur.vertexShader,
-      fragmentShader: `uniform sampler2D tDiffuse; uniform vec4 uFlash; uniform float uFade; varying vec2 vUv;
-        void main(){ vec3 c=texture2D(tDiffuse,vUv).rgb; float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,1.15); c*=vec3(1.05,1.,.93);
-          vec2 q=vUv-.5; q.x*=1.1; c*=1.-smoothstep(.3,.9,length(q))*.55; c=mix(c,uFlash.rgb,uFlash.a); c*=1.-uFade; gl_FragColor=vec4(c,1.); }`,
-    });
-    this.composer.addPass(this.grade); this.composer.addPass(new OutputPass());
+  initPost() { this.post = new Post(this.renderer); this.focus = new THREE.Vector4(); }
+
+  // ---------- 時間與氣氛 ----------
+  // setTime('day'|'dusk'|'night')：整體時間；setMood(名稱|null)：這個舞台要的特別燈光（見 moods.js）
+  setTime(t, o) { this.time = TIMES[t] ? t : 'day'; this.setMood(this.mood, o); }
+  setMood(name, { instant = false, k = 2.2 } = {}) {
+    this.mood = name && this.moods[name] ? name : null; const m = this.mood ? this.moods[this.mood] : {}, theme = this.theme || {}, base = m.alone ? TIMES.day : TIMES[this.time];
+    const g = this.lookGoal = {}; for (const k2 in TIMES.day) { const v = m[k2] ?? (m.alone ? undefined : theme[k2]) ?? base[k2] ?? TIMES.day[k2]; g[k2] = typeof v === 'string' ? new THREE.Color(v).toArray() : Array.isArray(v) ? [...v] : v; }
+    this.lookK = k; if (instant || !this.look) { this.look = JSON.parse(JSON.stringify(g)); this.applyLook(); }
+  }
+  stepLook(dt) { const k = 1 - Math.exp(-dt * this.lookK), L = this.look, G = this.lookGoal; for (const n in G) { if (Array.isArray(G[n])) for (let i = 0; i < G[n].length; i++) L[n][i] += (G[n][i] - L[n][i]) * k; else L[n] += (G[n] - L[n]) * k; } this.applyLook(); }
+  applyLook() {
+    const L = this.look; this.sun.color.fromArray(L.sun); this.sun.intensity = L.sunI; this.hemi.color.fromArray(L.sky); this.hemi.groundColor.fromArray(L.ground); this.hemi.intensity = L.skyI;
+    const h = HAZE.a.value; [h.x, h.y, h.z] = L.hazeSun; h.w = L.hazePow; Object.assign(HAZE.b.value, { x: L.hazeY, y: L.hazeFall, z: L.haze, w: L.hazeMax }); [HAZE.c.value.x, HAZE.c.value.y, HAZE.c.value.z] = L.glowDir; HAZE.c.value.w = L.hazeNear + Math.max(0, (this.cam?.dist ?? 17) - 17); // 鏡頭退遠時霧也跟著退，遊玩的地方保持清楚
+    this.scene.fog.color.fromArray(L.hazeC); const s = this.sky.material.uniforms; s.uTop.value.fromArray(L.skyTop); s.uMid.value.fromArray(L.skyMid); s.uLow.value.fromArray(L.skyLow); s.uSun.value.fromArray(L.skySun); s.uDir.value.fromArray(L.glowDir);
+    if (this.post) { const u = this.post.fin.uniforms; u.uExp.value = L.exp; u.uSat.value = L.sat; u.uVig.value = L.vig; u.uBloom.value = L.bloom; u.uLift.value.fromArray(L.lift); u.uGain.value.fromArray(L.gain); }
+  }
+  // 太陽跟著鏡頭走，影子貼圖對齊像素才不會閃
+  aimSun() {
+    const L = this.look, d = this.tmp.set(L.sunDir[0], L.sunDir[1], L.sunDir[2]).normalize().clone(), t = new THREE.Vector3(this.cam.x, 0, this.cam.z - 2.5);
+    const px = 34 / this.sun.shadow.mapSize.x * 4; t.x = Math.round(t.x / px) * px; t.z = Math.round(t.z / px) * px;
+    this.sun.target.position.copy(t); this.sun.position.copy(t).addScaledVector(d, 45);
+  }
+  // 場景把燈的位置放進 lampSpots（{x,y,z,color,i,r}），離鏡頭最近的幾盞才是真的點光源，其他只有光暈
+  setLampSpots(a) { this.lampSpots = a || []; this.lamps.forEach(l => { l.userData.s = null; l.intensity = 0; }); }
+  stepLamps(dt) {
+    if (!this.lamps.length) return; const c = this.cam, L = this.look.lamp;
+    const near = this.lampSpots.map(s => [Math.hypot(s.x - c.x, (s.z - c.z) * 1.3, (s.y - c.y) * .5) - (s.pri || 0), s]).sort((a, b) => a[0] - b[0]).slice(0, this.lamps.length).map(a => a[1]);
+    const used = new Set(this.lamps.map(l => l.userData.s).filter(s => near.includes(s)));
+    for (const l of this.lamps) { const s = l.userData.s; if (s && near.includes(s)) { const fl = 1 + Math.sin(this.t * 9 + s.x) * .04 + Math.sin(this.t * 23 + s.z) * .03; l.intensity = damp(l.intensity, s.i * L * fl, 5, dt); continue; }
+      l.intensity = damp(l.intensity, 0, 9, dt); if (l.intensity < .05 || !s) { const n = near.find(q => !used.has(q)); if (n) { used.add(n); l.userData.s = n; l.position.set(n.x, n.y, n.z); l.color.set(n.color || '#ffa64d'); l.distance = n.r || 6; l.intensity = 0; } } }
   }
   setQuality(q) {
     this.q = QUALITY[q] ? q : 'mid'; const Q = this.Q = QUALITY[this.q], r = this.renderer;
     r.shadowMap.type = Q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
-    this.bloom.enabled = Q.bloom;
+    this.lamps.forEach(l => l.removeFromParent()); this.lamps = Array.from({ length: Q.lamps }, () => { const l = new THREE.PointLight('#ffa64d', 0, 6, 1.6); this.scene.add(l); return l; });
+    this.post.configure(Q);
     this.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
     this.onQuality?.(Q); this.resize();
   }
   resize() {
     const w = window.innerWidth, h = window.innerHeight; if (!w || !h) return;
-    const pr = Math.min(2, (window.devicePixelRatio || 1) * this.Q.pr);
-    this.renderer.setPixelRatio(pr); this.composer.setPixelRatio(pr);
-    this.renderer.setSize(w, h, false); this.composer.setSize(w, h);
+    const pr = Math.min(2.5, (window.devicePixelRatio || 1) * this.Q.pr, Math.sqrt(this.Q.maxPx / (w * h)));
+    this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.post.setSize(w * pr, h * pr);
     this.w = w; this.h = h; this.camera.aspect = w / h; this.applyCam();
-    [this.blurH, this.blurV].forEach(p => p.uniforms.uRes.value.set(w * pr, h * pr));
   }
   get scale() { return window.__stageScale || 1; } // 介面的邏輯像素 → 螢幕像素
 
@@ -91,7 +126,7 @@ export class World {
   // 介面蓋住的範圍（邏輯像素）：鏡頭會把看的點放到剩下的空白中間
   setSafeArea(s) { this.safe = { top: 0, right: 0, bottom: 0, left: 0, ...s }; }
   // pose：{x,y,z,dist,pitch,yaw,fov}，沒寫的維持；instant 直接跳；k 是跟上的速度
-  setCam(pose, { instant = false, k = 2.5 } = {}) { Object.assign(this.camGoal, pose); this.camK = k; if (instant) { Object.assign(this.cam, this.camGoal); this.applyCam(); } }
+  setCam(pose, { instant = false, k = 2.5 } = {}) { Object.assign(this.camGoal, pose); this.camK = k; if (Math.hypot(this.camGoal.x - this.cam.x, this.camGoal.z - this.cam.z) > 60) instant = true; /* 商店在很遠的地方，直接切過去 */ if (instant) { Object.assign(this.cam, this.camGoal); this.applyCam(); } }
   applyCam() {
     const c = this.cam, cam = this.camera, s = this.shakeAmp;
     const dx = s ? (Math.random() - .5) * s : 0, dy = s ? (Math.random() - .5) * s : 0;
@@ -102,11 +137,11 @@ export class World {
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
   shake(amp = .25) { this.shakeAmp = Math.max(this.shakeAmp, amp); }
-  flash(color = '#ffffff', a = .8) { const c = new THREE.Color(color), u = this.grade.uniforms.uFlash.value; u.set(c.r, c.g, c.b, a); }
+  flash(color = '#ffffff', a = .8) { const c = new THREE.Color(color), u = this.post.fin.uniforms.uFlash.value; u.set(c.r, c.g, c.b, a); }
   // 淡出到黑、做事、再淡入
   async fadeThrough(fn, ms = 260) { await this.fadeTo(1, ms); try { await fn(); } finally { await this.fadeTo(0, ms); } }
   fadeTo(v, ms = 260) {
-    return new Promise(res => { const u = this.grade.uniforms.uFade, a = u.value, t0 = performance.now();
+    return new Promise(res => { const u = this.post.fin.uniforms.uFade, a = u.value, t0 = performance.now();
       const id = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms); u.value = a + (v - a) * k; if (k >= 1) { clearInterval(id); res(); } }, 16); });
   }
   // 3D 位置 → 介面邏輯像素（#app 左上角為原點）
@@ -149,12 +184,32 @@ export class World {
     this.safeCur.x = damp(this.safeCur.x, (s.right - s.left) / 2 * sc, 5, dt); this.safeCur.y = damp(this.safeCur.y, (s.bottom - s.top) / 2 * sc, 5, dt);
     this.shakeAmp = this.shakeAmp > .004 ? this.shakeAmp * Math.exp(-dt * 7) : 0;
     this.applyCam();
-    const fl = this.grade.uniforms.uFlash.value; fl.w = fl.w > .01 ? fl.w * Math.exp(-dt * 6) : 0;
-    const fy = (this.tmp.set(this.cam.x, this.cam.y, this.cam.z).project(this.camera).y + 1) / 2, qb = this.Q.blur * this.renderer.getPixelRatio();
-    [this.blurH, this.blurV].forEach(p => { p.uniforms.uFocus.value = fy; p.uniforms.uMax.value = qb; });
-    this.renderer.setViewport(0, 0, this.w, this.h);
-    this.composer.render(dt);
+    this.stepLook(dt); this.aimSun(); this.stepLamps(dt); this.sky.position.copy(this.camera.position);
+    const fl = this.post.fin.uniforms.uFlash.value; fl.w = fl.w > .01 ? fl.w * Math.exp(-dt * 6) : 0;
+    const c = this.cam; const wide = Math.max(0, c.dist - 17) * .22; this.focus.set(c.dist, c.foc * 1.25 + wide, c.foc + wide, 8.5 + c.dist * .26); this.post.dofK = c.dof;
+    const info = this.renderer.info; info.autoReset = false; info.reset();
+    this.post.render(this.scene, this.camera, this.focus); this.lastStats = { calls: this.post.sceneCalls, triangles: this.post.sceneTris, frame: info.render.calls };
+    this.renderer.setRenderTarget(null); this.renderer.setViewport(0, 0, this.w, this.h);
     for (const f of this.overlays) f(this.renderer, dt);
     this.fpsN++; this.fpsT += dt; if (this.fpsT > 1) { this.onFps?.(this.fpsN / this.fpsT); this.fpsN = 0; this.fpsT = 0; }
+  }
+  // 目前畫面用了多少繪製次數和三角形（含影子）
+  stats() { return { ...this.lastStats, textures: this.renderer.info.memory.textures, geometries: this.renderer.info.memory.geometries, q: this.q, size: [this.post.w, this.post.h] }; }
+
+  // ---------- 標題畫面 ----------
+  // showTitle(true)：沒有棋盤的村子，鏡頭慢慢滑過去；showTitle(false) 收掉
+  // 創角色時鏡頭停在 titleSpot（{pos, cam}）前面；titleFocus(false) 繼續滑
+  titleFocus(on) { this.titleFoc = !!on; }
+  async showTitle(on) {
+    this.titleWant = !!on;
+    if (!on) { this.titleOff?.(); this.titleOff = null; return; }
+    if (this.titleOff) return;
+    const { buildPlace } = await import('./places.js'); if (!this.titleWant || this.titleOff) return;
+    const place = buildPlace(this, { locId: 'village', path: [], seed: 1, title: true }); this.setTime('dusk', { instant: true });
+    const P = place.titlePath, n = P.length; let t = 0; const cr = (a, b, c, d, k) => .5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
+    const at = u => { const i = Math.floor(u) % n, k = u - Math.floor(u), q = j => P[(i + j + n) % n], o = {}; for (const m in P[0]) o[m] = cr(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k); return o; };
+    this.titleSpot = place.titleSpot; this.titleFoc = false;
+    this.setCam(at(0), { instant: true }); const off = this.addTicker(dt => { if (this.titleFoc) { this.setCam(this.titleSpot.cam, { k: 1.8 }); return; } t += dt / 15; this.setCam(at(t), { k: this.camK < 5.9 ? this.camK + dt * 1.2 : 6 }); });
+    this.titleOff = () => { off(); this.titleSpot = null; place.dispose(); this.setTime('day', { instant: true }); };
   }
 }

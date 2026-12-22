@@ -1,30 +1,86 @@
 // 事件舞台：把一個事件演出來。介面每次更新都會呼叫 sync()，這裡自己比對 ev.stage 有沒有變。
 //   sync(g, ev, { heroOf(pid) → {job,color,alt,name}, myPid })；ev 是 null 就收掉舞台、回到棋盤
 //   ready(ev)：結果的演出播完了沒（介面等它是 true 才秀結果文字；最多等 4.5 秒）
-//   onGood(i)：點到貨架上第 i 樣商品；setGoods([{id,kind,sold}])：商店現在擺什麼
-import { makeHero, makeNpc, makeMonster } from './actors.js';
+//   skip()：把正在演的結果一次演完
+//   headPos(pid)：這個人頭頂在畫面上的位置 { x, y }（介面的邏輯像素），沒有在台上就是 null
+//   setGoods([{id,kind,sold,sel}])：商店現在擺什麼；onGood(i)：點到貨架上第 i 樣商品
+// 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、shop.js（商店）、generic.js（其他地點、魔王）
+import * as THREE from 'three';
+import { EVENTS } from '../data.js';
+import { makeHero, makeProp, heroSheet, preloadSprites } from './actors.js';
+import { Stage } from './acts/stage.js';
+import { vanish, seq } from './acts/common.js';
+import { battle, foeSheets } from './acts/battle.js';
+import * as village from './acts/village.js';
+import { shop } from './acts/shop.js';
+import { generic, boss, genericSheets } from './acts/generic.js';
 
-const MARK = { boar: 'battle', scout: 'battle', riddle: 'plaza', wedding: 'plaza', rabbit: 'field', tug: 'field', merchant: 'stall', haunted: 'barn', well: 'well', wallet: 'field', granny: 'plaza' };
+const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? boss : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || generic);
+const markOf = (act, ev) => (typeof act.mark === 'function' ? act.mark(ev.defId) : act.mark);
+const LIMIT = 4.0; // 結果最多演這麼久，超過就快轉
+// 沒有圖示時，商品用這些道具圖頂替
+const GOOD = { p_str: 'pot_red', p_int: 'pot_violet', p_agi: 'pot_orange', p_end: 'pot_green', p_spi: 'pot_sky', p_dex: 'pot_gold', p_dice: 'pot_black', p_smoke: 'pot_white', p_blame: 'pot_poison', p_cure: 'pot_ruby', p_hourglass: 'pot_blue', r_flag: 'flag', r_rod: 'amulet3', r_ride: 'box', r_three: 'amulet', r_pair: 'ring', r_nose: 'amulet2', r_bank: 'coins_s', r_slipper: 'gem', r_ear: 'horn', r_carrot: 'carrot', r_book: 'book2' };
 
 export class Theatre {
-  constructor(world, board) { this.world = world; this.board = board; this.cur = null; this.actors = []; }
+  constructor(world, board) {
+    this.world = world; this.board = board; this.cur = null; this.S = null; this.goods = []; this.goodsKey = '';
+    this.offs = [world.addTicker((dt, t) => this.tick(dt, t)), world.addPicker({ hit: ray => this.hitGood(ray), onTap: x => this.onGood?.(x.i), onHover: x => { this.hov = x ? x.i : -1; }, cursor: 'pointer' })];
+    // 新手村常用的圖先抓好
+    const pre = () => preloadSprites(['prop', 'elder', 'guest1', 'strong1', 'scout', 'boar', ...['warrior', 'knight', 'mage', 'monk', 'ranger', 'rogue'].flatMap(j => [heroSheet(j), heroSheet(j, true)])]); (window.requestIdleCallback || (f => setTimeout(f, 300)))(pre);
+  }
   sync(g, ev, ctx) {
+    this.ctx = ctx || this.ctx;
     if (!ev) { if (this.cur) this.leave(); return; }
-    if (this.cur?.id !== ev.id) this.enter(ev, ctx);
-    if (this.cur.stage !== ev.stage) { this.cur.stage = ev.stage; if (ev.stage === 'result') this.resultAt = performance.now(); }
+    if (this.cur?.id !== ev.id) this.enter(ev, this.ctx);
+    const c = this.cur; c.ev = ev;
+    if (c.stage !== ev.stage) { c.stage = ev.stage; if (ev.stage === 'result') c.resultAt = performance.now(); c.wake?.(); }
+    if (ev.kind === 'shop' && c.on) for (const pt of ev.parts) { const n = pt.bought?.length || 0; if (n > (c.bought[pt.pid] || 0)) { const h = this.S.H.find(x => x.pid === pt.pid), b = pt.bought[n - 1]; if (h && ev.stage === 'shop') shop.bought(this.S, h, typeof b === 'string' ? b : b?.id); } c.bought[pt.pid] = n; }
   }
   enter(ev, ctx) {
-    this.clear(); this.cur = { id: ev.id, stage: null };
-    const marks = this.board.place.marks, m = ev.kind === 'shop' ? marks.shop : marks[MARK[ev.defId]] || marks.battle; this.mark = m;
-    this.board.setActive(false);
-    ev.parts.forEach((pt, i) => { const a = makeHero(this.world, ctx.heroOf(pt.pid)); a.root.position.set(m.pos[0] - 2.4 + i * .9, m.pos[1], m.pos[2] + (i % 2) * .6); a.face('right'); this.add(a); });
-    if (ev.kind !== 'shop') { const x = ['boar', 'scout'].includes(ev.defId) ? makeMonster(this.world, ev.defId) : makeNpc(this.world, ev.defId); x.root.position.set(m.pos[0] + 2, m.pos[1], m.pos[2]); x.face('left'); this.add(x); }
-    this.world.setCam({ x: m.pos[0], z: m.pos[2], ...m.cam, y: m.pos[1] + (m.cam.y || .9) }, { k: 4 });
+    const from = this.cur; this.drop(); const act = actOf(ev), c = this.cur = { id: ev.id, stage: null, ev, act, done: false, on: false, bought: {} };
+    for (const pt of ev.parts) c.bought[pt.pid] = pt.bought?.length || 0;
+    const heroes = ev.parts.map(pt => ({ pid: pt.pid, ...ctx.heroOf(pt.pid) })); this.board.setActive(false);
+    const sheets = [...heroes.map(h => heroSheet(h.job, h.alt)), 'prop', ...(act === battle ? foeSheets(ev.defId) : act === generic ? genericSheets(ev.defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1'])];
+    this.run(c, heroes, sheets, from).catch(e => { console.error('舞台演出出錯', e); c.done = true; if (this.cur === c) this.world.fadeTo(0, 200); });
   }
-  add(a) { this.world.scene.add(a.root); this.actors.push(a); return a; }
-  clear() { this.actors.forEach(a => a.dispose()); this.actors = []; }
-  leave() { this.clear(); this.cur = null; this.board.setActive(true); }
-  ready(ev) { return ev.stage !== 'result' || performance.now() - (this.resultAt || 0) > 900; }
-  setGoods() {}
-  dispose() { this.clear(); }
+  // 一個事件從頭到尾：暗場 → 進場 → 等大家選 → 蓄力 → 演結果 → 收尾的姿勢（一直動到事件結束）
+  async run(c, heroes, sheets) {
+    const W = this.world, alive = () => this.cur === c; const late = c.ev.stage === 'result';
+    await Promise.all([W.fadeTo(1, 170), Promise.race([preloadSprites(sheets), new Promise(r => setTimeout(r, 1500))])]); if (!alive()) return;
+    const S = this.S = new Stage(W, this.board, markOf(c.act, c.ev)), slots = S.slots(heroes.length); S.ev = c.ev; S.icon = id => this.icon(id, S);
+    S.H = S.heroes = heroes.map((h, i) => ({ ...h, i, home: { x: slots[i][0], z: slots[i][1] }, a: S.add(makeHero(W, h), -9, 0, slots[i][1], 'right') }));
+    if (c.act.zoom) S.baseZoom = c.act.zoom; S.applyCam(true); c.on = true; if (this.wantGoods) this.setGoods(this.wantGoods); const ent = c.act.setup(S, c.ev); W.fadeTo(0, 300); if (late) S.setSkip(true); await ent; if (!alive()) return; S.setSkip(false);
+    const stageIs = (...a) => a.includes(c.stage), until = f => new Promise(r => { const t = () => { if (f()) { c.wake = null; r(); } }; c.wake = t; t(); });
+    await until(() => stageIs('jroll', 'adjust', 'result')); if (!alive()) return;
+    if (!stageIs('result')) { S.H.forEach(h => { const pt = c.ev.parts.find(p => p.pid === h.pid); h.leaving = pt?.slip || pt?.potion === 'p_smoke'; }); await c.act.roll?.(S, c.ev); await until(() => stageIs('result')); if (!alive()) return; }
+    // 結果
+    const ev = c.ev; for (const h of S.H) h.tier = ev.results?.find(r => r.pid === h.pid)?.tier || 'success'; c.playing = true; if (c.skipNow) S.setSkip(true); const t0 = performance.now(); c.t0 = Math.max(t0 - 1500, c.resultAt || t0);
+    const gone = S.H.filter(h => h.tier === 'escaped'); if (gone.length) await seq(S, gone, .1, h => vanish(S, h)); if (S.H.some(h => !h.gone)) await c.act.result(S, ev); else { const q = S.actors.find(a => !a.still && !a.dead && !S.H.some(h => h.a === a)); if (q) { S.bubble(q, 'q', 0); S.hop(q, .12, .2, 2); } await S.wait(.5); } if (!alive()) return;
+    S.setSkip(false); c.playing = false; c.done = true; this.lastMs = performance.now() - t0;
+  }
+  ready(ev) { if (!ev || ev.stage !== 'result') return true; const c = this.cur; return !c || c.id !== ev.id || c.done || performance.now() - (c.resultAt || Infinity) > 4400; }
+  skip() { const c = this.cur; if (!c) return false; if (c.playing && this.S && !c.done) { this.S.setSkip(true); return true; } if (c.stage === 'result' && !c.done) { c.skipNow = true; this.S?.setSkip(true); return true; } return false; }
+  headPos(pid) { const h = this.S?.H?.find(x => x.pid === pid); return h && !h.gone ? this.S.headPos(h.a) : null; }
+  // ---------- 貨架 ----------
+  icon(id, S) {
+    const t = this.world.iconTexture?.(id); let m; if (t) { const im = t.image, k = 1 / 32, w = Math.min(1.1, (im?.width || 24) * k), h = Math.min(1.1, (im?.height || 24) * k); m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, alphaTest: .4 })); m.userData.free = () => { m.geometry.dispose(); m.material.dispose(); }; if (S) { S.g.add(m); S.actors.push({ dispose: () => { m.removeFromParent(); m.userData.free(); }, root: m, dead: false }); } return m; }
+    const p = makeProp(this.world, GOOD[id] || 'scroll'); p.noShadow = true; if (S) S.add(p); return p.root;
+  }
+  setGoods(list) {
+    this.wantGoods = list; if (!this.cur?.on || this.cur.act !== shop) return; const key = list.map(g => g.id).join();
+    if (key !== this.goodsKey) { this.clearGoods(); this.goodsKey = key; this.goods = list.map((g, i) => { const t = this.world.iconTexture?.(g.id); let root, free; if (t) { root = this.icon(g.id); free = root.userData.free; root.material.color.setScalar(1.05); } else { const a = makeProp(this.world, GOOD[g.id] || 'scroll'); a.noShadow = true; root = a.root; free = () => a.dispose(); } this.world.scene.add(root); return { i, id: g.id, root, free, flat: !!t, y: 0, s: 1 }; }); }
+    list.forEach((g, i) => { const q = this.goods[i]; if (!q) return; if (g.sold && !q.sold && this.S && !this.S.dead) { const p = this.goodPos(i), o = this.S.g.position; this.S.fx.burst({ x: p[0] - o.x, y: p[1] - o.y + .3, z: p[2] - o.z + .1 }, 'star', 12, { spread: .5 }); } q.sold = !!g.sold; q.sel = !!g.sel; });
+  }
+  goodPos(i) { const L = this.board.place?.goods || []; return L[i % Math.max(1, L.length)] || [0, -50, 0]; }
+  hitGood(ray) { if (!this.goods.length || !this.cur?.on || this.cur.stage === 'result') return null; let best = null, bd = 1e9; const v = new THREE.Vector3(); for (const q of this.goods) { if (q.sold) continue; const p = this.goodPos(q.i); v.set(p[0], p[1] + .35, p[2]); const d = ray.ray.distanceToPoint(v); if (d < .5 && d < bd) { bd = d; best = q; } } return best; }
+  clearGoods() { this.goods.forEach(q => { q.root.removeFromParent(); q.free(); }); this.goods = []; this.goodsKey = ''; }
+  tick(dt, t) { const c = this.cur; if (c?.playing && !c.done && !this.noLimit && performance.now() - c.t0 > LIMIT * 1000 && !this.S.skipping) this.S.setSkip(true);
+    for (const q of this.goods) { const p = this.goodPos(q.i), up = q.sel ? .16 + Math.sin(t * 5) * .04 : this.hov === q.i ? .1 : 0, sc = q.sold ? 0 : q.sel ? 1.18 : this.hov === q.i ? 1.1 : 1; q.y += (up - q.y) * Math.min(1, dt * 12); q.s += (sc - q.s) * Math.min(1, dt * 12); q.root.visible = q.s > .03; q.root.position.set(p[0], p[1] + q.y + (q.flat ? q.root.geometry.parameters.height / 2 * q.s : 0), p[2] + .02); q.root.scale.setScalar(Math.max(.01, q.s)); if (q.flat) { q.root.rotation.y = this.world.cam.yaw; q.root.material.color.setScalar(q.sel ? 1.35 + Math.sin(t * 6) * .15 : 1.05); } } }
+  // ---------- 收場 ----------
+  drop() { this.S?.dispose(); this.S = null; this.cur = null; this.clearGoods(); }
+  leave() { const W = this.world; this.wantGoods = null; this.cur.ended = true; const c = this.cur; this.cur = null; const S = this.S; this.S = null;
+    // 暗場後再收：中間如果又開了新的事件，就只收舊的舞台
+    W.fadeTo(1, 160).then(() => { S?.dispose(); if (this.cur || this.dead) return; this.clearGoods(); this.board.setActive(true); this.board.jump = true; W.fadeTo(0, 260); });
+  }
+  dispose() { this.dead = true; const had = !!this.cur; this.drop(); this.offs.forEach(f => f()); if (had) { this.board.setActive(true); this.world.fadeTo(0, 10); } }
 }
