@@ -37,7 +37,7 @@ function eventRules(def, ev) {
       `打這隻怪物的加減：${res}。`,
       `怪物攻擊力 ${2 * ev.level + 6 + (gob ? 2 : 0)}，${DMG_NAME[m.dmg]}傷害，用${STAT_NAME[m.dmg]}÷3 減傷${m.dmg === 'spi' ? '，先扣魔力' : ''}。`,
       '獎勵看全隊最好的結果，不是大成功的人都會受傷。',
-      ...(m.race ? [RACE_TRAITS[m.race]] : []),
+      ...(m.race ? [`${RACE_TRAITS[m.race]}。`] : []),
     ];
   }
   if (def.type === 'crisis') return [`躲過拿經驗，失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}`}。`, '被拉進來的人目標值 −2。'];
@@ -663,8 +663,7 @@ export class GameView {
     // 圖：判定骰在丟的時候，圖片那塊變成骰桌
     const rolling = !!(ev.jroll && ev.stage === 'jroll');
     pop.classList.toggle('rolling', rolling);
-    // 選藥水的時候圖矮一點，算式和藥水才放得進同一頁
-    pop.classList.toggle('deciding', ev.kind !== 'shop' && def.type !== 'free' && (ev.stage === 'reveal' || ev.stage === 'potion'));
+    // 有技能要宣告時圖矮一點，算式、技能、藥水才放得進同一頁
     const myPt = ev.parts.find(pt => pt.pid === this.s.myPid);
     pop.classList.toggle('tight', ev.stage === 'potion' && !!myPt && !myPt.decided && declarables(g, ev, myPt).length > 0);
     const heroes = ev.parts.map(pt => P(g, pt.pid)).filter(Boolean).map(p => ({ name: p.name, color: p.color, job: p.job, v: jobVariant(g.players, p.pid) }));
@@ -812,8 +811,10 @@ export class GameView {
           b.push(`<div class="choice"><div class="fx" data-eid="${ev.id}">${this.potionHtml(g, ev, mine, sel?.id)}</div>${decl}<div class="pots">${pots}<button class="pot none primary" data-potion="${sel ? sel.id : ''}" data-eid="${ev.id}">${go}</button></div></div>`);
         }
       } else if (mine) {
-        const used = mine.potion && ev.stage !== 'reveal' ? `　${POTIONS[mine.potion].emoji} 用了${POTIONS[mine.potion].name}` : '';
-        b.push(`<div class="ev-me">${this.formula(g, ev, mine).text}${used}</div>`);
+        const f = this.formula(g, ev, mine);
+        // 有加點數的藥水已經寫在算式裡（＋2），其他的才寫出用了什麼
+        const used = mine.potion && !f.plus ? `　${POTIONS[mine.potion].emoji} 用了${POTIONS[mine.potion].name}` : '';
+        b.push(`<div class="ev-me">${f.text}${used}</div>`);
         if (ev.stage === 'potion') b.push('<div class="ev-wait">等其他人決定藥水…</div>');
       } else {
         b.push(div('ev-meta', `目標值<b>${ev.tn}</b>`));

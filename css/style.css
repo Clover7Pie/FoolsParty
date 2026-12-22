@@ -901,7 +901,7 @@ button.info-b { font: inherit; color: inherit; cursor: pointer; box-shadow: none
 
 /* ---------------- v0.10.0：共通技能、技能手冊 ---------------- */
 .skill-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
-.skill-tools button.on { background: #ffe08a; border-color: #b8860b; font-weight: bold; }
+.skill-tools button.on { color: var(--ink); background: #ffe08a; border-color: #b8860b; font-weight: bold; }
 .skill-tools small { color: #5d4c3e; }
 .pick-btn.scout { background: #eef6ff; }
 .pc-skills.cs button.info-b.sk { background: #e3f0ff; border-color: #9cc2ea; color: #133b63; }
@@ -955,8 +955,8 @@ button.info-b { font: inherit; color: inherit; cursor: pointer; box-shadow: none
 .b3-ui button:hover:not(:disabled) { background: rgba(70, 48, 16, .95); }
 
 /* v0.13.0：事件彈窗文字精簡、事件類型標籤、藥水預覽 */
-.ev-pop.deciding .pop-img { height: 150px; }
-.ev-pop.deciding.tight .pop-img { height: 110px; }
+/* 有技能要宣告時圖矮一點，算式、技能、藥水才放得進同一頁 */
+.ev-pop.tight .pop-img { height: 130px; }
 .pop-head button.ev-type { background: #fff3c4; border: 1.5px solid #e9cf7a; border-radius: 8px; padding: 0 8px; font-size: 16px; font-weight: bold; color: #5d3a00; text-decoration: underline dotted; text-underline-offset: 3px; box-shadow: none; }
 .pop-pager .ep { flex-direction: row; align-items: center; gap: 4px; }
 .fx-line { font-size: 17px; line-height: 24px; }
@@ -966,7 +966,7 @@ button.info-b { font: inherit; color: inherit; cursor: pointer; box-shadow: none
 .pop-pager .choice .pots { margin-top: 4px; align-items: center; }
 .pop-pager .choice .skill-tools { margin-top: 2px; }
 .choice .pots button.pot:not(.none) { flex: 0 1 auto; padding: 3px 10px; }
-.choice .pots button.pot.on { background: #ffe08a; border-color: #b8860b; box-shadow: 0 0 0 2px #b8860b; }
+.choice .pots button.pot.on { color: var(--ink); background: #ffe08a; border-color: #b8860b; box-shadow: 0 0 0 2px #b8860b; }
 .choice .pots button.pot.none { margin-left: auto; }
 .info-line { font-size: 17px; line-height: 1.45; margin: 8px 0 0; }
 .info-modal .ov-card.info-card.rule { max-width: 560px; }
