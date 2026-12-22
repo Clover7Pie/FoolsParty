@@ -15,7 +15,7 @@ export const shop = {
   },
   // 有人買了東西
   async bought(S, h, item) {
-    const a = h.a; h.busy = true; S.sfx('coin'); a.face('down').play('cheer'); const it = S.icon(item); if (it) { it.position.y = .4; const p = a.root.position; let t = 0; const off = S.loop(dt => { t += dt; it.position.set(p.x, p.y + a.height + .12 + a.hop + Math.sin(t * 5) * .03, p.z + .05); it.rotation.y = 0; }); S.fx.glow(at(a, a.height + .3), 1.5, '#fff0a0', { dur: .6 }); S.fx.burst(at(a, a.height + .3), 'star', 9, { spread: .5 }); S.keeper?.play('happy'); await S.hop(a, .14, .2, 3); await S.wait(.5); off(); it.removeFromParent(); } a.face('up').play('idle'); h.busy = false;
+    const a = h.a; h.busy = true; S.sfx('coins'); a.face('down').play('cheer'); const it = S.icon(item); if (it) { it.position.y = .4; const p = a.root.position; let t = 0; const off = S.loop(dt => { t += dt; it.position.set(p.x, p.y + a.height + .12 + a.hop + Math.sin(t * 5) * .03, p.z + .05); it.rotation.y = 0; }); S.fx.glow(at(a, a.height + .3), 1.5, '#fff0a0', { dur: .6 }); S.fx.burst(at(a, a.height + .3), 'star', 9, { spread: .5 }); S.keeper?.play('happy'); await S.hop(a, .14, .2, 3); await S.wait(.5); off(); it.removeFromParent(); } a.face('up').play('idle'); h.busy = false;
   },
   async result(S) { S.keeper?.face('down').play('cheer'); S.bubble(S.keeper, 'heart', 1.2); S.H.forEach((h, i) => { h.a.face('down').play('happy'); S.wait(i * .08).then(() => S.hop(h.a, .12, .2, 2)); }); await S.wait(.4); },
 };

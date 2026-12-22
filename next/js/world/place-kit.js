@@ -99,16 +99,16 @@ export class Kit {
     this.owned.push(m); return m;
   }
   waterMat(m, o) {
-    const u = this.uT, L = o.water; m.map = null; m.onBeforeCompile = s => { s.uniforms.uT = u; s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=uv;');
+    const u = this.uT, L = o.water; m.map = null; m.customProgramCacheKey = () => `water|${L}|${!!o.fall}|${o.wide || 2.6}`; /* 每種水各編譯一次，不然熔岩會拿到水的著色器 */ m.onBeforeCompile = s => { s.uniforms.uT = u; s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=uv;');
       const lava = L === 'lava', fall = o.fall;
       s.fragmentShader = `uniform float uT; varying vec2 vW; ${P_SRC}\n` + s.fragmentShader.replace('#include <map_fragment>', `
         vec2 q=floor(vW*32.)/32.; float t=floor(uT*12.)/12.; float ed=min(q.x,${(o.wide || 2.6).toFixed(2)}-q.x);
         ${fall ? `float a=vn(vec2(q.x*6.,q.y*.7-t*3.1)), b=vn(vec2(q.x*12.+9.,q.y*1.2-t*4.6)); float f=a*.6+b*.5; float lip=smoothstep(.45,0.,q.y); if(ed<.16*vn(vec2(q.y*3.-t*5.,q.x>1.?7.:2.))) discard;
-        vec3 wc=mix(${lava ? 'vec3(.55,.05,.01),vec3(1.,.35,.05)' : 'vec3(.30,.55,.70),vec3(.56,.80,.89)'},step(.44,f)); wc=mix(wc,${lava ? 'vec3(1.,.8,.25)' : 'vec3(.95,.99,1.)'},step(.60,f+lip*.4)); wc*=mix(.82,1.12,smoothstep(0.,1.4,q.y));`
+        vec3 wc=mix(${lava ? 'vec3(.55,.05,.01),vec3(1.,.35,.05)' : 'vec3(.22,.46,.62),vec3(.40,.66,.79)'},step(.44,f)); wc=mix(wc,${lava ? 'vec3(1.,.8,.25)' : 'vec3(.74,.88,.94)'},step(.60,f+lip*.4)); wc*=mix(.82,1.12,smoothstep(0.,1.4,q.y));`
         : `float fl=t*${lava ? '.18' : '.62'}; float a=vn(vec2(q.x*4.2+sin(q.y*1.3)*.5,q.y*1.9-fl*1.4)), b=vn(vec2(q.x*8.4+3.,q.y*3.6-fl*2.4)); float f=a*.62+b*.38;
         vec3 wc=mix(${lava ? 'vec3(.22,.03,.03),vec3(.75,.12,.03)' : 'vec3(.045,.155,.25),vec3(.075,.235,.33)'},step(.40,f)); wc=mix(wc,${lava ? 'vec3(1.,.42,.06)' : 'vec3(.13,.36,.45)'},step(.56,f)); wc=mix(wc,${lava ? 'vec3(1.,.85,.35)' : 'vec3(.55,.80,.84)'},step(.68,f)*step(.5,vn(vec2(q.x*9.,q.y*3.-fl*2.))));
         float foam=step(ed,.10+.16*vn(vec2(q.y*3.-fl*1.6,q.x*2.))); wc=mix(wc,${lava ? 'vec3(1.,.7,.2)' : 'vec3(.86,.95,.95)'},foam*.85);`}
-        diffuseColor.rgb=wc*vColor.r;`).replace('#include <emissivemap_fragment>', lava ? 'totalEmissiveRadiance=wc*wc*vec3(.95,.8,.6);' : `float gl=step(.985,pn(floor(vW*32.)+floor(uT*3.)))*step(.45,f); totalEmissiveRadiance=vec3(1.,.86,.62)*gl*${fall ? '.0' : '2.6'}+wc*${fall ? '.34' : '.10'};`).replace('#include <color_fragment>', ''); };
+        diffuseColor.rgb=wc*vColor.r;`).replace('#include <emissivemap_fragment>', lava ? 'totalEmissiveRadiance=wc*wc*vec3(.95,.8,.6);' : `float gl=step(.985,pn(floor(vW*32.)+floor(uT*3.)))*step(.45,f); totalEmissiveRadiance=vec3(1.,.86,.62)*gl*${fall ? '.0' : '2.6'}+wc*${fall ? '.14' : '.10'};`).replace('#include <color_fragment>', ''); };
   }
   build(group, { shadowOff = [] } = {}) {
     for (const [k, g] of this.g) {

@@ -14,9 +14,8 @@ export function gateBox(v, g, label) {
 }
 
 export function introHtml(v, g) {
-  const vt = g.lastVote, res = vt && vt.chosen === g.stop.locId ? vt.tally.filter(x => x.n).sort((a, b) => b.n - a.n).map(x => `${esc(x.name)} ${x.n} 票`).join('、') + (vt.tie ? '，同票抽籤決定' : '') : '';
   const more = [`12 + 第 ${g.stopNo} 站`, tnLevelUp(g.stopNo) ? `大家等級變高 +${tnLevelUp(g.stopNo)}` : '', g.stop.diff ? `地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : '', g.factions.demon >= 50 ? `魔王軍 +${g.factions.demon >= 65 ? 2 : 1}` : ''].filter(Boolean).join('、');
-  return `<div class="intro">${icon(g.stop.locId, 'gold')}<div class="n">第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div>${res ? `<p>投票結果：${res}</p>` : ''}<p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）<br>體力、魔力回滿，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button></div></div>`;
+  return `<div class="intro">${icon(g.stop.locId, 'gold')}<div class="n">第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）<br>體力、魔力回滿，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
 }
 
 const growBtn = (me, gr, k) => { const a = bonusOf(me.stats[k]), b = bonusOf(me.stats[k] + 1); return `<button type="button" class="card grow-btn" data-grow="${gr.id}" data-k="${k}">${icon(k)}<span><b>${STAT_NAME[k]}</b>${b > a ? `<small>判定 +${a} 變 +${b}</small>` : ''}</span><span class="v">${me.stats[k]} <em>→ ${me.stats[k] + 1}</em></span></button>`; };
@@ -27,10 +26,10 @@ export function growBox(me, gr, title, left) {
 
 export function stopEndHtml(v, g) {
   const me = v.me, rows = g.stopSummary.players.slice().sort((a, b) => (b.arrived - a.arrived) || (a.order - b.order) || (b.pos - a.pos)).map(x => { const p = P(g, x.pid);
-    return `<div class="se-row ${x.pid === v.s.myPid ? 'me' : ''}">${face(g, p, 'mini')}${nameOf(p)}<span>${x.arrived ? `${icon('goal', 'gold')} 第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}${p.growth.length ? '<span class="mut">　選成長中…</span>' : ''}</span><span>${icon('exp', 'gold')} 經驗 +${x.exp ?? 0}</span><b class="num">Lv ${p.lv}</b></div>`; }).join('');
+    return `<div class="se-row ${x.pid === v.s.myPid ? 'me' : ''}">${face(g, p, 'mini')}<span class="nm">${nameOf(p)}<small class="${x.arrived ? 'ok' : ''}">${x.arrived ? `${icon('goal', 'gold')} 第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}${p.growth.length && x.pid !== v.s.myPid ? '　選成長中…' : ''}</small></span><span class="xp">${icon('exp', 'gold')} 經驗 +${x.exp ?? 0}</span><b class="num">Lv ${p.lv}</b></div>`; }).join('');
   const n = me?.growth?.length || 0;
-  return `<h2>${icon(v.stopLoc || g.stop.locId, 'gold')} ${esc(g.stopSummary.name)}　結束</h2><div class="rule"></div>${rows}${n ? growBox(me, me.growth[0], '成長骰', n) : `<p class="mut" style="text-align:center;margin-top:10px">世界在你們看不到的地方悄悄變化……</p>`}
-    <div class="foot">${n > 1 ? '<button type="button" class="btn" data-growauto="1">都交給電腦選</button>' : ''}${gateBox(v, g, '繼續')}</div>`;
+  return `<div class="hd fr">${icon(v.stopLoc || g.stop.locId, 'gold')}${esc(g.stopSummary.name)}　結束</div><div class="l">${rows}</div>
+    <div class="r">${n ? growBox(me, me.growth[0], '成長骰', n) : `<p class="calm">世界在你們看不到的地方<br>悄悄變化……</p>`}<div class="foot">${n > 1 ? '<button type="button" class="btn" data-growauto="1">都交給電腦選</button>' : ''}${gateBox(v, g, '繼續')}</div></div>`;
 }
 
 export function bossHtml(v, g) {

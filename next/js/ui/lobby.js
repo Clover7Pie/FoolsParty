@@ -16,7 +16,7 @@ const USE = { str: '戰士、騎士的攻擊', end: '體力，擋物理傷害', 
 export function titleView(app, msg) {
   const lastCode = store.get('lastCode', '') || '';
   const el = h(`<div class="title"><div class="shade"></div>
-    <div class="logo" style="left:60px;top:62px"><h1>${GAME_NAME}</h1><div class="rule"></div><p>四個笨蛋，一起去打魔王</p></div>
+    <div class="logo" style="left:60px;top:62px"><h1 aria-label="${GAME_NAME}">${[...GAME_NAME].map((c, i) => `<span class="lc" style="--i:${i}"><b>${c}</b><i aria-hidden="true">${c}</i></span>`).join('')}</h1><div class="rule"></div><p>四個笨蛋，一起去打魔王</p></div>
     <nav class="t-menu">
       <button type="button" class="mi" data-a="solo">${icon('sheet')}單人冒險</button>
       <button type="button" class="mi" data-a="host">${icon('people')}開房間</button>
@@ -37,8 +37,9 @@ export function titleView(app, msg) {
     inp.addEventListener('input', () => { if (!composing) inp.value = cl(inp.value); });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (composing || e.isComposing || e.keyCode === 229) return; app.joinRoom(inp.value); } });
   };
+  el.querySelectorAll('.t-menu .mi').forEach((b, i) => b.style.setProperty('--i', i));
   el.addEventListener('click', e => {
-    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; play('click');
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a || el.classList.contains('pre')) return; play('click');
     if (a === 'solo') app.showCreate(); if (a === 'host') app.createRoom(); if (a === 'joinOpen') joinForm(); if (a === 'join') app.joinRoom(el.querySelector('.code-in').value);
     if (a === 'back') app.showLobby(); if (a === 'howto') openHowto(); if (a === 'menu') openMenu(app); if (a === 'credits') openCredits();
   });

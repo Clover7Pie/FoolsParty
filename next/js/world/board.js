@@ -1,4 +1,5 @@
 // 棋盤：把遊戲狀態（每個人在第幾格、可以走到哪）畫到目前的地點上，點發光的格子就選那個點數。
+import { play as sound } from '../audio.js';
 import * as THREE from 'three';
 import { buildPlace } from './places.js';
 import { makeHero } from './actors.js';
@@ -91,7 +92,7 @@ export class Board {
         r.position.x = mv.from.x + (end.x - mv.from.x) * k; r.position.z = mv.from.z + (end.z - mv.from.z) * k;
         // 腳踩在石板、橋、石階上
         const near = Math.min(k, 1 - k) * L < .75, gy = this.place.heightAt(r.position.x, r.position.z) + (near ? .1 : .02); r.position.y += (Math.max(gy, k > .8 ? end.y : gy) - r.position.y) * (1 - Math.exp(-dt * 22));
-        h.stepT = (h.stepT || 0) + dt; if (h.stepT > .15) { h.stepT = 0; this.puff(r.position, .8); }
+        h.stepT = (h.stepT || 0) + dt; if (h.stepT > .15) { h.stepT = 0; this.puff(r.position, .8); h.foot = !h.foot; if (h.foot && this.active) sound(near ? 'stone' : 'step', { vol: h.p.me ? 1 : .6 }); }
         if (mv.t >= 1) { h.shown = mv.to; h.mv = null; h.landMs = performance.now(); if (!h.queue.length) { h.actor.play(h.p.fainted ? 'down' : 'idle', { loop: true }); this.puff(r.position, 1.3); this.puff(r.position, 1.1); } }
       } else if (h.placed) { const e = this.slotPos(h, h.shown); r.position.lerp(e, 1 - Math.exp(-dt * 9)); } // 有人來就挪一下位置
       const el = this.labels.get(h.pid); if (el && this.active) { const p = w.project(this.vv.copy(r.position).setY(r.position.y + h.actor.height + .1)); el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-100%)`; }

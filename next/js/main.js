@@ -7,6 +7,7 @@ import { loadChar, bindInfo } from './ui/widgets.js';
 import { initIcons, iconTexture } from './ui/icons.js';
 import { titleView, createView, roomView } from './ui/lobby.js';
 import { GameView } from './ui/game.js';
+import { bindNav } from './ui/nav.js';
 import { makeHero } from './world/actors.js';
 import { World } from './world/world.js';
 
@@ -35,6 +36,7 @@ const saveMe = () => store.set('me', { name: me.name, color: me.color });
 saveMe();
 
 initIcons();
+bindNav(); // 方向鍵
 bindInfo(); // 藥水、遺物、技能點一下看說明
 document.addEventListener('pointerdown', () => unlock(), { once: true });
 document.addEventListener('keydown', () => unlock(), { once: true });
@@ -83,7 +85,15 @@ const app = {
   // ---------------- 標題、創角色 ----------------
   showLobby(msg) {
     this.cover(false); this.clear(); this.screen = 'lobby'; this.fromMulti = false; this.stage(true);
-    root.append(titleView(this, msg));
+    const el = titleView(this, msg); root.append(el); this.reveal(el);
+  },
+  // 標題慢慢亮起來：全黑 → 黃昏的村子 → 標題的字一個一個閃出來 → 選單滑進來。只有第一次；按任何鍵或點一下就直接完成
+  async reveal(el) {
+    if (this.revealed || !world) return; this.revealed = true; el.classList.add('pre'); world.fadeTo(1, 0); world.fadeHold(20000);
+    let end; const skip = new Promise(r => { end = r; }), wait = ms => Promise.race([skip, new Promise(r => setTimeout(r, ms))]), on = e => { if (e.type === 'keydown' && ['Shift', 'Control', 'Alt', 'Meta', 'F12'].includes(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); this.skipped = true; end(); };
+    document.addEventListener('pointerdown', on, true); document.addEventListener('keydown', on, true); const eat = e => { if (el.classList.contains('pre')) { e.stopImmediatePropagation(); e.preventDefault(); } }; document.addEventListener('click', eat, true);
+    try { await Promise.race([this.stageP, new Promise(r => setTimeout(r, 15000))]); await new Promise(r => setTimeout(r, 120)); if (!this.skipped) { world.fadeTo(0, 2600); await wait(1100); el.classList.add('r1'); await wait(1500); el.classList.add('r2'); await wait(900); } }
+    finally { document.removeEventListener('pointerdown', on, true); document.removeEventListener('keydown', on, true); if (this.skipped) { el.classList.add('now'); world.fadeTo(0, 350); } el.classList.remove('pre'); el.classList.add('r1', 'r2'); setTimeout(() => document.removeEventListener('click', eat, true), 400); if (matchMedia?.('(hover: hover)').matches && el.isConnected && !document.querySelector('.modal.show')) el.querySelector('.mi')?.focus({ focusVisible: false, preventScroll: true }); }
   },
   showCreate() {
     this.clear(); this.screen = 'create'; this.stage(true);

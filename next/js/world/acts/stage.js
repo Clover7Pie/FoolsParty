@@ -40,7 +40,7 @@ export class Stage {
   every(a, b, f) { let n = rand(a, b); return this.loop(dt => { n -= dt; if (n < 0) { n = rand(a, b); f(); } }); }
   stop(s = .07) { if (!this.skipping) { this.holdT = s; } } // 打中的瞬間停一下
   slow(k = .3, ms = 420) { if (!this.skipping) { this.slowK = k; this.slowT = ms / 1000; } }
-  sfx(n) { if (!this.skipping && !this.dead) sound(n); }
+  sfx(n, o) { if (!this.skipping && !this.dead) for (const k of [].concat(n)) sound(k, o); } // 可以一次放好幾個
   // ---------- 演員 ----------
   add(a, x = 0, y = 0, z = 0, face) { if (this.dead) { a.dispose(); return a; } a.stage = true; a.auto = false; a.root.position.set(x, y, z); if (face) a.face(face); this.g.add(a.root); this.actors.push(a); a.S = this; return a; }
   hero(cfg) { return makeHero(this.world, cfg); }
@@ -54,22 +54,22 @@ export class Stage {
   go(a, x, z, { v = 3.2, anim = 'run', d, e = ease.lin, face = true, end = 'idle', y } = {}) {
     const p = a.root.position, x0 = p.x, z0 = p.z, y0 = p.y, L = Math.hypot(x - x0, z - z0), y1 = y ?? y0; if (L < .02 && y == null) return this.wait(.01);
     if (face && Math.abs(x - x0) > .1) a.face(x > x0 ? 'right' : 'left'); if (anim) a.play(anim, { loop: true, speed: anim === 'run' ? v / 3.4 : v / 1.6 }); let n = 0;
-    return this.tween(d ?? L / v, k => { p.set(x0 + (x - x0) * k, y0 + (y1 - y0) * k, z0 + (z - z0) * k); if (anim === 'run' && ++n % 9 === 0) this.fx.burst({ x: p.x, y: p.y, z: p.z }, 'dust', 1, { size: .7 }); }, e).then(() => { if (end) a.play(end); });
+    return this.tween(d ?? L / v, k => { p.set(x0 + (x - x0) * k, y0 + (y1 - y0) * k, z0 + (z - z0) * k); if (anim === 'run' && ++n % 9 === 0) { if (n % 18 === 0) this.sfx('step', { vol: .7 }); this.fx.burst({ x: p.x, y: p.y, z: p.z }, 'dust', 1, { size: .7 }); } }, e).then(() => { if (end) a.play(end); });
   }
   // 拋物線：h 高度、spin 轉幾圈
   arc(a, x, z, { h = 1, d = .5, spin = 0, y = 0, anim = 'jump', e = ease.lin } = {}) { const p = a.root.position, x0 = p.x, y0 = p.y, z0 = p.z, r0 = a.rot; if (anim) a.play(anim, { hold: true, loop: anim === 'fly' }); return this.tween(d, (k, raw) => { p.set(x0 + (x - x0) * k, y0 + (y - y0) * k, z0 + (z - z0) * k); a.hop = Math.sin(raw * Math.PI) * h; a.rot = r0 + spin * Math.PI * 2 * raw; }, e).then(() => { a.hop = 0; a.rot = 0; }); }
-  hop(a, h = .35, d = .26, n = 1) { return this.tween(d * n, k => { a.hop = Math.abs(Math.sin(k * n * Math.PI)) * h; }).then(() => { a.hop = 0; }); }
+  hop(a, h = .35, d = .26, n = 1) { if (h >= .14) this.sfx('hop', { vol: Math.min(1, h * 2.6) }); return this.tween(d * n, k => { a.hop = Math.abs(Math.sin(k * n * Math.PI)) * h; }).then(() => { a.hop = 0; }); }
   shakeA(a, amp = .05, d = .3) { const m = a.pivot.position; return this.tween(d, k => { m.x = Math.sin(k * d * 70) * amp * (1 - k * .5); }).then(() => { m.x = 0; }); }
   squash(a, s = .25, d = .22) { return this.tween(d, k => { const q = Math.sin(k * Math.PI) * s; a.sy = 1 - q; a.sx = 1 + q * .7; }).then(() => { a.sx = a.sy = 1; }); }
   // 頭上的符號：ex q sweat heart note star anger dots ok idea；life 0 = 一直掛著
   bubble(a, n, life = 1.1, { dx = 0, up = .08 } = {}) {
-    if (this.dead) return null; a.bub?.end(); const b = this.prop(`b_${n}`); b.noShadow = true; b.u.uRim.value = 0; b.mat.emissiveIntensity = 1.1; let t = 0, off; const v = new THREE.Vector3();
+    if (this.dead) return null; a.bub?.end(); if (n === 'ex') this.sfx('ex'); const b = this.prop(`b_${n}`); b.noShadow = true; b.u.uRim.value = 0; b.mat.emissiveIntensity = 1.1; let t = 0, off; const v = new THREE.Vector3();
     const end = () => { off(); if (!b.dead) this.drop(b); if (a.bub === o) a.bub = null; }, o = { end, b };
     off = this.loop(dt => { t += dt; if (a.dead || (life && t > life)) { end(); return; } const p = a.root.position, k = Math.min(1, t / .16), out = life ? Math.min(1, (life - t) / .1) : 1; v.set(p.x + dx, p.y + a.hop + (a.anim === 'down' || a.anim === 'prone' ? .5 : a.height * 1.02) + up + (n === 'note' ? Math.sin(t * 6) * .05 : 0), p.z + .06); b.root.position.copy(v); b.sx = b.sy = ease.back(k) * Math.max(.05, out); });
     a.bub = o; return o;
   }
   // 頭上轉圈的星星（一直到舞台收掉或 end()）
-  dizzy(a, n = 3) { let t = 0; const st = Array.from({ length: n }, () => { const s = this.prop('b_star'); s.noShadow = true; s.sx = s.sy = .62; s.mat.emissiveIntensity = 1; return s; }); return this.loop(dt => { t += dt; const p = a.root.position, y = p.y + a.hop + (a.anim === 'down' || a.anim === 'prone' ? .42 : a.anim === 'sit' ? a.height * .8 : a.height + .05); st.forEach((s, i) => { const q = t * 4.5 + i / n * 6.28; s.root.position.set(p.x + Math.cos(q) * .42, y + Math.sin(q * 2) * .02, p.z + Math.sin(q) * .16 + .02); }); }); }
+  dizzy(a, n = 3) { this.sfx('stars'); let t = 0; const st = Array.from({ length: n }, () => { const s = this.prop('b_star'); s.noShadow = true; s.sx = s.sy = .62; s.mat.emissiveIntensity = 1; return s; }); return this.loop(dt => { t += dt; const p = a.root.position, y = p.y + a.hop + (a.anim === 'down' || a.anim === 'prone' ? .42 : a.anim === 'sit' ? a.height * .8 : a.height + .05); st.forEach((s, i) => { const q = t * 4.5 + i / n * 6.28; s.root.position.set(p.x + Math.cos(q) * .42, y + Math.sin(q * 2) * .02, p.z + Math.sin(q) * .16 + .02); }); }); }
   // 拿在頭上的東西
   carry(a, item, { up = .1, dx = 0 } = {}) { item.noShadow = true; const l = this.loop(() => { if (item.dead) { l(); return; } const p = a.root.position; item.root.position.set(p.x + dx, p.y + a.hop + a.height + up, p.z + .04); }); return l; }
   // ---------- 鏡頭 ----------

@@ -141,9 +141,12 @@ export class World {
   // 淡出到黑、做事、再淡入
   async fadeThrough(fn, ms = 260) { await this.fadeTo(1, ms); try { await fn(); } finally { await this.fadeTo(0, ms); } }
   fadeTo(v, ms = 260) {
-    return new Promise(res => { const u = this.post.fin.uniforms.uFade, a = u.value, t0 = performance.now();
-      const id = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms); u.value = a + (v - a) * k; if (k >= 1) { clearInterval(id); res(); } }, 16); });
+    clearInterval(this.fadeId); this.fadeRes?.(); // 新的淡入淡出接手舊的，兩個不會搶同一塊黑幕
+    return new Promise(res => { const u = this.post.fin.uniforms.uFade, a = u.value, t0 = performance.now(); this.fadeAt = t0 + ms; this.fadeRes = () => { this.fadeRes = null; res(); };
+      this.fadeId = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms); u.value = a + (v - a) * k; if (k >= 1) { clearInterval(this.fadeId); this.fadeRes?.(); } }, 16); });
   }
+  // 黑幕開著的時候要做比較久的事（蓋地圖、載圖），先說一聲最多多久；超過還是黑的就自己淡入，不會卡在黑畫面
+  fadeHold(ms) { this.fadeAt = performance.now() + ms; }
   // 3D 位置 → 介面邏輯像素（#app 左上角為原點）
   project(v) { const p = this.tmp.copy(v).project(this.camera), s = this.scale; return { x: (p.x + 1) / 2 * this.w / s, y: (1 - p.y) / 2 * this.h / s, behind: p.z > 1 }; }
   // 螢幕座標（clientX/Y）→ 打到哪個物件／地面
@@ -184,6 +187,7 @@ export class World {
     this.safeCur.x = damp(this.safeCur.x, (s.right - s.left) / 2 * sc, 5, dt); this.safeCur.y = damp(this.safeCur.y, (s.bottom - s.top) / 2 * sc, 5, dt);
     this.shakeAmp = this.shakeAmp > .004 ? this.shakeAmp * Math.exp(-dt * 7) : 0;
     this.applyCam();
+    if (this.post.fin.uniforms.uFade.value > .5 && now - (this.fadeAt || now) > 5000) { console.warn('黑幕停太久，自動淡入'); this.fadeTo(0, 400); }
     this.stepLook(dt); this.aimSun(); this.stepLamps(dt); this.sky.position.copy(this.camera.position);
     const fl = this.post.fin.uniforms.uFlash.value; fl.w = fl.w > .01 ? fl.w * Math.exp(-dt * 6) : 0;
     const c = this.cam; const wide = Math.max(0, c.dist - 17) * .22; this.focus.set(c.dist, c.foc * 1.25 + wide, c.foc + wide, 8.5 + c.dist * .26); this.post.dofK = c.dof;

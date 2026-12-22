@@ -1,15 +1,15 @@
-// 投票選下一站：三張目的地卡片（之後會放到旅行地圖上）。
-import { placeArt } from './placeart.js';
+// 投票選下一站：地圖上插著能去的地方，下面一排是每個地方的傳聞和「去這裡」。
+// 點地圖上的旗子或下面的卡片，鏡頭會靠過去看一眼；按「去這裡」才是投票（沒走之前都能改）。
 import { esc, icon, faces, clean } from './kit.js';
 import { P } from '../engine.js';
+import { breakLine } from './talk.js';
 
 export function voteHtml(v, g) {
-  const me = v.s.myPid, vt = g.vote, done = vt.votes[me];
-  const wait = g.players.filter(p => !vt.votes[p.pid]);
+  const me = v.s.myPid, vt = g.vote, done = vt.votes[me], wait = g.players.filter(p => !vt.votes[p.pid]);
   const cards = vt.options.map(o => {
-    const who = Object.entries(vt.votes).filter(([, x]) => x === o.locId).map(([pid]) => P(g, pid)), mine = done === o.locId;
-    return `<button type="button" class="vo ${mine ? 'on' : ''}" data-vote="${o.locId}" aria-pressed="${mine}"><span class="pic" style="background-image:url('${placeArt(o.locId)}')"></span>${icon(o.locId, 'gold')}<h3>${esc(o.name)}</h3><p>${esc(clean(o.rumor))}</p><span class="vv">${faces(g, who)}</span><span class="vb">${mine ? '已選這裡' : '去這裡'}</span></button>`;
+    const who = Object.entries(vt.votes).filter(([, x]) => x === o.locId).map(([pid]) => P(g, pid)).filter(Boolean), mine = done === o.locId;
+    return `<div class="vc card ${mine ? 'on' : ''} ${v.voteSel === o.locId ? 'sel' : ''}" data-vsel="${o.locId}"><h3>${icon(o.locId, 'gold')}${esc(o.name)}</h3><p>${esc(breakLine(clean(o.rumor), 18)).replace('\n', '<br>')}</p><div class="vf"><span class="vv">${faces(g, who)}</span><button type="button" class="btn ${mine ? 'on' : 'go'}" data-vote="${o.locId}" aria-pressed="${mine}">${mine ? `${icon('success')}已選這裡` : '去這裡'}</button></div></div>`;
   }).join('');
   const lore = vt.lore?.[me]; // 博學：只有自己看得到
-  return `<div class="vote-h"><h2>下一站要去哪裡？</h2><p class="mut">${done ? `等 ${faces(g, wait)} 選好就出發，還可以改` : '只聽得到傳聞。票數一樣就抽籤'}</p>${lore ? `<p class="vote-lore">${icon('c_lore', 'gold')} 博學：聽說${esc(clean(lore.rumor))}另外，${esc(clean(lore.faction))}。</p>` : ''}</div><div class="vote-r">${cards}</div>`;
+  return `<div class="vote-h"><h2>下一站要去哪裡？</h2><p>${done ? (wait.length ? `等 ${faces(g, wait)} 選好就出發，還可以改` : '出發！') : '大家一起投票，票數一樣就抽籤'}</p></div>${lore ? `<p class="vote-lore">${icon('c_lore', 'gold')}<span>博學：聽說${esc(clean(lore.rumor))}另外，${esc(clean(lore.faction))}。</span></p>` : ''}<div class="vote-r n${vt.options.length}">${cards}</div>`;
 }

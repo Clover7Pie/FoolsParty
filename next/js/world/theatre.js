@@ -80,7 +80,7 @@ export class Theatre {
   drop() { this.S?.dispose(); this.S = null; this.cur = null; this.clearGoods(); }
   leave() { const W = this.world; this.wantGoods = null; this.cur.ended = true; const c = this.cur; this.cur = null; const S = this.S; this.S = null;
     // 暗場後再收：中間如果又開了新的事件，就只收舊的舞台
-    W.fadeTo(1, 160).then(() => { S?.dispose(); if (this.cur || this.dead) return; this.clearGoods(); this.board.setActive(true); this.board.jump = true; W.fadeTo(0, 260); });
+    this.leaving = W.fadeTo(1, 160).then(() => { S?.dispose(); if (this.cur || this.dead) return; this.clearGoods(); this.board.setActive(true); this.board.jump = true; W.fadeTo(0, 260); });
   }
   dispose() { this.dead = true; const had = !!this.cur; this.drop(); this.offs.forEach(f => f()); if (had) { this.board.setActive(true); this.world.fadeTo(0, 10); } }
 }

@@ -2,6 +2,7 @@
 //   fx.burst(p, 種類, 數量, {…})   fx.slash(p, …)   fx.hit(p, 大小, 色)   fx.ring(p, …)   fx.circle(p, …)   fx.beam(p, …)   fx.glow(p, …)
 //   位置都是舞台裡的座標（fx.group 掛在舞台的群組下面）
 import * as THREE from 'three';
+import { play as sound } from '../audio.js';
 
 const N = 420, CELL = 16;
 // ---------- 粒子圖：16×16 一格 ----------
@@ -78,6 +79,7 @@ export class FX {
   // 粒子的基本款
   one(add, q) { const P = add ? this.add : this.norm; if (P.list.length < N && !this.mute) P.list.push({ t: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, r: 0, vr: 0, a: 1, grow: 1, sway: 0, ph: Math.random() * 9, bounce: .4, ...q }); }
   burst(p, kind, n = 10, o = {}) {
+    if (!this.mute) { if (kind === 'water' && n > 5) sound(n > 12 ? 'splash' : 'drip'); else if (kind === 'smoke' && n > 11) sound('smoke'); else if (kind === 'rainbow') sound('slime'); else if ((kind === 'leaf' || kind === 'straw') && n > 7) sound('step', { vol: 1.3 }); } // 大團的粒子自己帶聲音
     const k = KINDS[kind] || KINDS.dust;
     for (let i = 0; i < n; i++) { const q = { ...k(i, n), ...o.each?.(i) }, s = o.spread ?? 1; const c = o.col ? rgb(Array.isArray(o.col) && typeof o.col[0] === 'string' ? o.col[i % o.col.length] : o.col, q.k || 1) : rgb(q.col, q.k || 1);
       this.one(q.add, { ...q, c, cell: CELLS.indexOf(q.cell), x: p.x + (q.x || 0) * s, y: p.y + (q.y || 0) * s, z: (p.z || 0) + (q.z || 0) * s, vx: (q.vx || 0) * (o.pow ?? 1) + (o.vx || 0), vy: (q.vy || 0) * (o.pow ?? 1) + (o.vy || 0), vz: (q.vz || 0) * (o.pow ?? 1), t: -(o.delay || 0) - (o.over ? i / n * o.over : 0), to: o.to, floor: o.floor === undefined ? q.floor : o.floor, s: q.s * (o.size || 1) }); }
@@ -90,7 +92,7 @@ export class FX {
     const L = { q, t: 0, dur, loop, m: q.m, u, stop: () => { q.on = false; q.m.visible = false; const i = this.live.indexOf(L); if (i >= 0) this.live.splice(i, 1); } }; this.live.push(L); return L;
   }
   // 刀光：dir 1 往右；style 上挑、下劈、橫掃
-  slash(p, { dir = 1, size = 2, col = '#ff9a3c', core = '#fff6d8', style = 'down', dur = .26, delay = 0 } = {}) { const S = { down: [2.2, -3.4], up: [-1.3, 3.2], wide: [2.7, -3.9], thin: [1.9, -2.6] }[style]; const q = this.quad('slash', p, size, style === 'wide' ? size * .5 : size, dur, { col, core, a0: S[1] < 0 ? S[0] + S[1] : S[0], sweep: Math.abs(S[1]), flip: dir < 0, rot: R(-.15, .15) }); if (S[1] < 0) { q.m.rotation.x = Math.PI; } void delay; return q; }
+  slash(p, { dir = 1, size = 2, col = '#ff9a3c', core = '#fff6d8', style = 'down', dur = .26, delay = 0 } = {}) { if (!this.mute) sound('slash', { vol: size > 2.4 ? 1 : .75 }); const S = { down: [2.2, -3.4], up: [-1.3, 3.2], wide: [2.7, -3.9], thin: [1.9, -2.6] }[style]; const q = this.quad('slash', p, size, style === 'wide' ? size * .5 : size, dur, { col, core, a0: S[1] < 0 ? S[0] + S[1] : S[0], sweep: Math.abs(S[1]), flip: dir < 0, rot: R(-.15, .15) }); if (S[1] < 0) { q.m.rotation.x = Math.PI; } void delay; return q; }
   hit(p, size = 1.4, col = '#ffb347', o = {}) { this.quad('burst', p, size, size, .2, { col, core: '#fff4dc', rot: R(0, 3), k: .95, kc: 1.5 }); this.burst(p, 'spark', o.n ?? 12, { col: [col, '#fff2c0'], size: Math.sqrt(size) }); }
   ring(p, size = 2, col = '#ffffff', { ground = true, dur = .45 } = {}) { return this.quad('ring', { ...p, y: p.y + (ground ? .04 : 0) }, size, size, dur, { col, ground, k: .75, kc: 1.05 }); }
   circle(p, size = 2, col = '#a070ff', { dur = 1.2, loop = false, spin = .35 } = {}) { const q = this.quad('circle', { x: p.x, y: p.y + .05, z: p.z }, size, size, loop ? 4 : dur, { col, ground: true, a0: spin, sweep: 1, G: 96, loop, k: 1.1, kc: 1.5 }); q.fadeIO = !loop; q.grow = size; return q; }

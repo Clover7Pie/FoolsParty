@@ -95,9 +95,9 @@ export class Dice3D {
   place() { for (const d of this.rest) { const m = this.die(d.id); m.visible = true; m.position.set(px(d.x), S / 2, pz(d.y)); orient(d.v, d.a || 0, m.quaternion); m.v = d.v; } }
   step() {
     const an = this.anim, t = (performance.now() - an.start) / 1000;
-    while (an.hits.length && an.hits[0] <= t) { an.hits.shift(); play('clack'); }
+    while (an.hits.length && an.hits[0] <= t) { an.hits.shift(); play('clack', { vol: .45 + .75 * Math.exp(-t * .9) }); } // 越後面撞得越輕
     const fi = t / an.dt, i0 = Math.max(0, Math.min(an.frames.length - 1, Math.floor(fi))), i1 = Math.min(an.frames.length - 1, i0 + 1), u = Math.min(1, Math.max(0, fi - i0));
-    if (fi >= an.frames.length - 1) { this.anim = null; this.place(); this.onSettle?.(); return; }
+    if (fi >= an.frames.length - 1) { this.anim = null; this.place(); play('settle'); this.onSettle?.(); return; }
     const qa = this.qa ||= new THREE.Quaternion(), qb = this.qb ||= new THREE.Quaternion();
     an.ids.forEach((id, j) => {
       const m = this.die(id), a = an.frames[i0][j], b = an.frames[i1][j] || a; m.v = null;
