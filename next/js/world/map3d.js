@@ -155,7 +155,7 @@ export class Map3D {
   vote(g, me, first) {
     if (!this.on || !g.vote) return; const vt = g.vote; this.safe.top = vt.lore?.[me] ? 112 : 84; this.opts = vt.options.map(o => o.locId); const mine = vt.votes[me];
     for (const id of IDS) { const o = vt.options.find(q => q.locId === id), lb = this.lbs[id]; lb.hidden = !!o; if (!o) continue; const who = Object.entries(vt.votes).filter(([, x]) => x === id).map(([pid]) => P(g, pid)).filter(Boolean); let e = this.pins[id]; if (!e) { e = this.pins[id] = document.createElement('button'); e.type = 'button'; e.className = 'mpin'; e.dataset.pin = id; this.el.append(e); }
-      const html = `<span class="mp fr">${icon(id, 'gold')}<b>${esc(o.name)}</b>${who.length ? `<span class="mf">${faces(g, who)}</span>` : ''}</span>`; if (e._h !== html) { e._h = html; e.innerHTML = html; } e.classList.toggle('mine', mine === id); }
+      const html = `<span class="mpb fr">${icon(id, 'gold')}<b>${esc(o.name)}</b>${who.length ? `<span class="mf">${faces(g, who)}</span>` : ''}</span>`; if (e._h !== html) { e._h = html; e.innerHTML = html; } e.classList.toggle('mine', mine === id); }
     this.tg.forEach((o, i) => { const id = this.opts[i]; o.visible = !!id; if (id) { const [x, z] = this.pos(id); o.position.set(x, Math.max(...[[0, 0], [1, 0], [-1, 0], [0, .8], [0, -.8]].map(([a, b]) => this.L.hAt(x + a, z + b))) + .04, z); o.userData.id = id; } });
     if (first) { this.sel = null; this.frame(1.5); } this.mark();
   }

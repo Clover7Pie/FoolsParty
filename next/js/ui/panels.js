@@ -25,7 +25,7 @@ const HOWTO = [
 ];
 export const openHowto = () => openDoc('怎麼玩', 'howto', HOWTO.flatMap(([t, li]) => [`<div class="sec-t">${t}</div>`, ...li.map(x => `<div class="li">${x}</div>`)]));
 
-export const openLog = g => openDoc('旅途紀錄', 'log', g.log.slice(-60).reverse().map(l => `<div class="log-l ${esc(l.c || '')}">${rich(l.t)}</div>`));
+export const openLog = g => openDoc('旅途紀錄', 'log', g.log.slice(-60).reverse().map(l => `<div class="log-l ${l.c === 'good' || l.c === 'bad' ? `l${l.c}` : esc(l.c || '')}">${rich(l.t)}</div>`));
 
 const CREDITS = [
   ['角色與怪物立繪', ['ジュエルセイバーFREE<br>http://www.jewel-s.jp/']],
