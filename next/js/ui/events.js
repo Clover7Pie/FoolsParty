@@ -4,7 +4,7 @@
 import { STAT_NAME, RULES, POTIONS, EVENTS, TIER_NAME } from '../data.js';
 import {
   P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCostFor, chanceAtLeast, declarables, canSpark, canDream,
-  swapTargets, inheritTargets, tierWith, rerollPayer, failCoins, hasSkill, teamChance, isFailTier,
+  swapTargets, inheritTargets, tierWith, rerollPayer, failCoins, failDamage, hasSkill, teamChance, isFailTier,
 } from '../engine.js';
 import { esc, div, icon, face, faces, changeChip, clean } from './kit.js';
 import { item, die } from './icons.js';
@@ -48,9 +48,9 @@ export function odds(g, ev, pt, potion = pt.potion) {
 }
 // 失敗會怎樣：受傷、賠幾枚金幣（先講清楚，失敗才有感覺）
 export function stakeHtml(ev, pt) {
-  const def = EVENTS[ev.defId], pulled = pt.role === 'crisis' && pt.pid !== ev.owner, L = ev.level, hurt = def.type === 'fight' || (pt.role === 'crisis' && !def.lossCoins) || def.boss;
+  const def = EVENTS[ev.defId], pulled = pt.role === 'crisis' && pt.pid !== ev.owner, L = ev.level, fight = def.type === 'fight', hurt = !(pt.role === 'crisis' && def.lossCoins && def.type === 'crisis'), dmg = `${failDamage('fail', L)}～${failDamage('bigFail', L)}`;
   const pay = !def.boss && (def.lossCoins || !pulled) && !((def.outcomes?.fail?.coinsAdd || 0) < 0);
-  return hurt || pay ? `<span class="stake">失敗：${hurt ? `${icon('hp')}受傷` : ''}${pay ? `${icon('coin', 'stk')}賠 ${failCoins('fail', L)}～${failCoins('bigFail', L)}` : ''}</span>` : '';
+  return hurt || pay ? `<span class="stake">失敗：${hurt ? `${icon(def.type === 'crisis' && def.stat === 'spi' ? 'mp' : 'hp')}${fight ? '受傷' : `扣 ${dmg}`}` : ''}${pay ? `${icon('coin', 'stk')}賠 ${failCoins('fail', L)}～${failCoins('bigFail', L)}` : ''}</span>` : '';
 }
 // 選到不會加點數的藥水時，寫它會做什麼
 function potionNote(g, ev, pt, id) {
@@ -84,9 +84,9 @@ const waitLine = (g, ev, test, what) => { const l = ev.parts.filter(test).map(pt
 export function decideHtml(v, g, ev, mine) {
   const def = EVENTS[ev.defId], me = P(g, mine.pid);
   if (ev.stage === 'reveal' || def.type === 'free') {
-    const o = P(g, ev.owner), rest = ev.parts.filter(x => x.pid !== ev.owner).map(x => P(g, x.pid));
-    const who = ev.boss ? '' : ev.owner !== mine.pid ? `${face(g, o, 'mini')} ${esc(o.name)} 把你拉進來了！` : rest.length ? `${faces(g, rest)} 也被你拉進來了！` : '';
-    return `<div class="ev-story big">${esc(clean(def.intro))}</div><div class="ev-wait" style="font-size:18px;color:#ffe0a0">${who}</div>`;
+    const o = P(g, ev.owner), rest = ev.parts.filter(x => x.pid !== ev.owner).map(x => P(g, x.pid)), lie = (ev.downs || []).map(id => P(g, id));
+    const who = ev.boss ? '' : ev.owner !== mine.pid ? `${face(g, o, 'mini')} ${esc(o.name)} 把你拉進來了！` : rest.length ? `${faces(g, rest)} 也被你拉進來了！` : '', lies = lie.length ? `${who && '<br>'}${faces(g, lie)} 昏倒了，躺在旁邊` : '';
+    return `<div class="ev-story big">${esc(clean(def.intro))}</div><div class="ev-wait" style="font-size:18px;color:#ffe0a0">${who}${lies}</div>`;
   }
   const on = ['allin', 'brute', 'sacrifice'].filter(w => mine[w]).map(w => `${DECL[w][1]}：${DECL[w][2]}`).join('；');
   if (ev.stage !== 'potion' || mine.decided) {
@@ -158,7 +158,7 @@ function losses(r, ch, big, down) {
   const base = d.coins + (d.faintCoins || 0); // 昏倒掉的錢另外寫
   if (base < 0) { out.push(`<span class="chip coin neg${c}">${icon('coin')}−${-base}</span>`); cut(/^-\d+ 金幣$/); }
   if (d.mp < 0) { out.push(`<span class="chip mp neg${c}">${icon('mp')}−${-d.mp}</span>`); cut(/^魔力 [−-]\d+$/); }
-  if (d.faint) { out.push(`<span class="chip ko${c}">${icon('faint')}昏倒${d.faintCoins ? `，掉了 ${d.faintCoins} 金幣` : ''}</span>`); cut(/昏倒了！/); if (big) ch.push('下次輪到你只能走 1 格'); }
+  if (d.faint) { out.push(`<span class="chip ko${c}">${icon('faint')}昏倒${d.faintCoins ? `，掉了 ${d.faintCoins} 金幣` : ''}</span>`); cut(/昏倒了！/); if (big) ch.push('下次輪到你才站起來'); }
   return out.join('');
 }
 export function resultBlocks(g, ev, me) {

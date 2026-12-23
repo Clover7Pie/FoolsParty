@@ -3,7 +3,7 @@
 //   擲骰：骰桌從下面滑上來，丟完自己收走；事件：上面演出、下面對話框；只有電腦隊友的事件用小字幕
 // 這個檔案管流程和操作；每一塊的 HTML 在 events / shop / sheet / overlays / vote / kit。
 import { RULES, EVENTS, LOCATIONS, LUCKY_EVENTS, colorSolid, JOBS, baseOf, CSKILLS, MAX_CSKILLS, TIER_NAME } from '../data.js';
-import { stepsFor, pullsFor, countFor, P, partTier, pendingFor, hpMax, mpMax, pendingLevels, canLevelUp, canFlip, canNudge, canCut, canScout } from '../engine.js';
+import { stepsFor, pullsFor, countFor, P, partTier, pendingFor, hpMax, mpMax, pendingLevels, canLevelUp, canFlip, canNudge, canCut, canScout, mustStand, standInfo } from '../engine.js';
 import { TABLE } from '../physics.js';
 import { esc, copyText, toast, h } from '../util.js';
 import { play, music, stinger, ambience } from '../audio.js';
@@ -317,15 +317,16 @@ export class GameView {
     let t = ev.boss ? '' : esc(def ? def.intro : `${o.name} 正在逛商店`);
     if (ev.stage === 'adjust' && ev.parts.some(x => x.dice)) t = ev.parts.filter(x => x.dice).map(x => `${face(g, P(g, x.pid), 'mini')} ${x.dice.map(d => die(d, '', colorSolid(P(g, x.pid).color))).join('')}`).join('　');
     if (ev.stage === 'result' && ev.results && !this.waitingShow) t = ev.results.map(r => `${face(g, P(g, r.pid), 'mini')} ${def.type === 'free' ? esc(r.text) : `<b class="t-${gotTier(r)}">${TIER_NAME[gotTier(r)]}</b>`}`).join('　');
+    if (ev.downs?.length && ev.stage !== 'result') t += `<br><small class="mut">${faces(g, ev.downs.map(id => P(g, id)))} 昏倒了，躺在旁邊</small>`;
     if (ev.stage === 'result' && !def) t = ps.map((p, i) => (ev.parts[i].bought.length ? `${face(g, p, 'mini')} 買了 ${ev.parts[i].bought.map(b => thing(b.kind, b.id)).join('')}` : '')).filter(Boolean).join('　') || '大家只是看看';
     const q = g.queue[0]; return `${name}　${ps.map(p => face(g, p, 'mini')).join('')}${this.pace.can(g) ? FF : ''}<br>${t}${q ? `<br><small class="mut">接著是 ${esc(P(g, q.owner).name)} 的${q.kind === 'shop' ? '商店' : esc(EVENTS[q.defId].name)}</small>` : ''}`;
   }
 
   // ---------------- 棋盤 ----------------
-  pulls(g, v, to) { const me = this.me, sq = g.stop.path[to]; return sq.type === 'goal' ? [] : pullsFor(g, me.pid, v).map(pid => P(g, pid)); }
+  pulls(g, v, to) { const me = this.me, sq = g.stop.path[to]; return sq.type === 'goal' ? [] : pullsFor(g, me.pid, v).map(pid => P(g, pid)).filter(p => !p.fainted); }
   renderBoard(g) {
     const me = this.me, targets = {}, my = this.myTurn(g);
-    if (my) for (const v of new Set(g.dice.own[me.pid] || [])) (targets[Math.min(me.pos + stepsFor(g, me.pid, v), RULES.PATH_LEN)] ||= []).push(v);
+    if (my && !mustStand(me)) for (const v of new Set(g.dice.own[me.pid] || [])) (targets[Math.min(me.pos + stepsFor(g, me.pid, v), RULES.PATH_LEN)] ||= []).push(v);
     this.targets = targets; const cur = g.phase === 'pick' && g.pick ? g.pick.order[g.pick.idx] : null, end = g.phase === 'final' || g.phase === 'ending';
     if (this.chooser && !targets[this.chooser.sq]) this.chooser = null;
     this.board.update({
@@ -398,7 +399,7 @@ export class GameView {
     if (pk) this.set('.order', `<span class="ol">順序</span>${pk.order.map((pid, i) => { const p = P(g, pid), past = i < pk.idx; return `<span class="o1 ${i === pk.idx ? 'cur' : past ? 'past' : ''}" title="${esc(p.name)}">${face(g, p)}${past && pk.choices[pid] ? die(pk.choices[pid], '', colorSolid(p.color)) : ''}</span>`; }).join(icon('next', 'ch'))}`);
     // 一行說明
     let t = '', soft = true; const cur = pk && pk.order[pk.idx], me = this.me;
-    if (my) { t = this.armedPick ? '再點一次<b>同一顆骰子</b>，就出發' : '輪到你了：點<b>發光的格子</b>，或選一顆骰子'; soft = false; } else if (pk && cur && !this.busyEvents(g) && cur !== me?.pid) t = `等 ${face(g, P(g, cur), 'mini')} ${esc(P(g, cur).name)} 選點數…`;
+    if (my && mustStand(me)) { t = '你昏倒了，這次不能走。<b>站起來繼續冒險！</b>'; soft = false; } else if (my) { t = this.armedPick ? '再點一次<b>同一顆骰子</b>，就出發' : '輪到你了：點<b>發光的格子</b>，或選一顆骰子'; soft = false; } else if (pk && cur && !this.busyEvents(g) && cur !== me?.pid) t = `等 ${face(g, P(g, cur), 'mini')} ${esc(P(g, cur).name)} 選點數…`;
     if (pk && me?.arrived && !my) t = `你到終點了，休息中${me.growth.length ? `（成長骰存了 ${me.growth.length} 次，這站結束一起選）` : ''}`;
     if (this.featured(g) && !this.trayUp && !evOn) t = my ? t : '';
     const gd = this.el('.guide'); gd.hidden = !t || !!this.chooser; gd.classList.toggle('soft', soft); this.set('.guide', t);
@@ -429,10 +430,12 @@ export class GameView {
     const me = this.me, my = this.myTurn(g), pk = g.phase === 'pick' ? g.pick : null, el = this.el('.hand'); let html = '';
     if (pk && me && !me.isAI && !me.arrived && mode !== 'event' && mode !== 'acting' && (my || pk.order.indexOf(me.pid) >= pk.idx)) {
       const own = g.dice.own[me.pid] || [], col = colorSolid(me.color), vals = [...new Set(own)], tools = this.toolBtns(g);
-      if (my) html = vals.map(v => { const to = Math.min(me.pos + stepsFor(g, me.pid, v), RULES.PATH_LEN), i = squareInfo(g, me, to), done = g.stop.path[to].type !== 'goal' && (pk.joined?.[me.pid] || []).includes(to), who = this.pulls(g, v, to), n = countFor(g, me.pid, v);
+      const st = my && mustStand(me) ? standInfo(g, me.pid) : null;
+      if (st) html = `<div class="card stand">${own.map(v => die(v, '', col)).join('')}<span class="sv"><span>${icon('hp')}體力回復 <b>${st.pct}%</b></span><span>${icon('coin')}金幣 <b class="${st.coins ? 'dn' : ''}">${st.coins ? `−${st.coins}` : '沒有可以扣'}</b></span></span><button type="button" class="btn go cta" data-stand="1">站起來</button></div>`;
+      else if (my) html = vals.map(v => { const to = Math.min(me.pos + stepsFor(g, me.pid, v), RULES.PATH_LEN), i = squareInfo(g, me, to), done = g.stop.path[to].type !== 'goal' && (pk.joined?.[me.pid] || []).includes(to), who = this.pulls(g, v, to), n = countFor(g, me.pid, v);
         return `<button type="button" class="card dbtn" data-pick="${v}">${die(v, '', col)}<span><span class="w">走 ${to - me.pos} 格${to >= RULES.PATH_LEN ? '，到終點' : ''}</span><span class="s">${icon(i.icon, 'gold')}${esc(done ? '換成別的事' : i.name)}</span><span class="s">${to >= RULES.PATH_LEN ? '' : `骰數 ${n}${who.length ? `　拉進 ${faces(g, who)}` : ''}`}</span></span></button>`; }).join('');
       else html = `<div class="mydice"><span class="mut">你的骰子</span>${own.map(v => die(v, '', col)).join('')}</div>`;
-      if (tools) html += `<div class="tools">${tools}</div>`;
+      if (tools && !st) html += `<div class="tools">${tools}</div>`;
     }
     el.classList.toggle('wait', !my); this.set('.hand', html); if (my) this.setHot(this.hot, true);
     let ch = this.el('.chooser'); if (this.chooser) { if (!ch) { ch = h('<div class="chooser pan"></div>'); this.game.append(ch); } const x = this.chooserHtml(g); if (ch._h !== x) { ch._h = x; ch.innerHTML = x; } this.placeChooser(); } else ch?.remove();
@@ -479,6 +482,7 @@ export class GameView {
   async onClick(e) {
     if (e.target.closest('[data-info], .info-modal')) return; // 說明小窗自己處理（widgets.js）
     const t = s => e.target.closest(s), act = a => this.s.act(a), g0 = this.g; if (!g0) return;
+    if (t('[data-stand]')) { play('great'); act({ type: 'stand' }); this.update(); return; }
     const bk = t('[data-book]'); if (bk) { play('click'); this.bookFor = bk.dataset.book; this.update(); return; }
     if (t('[data-book-close]') || (this.bookFor && e.target.classList.contains('book-m'))) { play('click'); this.bookFor = null; this.update(); return; }
     if (t('[data-peek-close]') || (this.peek && e.target.classList.contains('sheet-m'))) { play('click'); this.peek = null; this.update(); return; }

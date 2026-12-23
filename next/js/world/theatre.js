@@ -47,7 +47,8 @@ export class Theatre {
     if (this.S) { this.oldS?.dispose(); this.oldS = this.S; this.S = null; }
     for (const pt of ev.parts) c.bought[pt.pid] = pt.bought?.length || 0;
     const heroes = ev.parts.map(pt => ({ pid: pt.pid, ...ctx.heroOf(pt.pid) }));
-    const sheets = [...heroes.map(h => heroSheet(h.job, h.alt)), 'prop', ...(act === battle ? foeSheets(ev.defId) : act === generic ? genericSheets(ev.defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1'])];
+    c.downs = (ev.downs || []).map(pid => ({ pid, ...ctx.heroOf(pid) })); // 昏倒的人：不參加，躺在旁邊
+    const sheets = [...[...heroes, ...c.downs].map(h => heroSheet(h.job, h.alt)), 'prop', ...(act === battle ? foeSheets(ev.defId) : act === generic ? genericSheets(ev.defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1'])];
     this.run(c, heroes, sheets, from).catch(e => { console.error('舞台演出出錯', e); c.done = true; if (this.cur === c) this.world.fadeTo(0, 200); });
   }
   // 一個事件從頭到尾：暗場 → 進場 → 等大家選 → 蓄力 → 演結果 → 收尾的姿勢（一直動到事件結束）
@@ -57,6 +58,7 @@ export class Theatre {
     c.fading = true; await W.fadeTo(1, 170); if (!alive()) return; c.black = true; this.clearStage(); this.board.setActive(false); await load; if (!alive()) return;
     const S = this.S = new Stage(W, this.board, markOf(c.act, c.ev)), slots = S.slots(heroes.length); S.ev = c.ev; S.onHurt = (pid, d) => this.onHurt?.(pid, d); S.icon = id => this.icon(id, S);
     S.H = S.heroes = heroes.map((h, i) => ({ ...h, i, home: { x: slots[i][0], z: slots[i][1] }, a: S.add(makeHero(W, h), -9, 0, slots[i][1], 'right') }));
+    c.downs.forEach((h, i) => { const a = S.add(makeHero(W, h), -3.9 - i * 1.3, 0, -1.35 + (i % 2) * .25, 'right'); a.play('down', { loop: true }); S.dizzy(a, 3); });
     S.share = c.act.share; S.applyCam(true); c.on = true; if (this.wantGoods) this.setGoods(this.wantGoods); c.phase = 'enter'; const ent = c.act.setup(S, c.ev); W.fadeTo(0, 300); if (late || c.skipNow || c.stage === 'result') S.setSkip(true); await ent; if (!alive()) return; this.settle(S); c.phase = 'idle'; if (c.stage !== 'result') c.skipNow = false;
     const stageIs = (...a) => a.includes(c.stage), until = f => new Promise(r => { const t = () => { if (f()) { c.wake = null; r(); } }; c.wake = t; t(); });
     await until(() => stageIs('jroll', 'adjust', 'result')); if (!alive()) return;

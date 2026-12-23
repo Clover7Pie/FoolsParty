@@ -89,7 +89,8 @@ export class Board {
       const key = `${p.job}|${p.color}|${p.alt ? 1 : 0}`; let h = this.heroes.get(p.pid);
       if (h && h.key !== key) { this.glow(h); h.actor.dispose(); this.heroes.delete(p.pid); h = null; }
       if (!h) { h = { pid: p.pid, key, actor: crisp(makeHero(this.world, p)), shown: p.pos, queue: [], mv: null, landT: 9 }; this.world.scene.add(h.actor.root); h.actor.root.visible = this.active; this.heroes.set(p.pid, h); }
-      h.seat = i; h.p = p;
+      const lie = !!h.p?.fainted; h.seat = i; h.p = p;
+      if (lie !== !!p.fainted && !h.mv && !h.queue.length) h.actor.play(p.fainted ? 'down' : 'idle', { loop: true }); // 昏倒就躺下，站起來就站好
       const last = h.queue.length ? h.queue[h.queue.length - 1] : h.mv ? h.mv.to : h.shown;
       if (p.pos !== last) { const dir = p.pos > last ? 1 : -1; for (let k = last + dir; dir > 0 ? k <= p.pos : k >= p.pos; k += dir) h.queue.push(k); if (h.queue.length > 10) { h.queue = []; h.mv = null; h.shown = p.pos; } if (p.me) this.setFree(false); }
       if (!h.mv && !h.queue.length && !h.placed) { h.actor.root.position.copy(this.slotPos(h, h.shown)); h.placed = true; }

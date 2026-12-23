@@ -26,7 +26,8 @@ export class Feel {
     // 事件以外的變化：買東西、到終點拿到的金幣、花掉的魔力（小小的數字就好）
     for (const p of g.players) {
       const s = this.shown(p), w = this.was.get(p.pid); this.was.set(p.pid, { ...s, stop: g.stopNo, lv: p.lv });
-      if (!w || w.stop !== g.stopNo || w.quiet) continue; if (s.coins !== w.coins) this.fly(p.pid, 'coin', s.coins - w.coins, 'sm'); if (s.mp < w.mp && w.lv === p.lv) this.fly(p.pid, 'mp', s.mp - w.mp, 'sm');
+      if (!w || w.stop !== g.stopNo || w.quiet) continue; const up = w.fainted && !s.fainted; // 昏倒的人站起來：回多少體力、付多少錢
+      if (up && s.hp > w.hp) { this.fly(p.pid, 'hp', s.hp - w.hp, 'pos', 1); play('potion', { vol: p.pid === this.v.s.myPid ? 1 : .5 }); } if (s.coins !== w.coins) { this.fly(p.pid, 'coin', s.coins - w.coins, up ? 'neg' : 'sm'); if (up) this.spill(this.plate(p.pid), w.coins - s.coins); } if (s.mp < w.mp && w.lv === p.lv) this.fly(p.pid, 'mp', s.mp - w.mp, 'sm');
     }
   }
   release(eid) { for (const [pid, h] of this.held) if (h.eid === eid) this.hit(pid); }

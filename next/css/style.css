@@ -434,3 +434,5 @@ small { font-size: 15px; }
 .send .grow { margin: 0; } .send .grow .gl { font-size: 17px; line-height: 34px; flex-wrap: wrap; } .send .grow .gb { grid-template-columns: 1fr; gap: 8px; margin-top: 6px; } .send .grow-btn { height: 68px; } .send .foot { position: absolute; right: 0; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: 0; } .send .foot .btn { min-width: 150px; min-height: 48px; } .send .calm { font: 700 20px/34px var(--serif); color: #dfe4f6; padding-top: 14px; }
 /* 有人斷線：暫停的面板要在開場、旅行的上面 */
 .game:has(.pan.pz) ~ .flow { display: none; }
+/* 昏倒以後輪到自己：站起來 */
+.stand { display: flex; align-items: center; gap: 14px; height: 88px; padding: 0 16px; } .stand .die { --ds: 48px; } .stand .sv { display: flex; flex-direction: column; gap: 4px; font-size: 17px; white-space: nowrap; } .stand .sv > span { display: flex; align-items: center; gap: 6px; } .stand .sv b { font: 700 20px/24px var(--serif); color: #8fe39a; } .stand .sv b.dn { color: #ff8d7c; }

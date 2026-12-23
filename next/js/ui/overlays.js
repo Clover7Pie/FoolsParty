@@ -33,13 +33,14 @@ export function stopEndHtml(v, g) {
 }
 
 export function bossHtml(v, g) {
-  return `<img src="${artUrl(BOSS_ART)}" alt="魔王"><h1>魔王出現了！</h1><div class="rule" style="background-position:left"></div><p class="key">打三回合，<b>贏兩回合</b>就打倒魔王！</p><p>每回合都是全隊合力，目標值 ${bossTn(g)}。<br>體力、魔力全部回滿。</p><div class="acts" style="justify-content:flex-start">${gateBox(v, g, '開打！')}</div>`;
+  return `<img src="${artUrl(BOSS_ART)}" alt="魔王"><h1>魔王出現了！</h1><div class="rule" style="background-position:left"></div><p class="key">打三回合，<b>合計 ${RULES.BOSS_SCORE} 分</b>就打倒魔王！</p><p>大成功 2 分，成功 1 分，失敗 0 分，大失敗扣 1 分。</p><p>每回合都是全隊合力，目標值 ${bossTn(g)}。<br>體力、魔力全部回滿。</p><div class="acts" style="justify-content:flex-start">${gateBox(v, g, '開打！')}</div>`;
 }
-// 魔王戰三回合的輸贏：打勾是贏、打叉是輸、亮的是現在這回合。done：現在這回合的結果已經看到了
+// 魔王戰三回合的分數：每回合拿幾分、還差幾分打倒。done：現在這回合的結果已經看到了
+const PTS = { bigSuccess: 2, success: 1, fail: 0, bigFail: -1 }, sgn = n => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 export function roundsHtml(g, ev, done) {
-  const rs = g.final.rounds.map(r => !isFailTier(r.tier)); if (ev && done && g.final.round === rs.length) rs.push(!isFailTier(ev.groupTier));
-  const win = rs.filter(Boolean).length, now = rs.length, need = RULES.BOSS_WINS - win;
-  return `<div class="b-rounds" aria-label="贏了 ${win} 回合">${[0, 1, 2].map(i => `<span class="br ${i < now ? (rs[i] ? 'r-w' : 'r-l') : i === now ? 'r-n' : ''}"><span class="bi">${i < now ? icon(rs[i] ? 'success' : 'close') : i + 1}</span>${i < now ? (rs[i] ? '贏' : '輸') : ''}</span>`).join('')}<em>${need <= 0 ? '打倒魔王！' : now >= 3 ? `贏了 ${win} 回合` : need > 3 - now ? '贏不了了，拚同歸於盡' : `再贏 ${need} 回合`}</em></div>`;
+  const rs = g.final.rounds.map(r => PTS[r.tier] ?? 0); if (ev && done && g.final.round === rs.length) rs.push(PTS[ev.groupTier] ?? 0);
+  const sum = rs.reduce((a, b) => a + b, 0), now = rs.length, need = RULES.BOSS_SCORE - sum;
+  return `<div class="b-rounds" aria-label="現在 ${sum} 分">${[0, 1, 2].map(i => `<span class="br ${i < now ? (rs[i] > 0 ? 'r-w' : 'r-l') : i === now ? 'r-n' : ''}"><span class="bi">${i < now ? sgn(rs[i]) : i + 1}</span></span>`).join('')}<em>${need <= 0 ? '打倒魔王！' : now >= 3 ? `得了 ${sum} 分` : need > (3 - now) * 2 ? '打不倒了，拚同歸於盡' : `再拿 ${need} 分就打倒`}</em></div>`;
 }
 
 export function pauseHtml(v, g, pz) {
@@ -67,7 +68,7 @@ export function endingSections(v, g) {
   const reb = mine ? `<div class="rebirth"><h3 class="se" style="font-size:22px;color:var(--gold);text-align:center">${icon('rebirth')} 轉生</h3><p style="font-size:16px">這局的大成功和大失敗，變成角色身上的加減（每項最多 ±3），換職業也會跟著走。</p><div class="rb6">${STATS.map(k => { const x = mine.rebirth[k] || 0, d = x - (my?.mods?.[k] || 0); return `<div class="st">${icon(k)}<span class="n">${STAT_NAME[k]}</span><span class="v ${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}${d ? `<small class="${d > 0 ? 'up' : 'down'}" style="font-size:15px"> ${d > 0 ? '+' : '−'}${Math.abs(d)}</small>` : ''}</span></div>`; }).join('')}</div><p class="mut" style="font-size:15px">已經存到你的角色。</p></div>` : '';
   const btns = v.s.role === 'host' ? '<button type="button" class="btn go" data-act="backToRoom">回到房間</button>' : v.s.role === 'guest' ? '<span class="ev-wait">等房主帶大家回房間…</span><button type="button" class="btn" data-act="exit">離開房間</button>'
     : `<button type="button" class="btn" data-act="lobby">回標題</button>${v.app.fromMulti ? '' : '<button type="button" class="btn go" data-act="again">再玩一局</button>'}`;
-  return [{ id: 'world', brk: true, blocks: [`<div><h1>${esc(e.world.title)}</h1><div class="rule"></div><p>${esc(clean(e.world.text))}</p><p class="mut" style="font-size:16px;margin-top:8px">最後一戰三回合，贏了 ${e.score} 回合。旅途中，勢力也跟出發時不一樣了：</p><div class="fx-list">${fx}</div></div>`] }, { id: 'people', brk: true, blocks: rows }, { id: 'end', blocks: [reb, `<div class="acts tail">${btns}</div>`] }];
+  return [{ id: 'world', brk: true, blocks: [`<div><h1>${esc(e.world.title)}</h1><div class="rule"></div><p>${esc(clean(e.world.text))}</p><p class="mut" style="font-size:16px;margin-top:8px">最後一戰得了 ${e.score} 分。旅途中，勢力也跟出發時不一樣了：</p><div class="fx-list">${fx}</div></div>`] }, { id: 'people', brk: true, blocks: rows }, { id: 'end', blocks: [reb, `<div class="acts tail">${btns}</div>`] }];
 }
 
 // 升級：說明這次拿到什麼，選成長骰

@@ -1,6 +1,6 @@
 // 遊戲畫面各區共用的小零件：頭像、數值條、變化小標籤、格子說明、人名列。
 import { STAT_NAME, RULES, EVENTS, colorSolid, RACE_TRAITS, DMG_NAME, PAIR_OF, POTIONS, RELICS, CSKILLS } from '../data.js';
-import { failCoins } from '../engine.js';
+import { failCoins, failDamage } from '../engine.js';
 import { esc } from '../util.js';
 import { jobFace, jobVariant } from '../art.js';
 import { icon, evIcon, rich, clean } from './icons.js';
@@ -41,6 +41,7 @@ export function squareInfo(g, me, to) {
 // 事件類型：戰鬥事件、力量事件、智慧事件・合力…（點了看規則）
 export const eventTypeName = def => (def.type === 'free' ? '劇情事件' : def.type === 'fight' ? '戰鬥事件' : `${STAT_NAME[def.stat]}事件${{ pool: '・合力', race: '・搶先' }[def.type === 'challenge' ? def.mode : ''] || ''}`);
 export const eventTypeIcon = def => (def.type === 'free' ? 'free' : def.type === 'fight' ? 'fight' : def.stat);
+const hit = ev => `扣 ${failDamage('fail', ev.level)} 體力（大失敗 ${failDamage('bigFail', ev.level)}）`;
 const pay = ev => `賠 ${failCoins('fail', ev.level)} 金幣（大失敗 ${failCoins('bigFail', ev.level)}）`;
 export function eventRules(def, ev) {
   if (def.type === 'free') return ['不用判定，經驗 +1。'];
@@ -56,7 +57,7 @@ export function eventRules(def, ev) {
     ].map(clean);
   }
   if (def.type === 'crisis') return [`躲過拿經驗，失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}，還要${pay(ev)}`}。`, `被拉進來的人目標值 −2${def.lossCoins ? '' : '，只受傷、不賠錢'}。`, '達到目標值就成功；差 4 以內失敗，再低就大失敗，扣得更多。'];
-  const how = '達到目標值就成功，超過 4 以上大成功；差 4 以內失敗，再低就大失敗。' + (def.boss || (def.outcomes?.fail?.coinsAdd || 0) < 0 ? '' : `失敗要${pay(ev)}。`);
+  const how = '達到目標值就成功，超過 4 以上大成功；差 4 以內失敗，再低就大失敗。' + `失敗${hit(ev)}${def.boss || (def.outcomes?.fail?.coinsAdd || 0) < 0 ? '' : `，還要${pay(ev)}`}。`;
   const out = [{ pool: '合力：最高的人當代表，其他人差 4 以內每人幫 +1（最多 +3）。', each: '各自判定，各拿各的結果。', race: '搶先：骰數多的先出手，失手換下一個。' }[def.mode]];
   if (def.nature === 'bad' && def.mode !== 'pool') out.push(`被拉進來的人改用${STAT_NAME[PAIR_OF[def.stat]]}躲開，目標值 −2。`);
   return [...out, how];
