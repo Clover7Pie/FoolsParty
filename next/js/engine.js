@@ -48,6 +48,10 @@ export const canLearn = (p, id) => !!CSKILLS[id] && !p.cskills?.includes(id) && 
 export const hpMax = p => p.lv * RULES.HP_PER_LV + p.stats.end + (hasSkill(p, 'w_tough') ? 6 : 0);
 export const mpMax = p => p.lv * RULES.MP_PER_LV + p.stats.spi;
 export const rerollCost = L => 2 * L + 4;
+// 到新的一站以後的體力：回上限的一半，不超過上限；第一站是滿的
+export const stopHeal = (p, stopNo) => (stopNo <= 1 ? hpMax(p) : Math.min(hpMax(p), Math.max(0, p.hp) + Math.ceil(hpMax(p) * RULES.STOP_HEAL)));
+// 事件失敗掉的金幣：失敗 事件等級÷2、大失敗 事件等級+1（本來就會扣錢的事件照原本的）
+export const failCoins = (tier, L) => (tier === 'bigFail' ? L + 1 : tier === 'fail' ? half(L) : 0);
 export const expToNext = p => (p.lv >= RULES.MAX_LV ? null : LEVEL_EXP[p.lv + 1]);
 // 經驗夠升到幾級（升級要自己點頭像，所以 p.lv 可能比這個低）
 export function levelFromExp(exp) {
@@ -165,8 +169,8 @@ function startStop(s, locId, now) {
   s.events = []; s.queue = []; s.lastMove = null;
   for (const p of s.players) {
     p.pos = 0; p.arrived = false; p.arrivedOrder = 0;
-    // 每站開始：體力、魔力回滿，命運變轉回復
-    p.hp = hpMax(p); p.mp = mpMax(p); p.fate = 1; p.fainted = false; p.bsStop = 0;
+    // 每站開始：體力回一半（第一站是滿的），魔力回滿，命運變轉回復
+    p.hp = stopHeal(p, s.stopNo); p.mp = mpMax(p); p.fate = 1; p.fainted = false; p.bsStop = 0;
     p.freeRe = 1; p.blessUsed = false; p.endureUsed = false;
     resetPerStop(p);
   }
@@ -739,8 +743,11 @@ function faint(s, p, changes) {
     return;
   }
   p.hp = 0; p.fainted = true; p.c.ko++;
-  changes.push('💫 昏倒了！下次輪到你只能走 1 格');
-  log(s, `💫 ${p.name} 昏倒了`, 'bad');
+  // 昏倒：身上的金幣掉 1/3（魔王戰不掉）
+  const drop = s.final ? 0 : Math.floor(p.coins / RULES.FAINT_COINS);
+  p.coins -= drop; p.faintDrop = drop;
+  changes.push(`💫 昏倒了！${drop ? `掉了 ${drop} 金幣，` : ''}下次輪到你只能走 1 格`);
+  log(s, `💫 ${p.name} 昏倒了${drop ? `，掉了 ${drop} 金幣` : ''}`, 'bad');
 }
 // 扣體力（魔法、精神類先扣魔力，不夠的部分魔力透支 × 2 扣體力）
 function applyDamage(s, p, dmg, type, changes) {
@@ -914,6 +921,7 @@ function resolveEvent(s, ev, now) {
   const disarmer = act.find(pt => pt.role === 'crisis' && !isFailTier(own[pt.pid]) && hasSkill(P(s, pt.pid), 'c_disarm'));
 
   const pending = [];
+  const was = {}; for (const pt of act) { const p = P(s, pt.pid); was[pt.pid] = { hp: p.hp, mp: p.mp, coins: p.coins, fainted: p.fainted }; p.faintDrop = 0; }
   for (const pt of act) {
     const p = P(s, pt.pid);
     const tier = reward[pt.pid];
@@ -933,11 +941,12 @@ function resolveEvent(s, ev, now) {
       if (isFailTier(mine) && disarmer && disarmer !== pt) changes.push(`🪤 ${P(s, disarmer.pid).name} 拆掉了陷阱：沒有損失`);
       else if (isFailTier(mine)) {
         if (def.lossCoins) coins = mine === 'bigFail' ? -(L + 1) : -half(L);
-        else { dmg = mine === 'bigFail' ? 2 * L + 4 : L + 2; dmgType = stat; }
+        else { dmg = mine === 'bigFail' ? 2 * L + 4 : L + 2; dmgType = stat; if (!pulled) coins = -failCoins(mine, L); } // 被別人拖下水的只受傷，不賠錢
       }
     } else {
       exp = EXP_BY_TIER[tier](L);
       coins = outcome?.noCoins ? 0 : COINS_BY_TIER[tier](L);
+      if (isFailTier(tier) && !((outcome?.coinsAdd || 0) < 0)) coins = -failCoins(tier, L); // 失敗要賠錢
       if (def.hoard && tier === 'bigSuccess') coins *= 2; // 龍的寶庫：大成功金幣翻倍
       if (isFight && !isFailTier(tier) && hasSkill(p, 'g_loot')) { coins += 2; changes.push('💰 尋寶 +2 金幣'); }
       coins += outcome?.coinsAdd || 0;
@@ -960,7 +969,7 @@ function resolveEvent(s, ev, now) {
           pending.push({ to: coverer.pid, from: p.name, coins: 0, dmg: moved, dmgType, cover: true });
           changes.push(`🛡️ ${coverer.name} 幫你擋了 ${moved} 點`);
         }
-        if (mine === 'bigFail' && m.race === 'goblin') coins -= 1;
+        if (mine === 'bigFail' && m.race === 'goblin') coins -= 1; // 哥布林會多摸走 1 枚
       }
       if (def.boss) {
         // 魔王戰：只算分數，不給金幣；合力失敗大家一起受傷（用配對的防禦能力那一種）
@@ -1048,6 +1057,8 @@ function resolveEvent(s, ev, now) {
       if (r && q.hp > before) r.changes.push(`💚 治療：體力 +${q.hp - before}`);
     }
   }
+  // 畫面要用：每個人這次實際少了多少（體力、魔力、金幣、有沒有昏倒）
+  for (const r of results) { const w = was[r.pid], p = P(s, r.pid); if (w) r.delta = { hp: p.hp - w.hp, mp: p.mp - w.mp, coins: p.coins - w.coins, faint: p.fainted && !w.fainted, faintCoins: p.faintDrop || 0 }; }
   // 勢力
   const fx = def.faction?.[groupTier];
   if (fx) for (const k in fx) s.factions[k] = clamp(s.factions[k] + fx[k], 0, 100);
@@ -1456,6 +1467,8 @@ function hasAdjustOptions(s, ev, pt) {
   const teamFail = activeParts(ev).some(o => o !== pt && o.dice && isFailTier(partTier(s, ev, o)));
   if (teamFail && (swapTargets(s, ev, pt).length || inheritTargets(s, ev, pt).length)) return true;
   if (t === 'bigSuccess') return false;
+  // 失敗了：真人一定停下來看，就算魔力不夠、嚇到了，也看得到為什麼不能重丟
+  if (isFailTier(t) && !P(s, pt.pid).isAI) return true;
   return canReroll(s, ev, pt) || canFate(s, ev, pt) || canSpark(s, ev, pt) || canDream(s, ev, pt) || swapTargets(s, ev, pt).length > 0;
 }
 
@@ -1685,8 +1698,7 @@ function stepFinal(s, now) {
   if (fi.sub === 'event' && !s.events.length && fi.lastResult) {
     const ev = fi.lastResult;
     fi.lastResult = null;
-    const pts = { bigSuccess: 2, success: 1, fail: 0, bigFail: -1 }[ev.groupTier] ?? 0;
-    fi.score += pts;
+    if (!isFailTier(ev.groupTier)) fi.score++; // 贏了幾回合（3 回合贏 2 回合就打倒）
     fi.rounds.push({ defId: ev.defId, tier: ev.groupTier });
     if (ev.groupTier === 'success' || ev.groupTier === 'bigSuccess') s.factions.demon = clamp(s.factions.demon - 8, 0, 100);
     fi.round++;
@@ -1711,7 +1723,7 @@ function makeEnding(s, now) {
   const others = ['dragon', 'goblin', 'elf', 'kingdom'];
   const top = others.slice().sort((a, b) => f[b] - f[a])[0];
   let world;
-  if (score >= 3) {
+  if (score >= RULES.BOSS_WINS) {
     world = { key: 'victory', title: '打倒魔王！', text: '勇者團把魔王打得落荒而逃，世界和平了（暫時）。' };
     if (f[top] >= 75) world.text += ` 不過 ${FACTIONS[top].name} 趁亂變得很強，下一個麻煩大概就是他們。`;
   } else if (score >= 1) {

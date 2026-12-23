@@ -2,6 +2,9 @@
 // 每張圖都用一組「色階」（暗部偏藍紫、亮部偏黃），石頭、瓦片、木板都有自己的亮邊、暗邊和裂縫。
 import * as THREE from 'three';
 
+// 風景柔化的開關（試做，預設關閉）：網址加 ?scene=soft
+let soft = null; try { if (new URLSearchParams(location.search).get('scene') === 'soft') soft = (await import('./tex-soft.js')).softTex; } catch (e) { console.warn(e); }
+export const softOn = !!soft;
 export const PPU = 32;
 export const hex = h => parseInt(h.slice(1), 16);
 export const ramp = (...a) => a.map(hex);
@@ -65,8 +68,9 @@ export class Px {
   // 透明的地方填上附近的顏色（縮小顯示時邊緣不會變黑）
   bleed() { const d = this.d; for (let k = 0; k < 6; k++) { const s = d.slice(); for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) { const i = (y * this.w + x) * 4; if (s[i + 3] || s[i] + s[i + 1] + s[i + 2]) continue; let r = 0, g = 0, b = 0, n = 0; for (const [a, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + e; if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) continue; const j = (Y * this.w + X) * 4; if (s[j] + s[j + 1] + s[j + 2]) { r += s[j]; g += s[j + 1]; b += s[j + 2]; n++; } } if (n) { d[i] = r / n; d[i + 1] = g / n; d[i + 2] = b / n; } } } return this; }
   tex({ repeat = this.wrap, aniso = 4, mip = true } = {}) {
+    const st = soft?.(this, { repeat, aniso, mip }); if (st) return st; // ?scene=soft：變成手繪貼圖
     const f = new Uint8Array(this.d.length), row = this.w * 4; for (let y = 0; y < this.h; y++) f.set(this.d.subarray((this.h - 1 - y) * row, (this.h - y) * row), y * row);
-    const t = new THREE.DataTexture(f, this.w, this.h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter; t.generateMipmaps = mip; t.anisotropy = aniso;
+    const t = new THREE.DataTexture(f, this.w, this.h, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; /* 銳利的邊由 world.js 的 pxTex 處理 */ t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter; t.generateMipmaps = mip; t.anisotropy = aniso;
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t;
   }
   canvas() { const c = document.createElement('canvas'); c.width = this.w; c.height = this.h; c.getContext('2d').putImageData(new ImageData(this.d, this.w, this.h), 0, 0); return c; }

@@ -31,9 +31,9 @@ export class Post {
       vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
       void main(){ vec3 c=texture2D(tMap,vUv).rgb; vec4 b=vec4(0.); for(int i=0;i<4;i++) b+=texture2D(tDof,vUv+(vec2(float(i%2),float(i/2))-.5)*uHp); b*=.25;
         float k=max(smoothstep(.04,.5,abs(coc(viewZ(vUv)))),b.a*b.a); k=clamp(k,0.,1.); c=mix(c,b.rgb,k);
-        c+=texture2D(tBloom,vUv).rgb*uBloom; c=film(c*uExp*.8);
+        c+=texture2D(tBloom,vUv).rgb*uBloom; c=film(c*uExp*.8); c=mix(c,c*c*(3.-2.*c),.32); // 對比拉開一點，暗的地方沉下去
         float l=dot(c,vec3(.25,.6,.15)); c=mix(vec3(l),c,uSat); c=c*uGain+uLift*(1.-l)*(1.-l);
-        vec2 q=(vUv-.5)*vec2(1.05,1.); float v=smoothstep(.32,.95,length(q)); c=mix(c,c*vec3(.34,.3,.46),v*uVig);
+        vec2 q=(vUv-.5)*vec2(1.08,1.02); float v=smoothstep(.27,.78,length(q)); v=max(v,smoothstep(.36,.54,abs(q.y))*.42); c=mix(c,c*vec3(.20,.18,.30),v*uVig); // 四個角和上下緣暗下來，視線留在中間
         c=pow(max(c,0.),vec3(1./2.2)); c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)*uGrain;
         c=mix(c,uFlash.rgb,uFlash.a); c*=1.-uFade; gl_FragColor=vec4(c,1.); }`,
     { tMap: null, tDof: null, tBloom: null, tDepth: null, uNear: .5, uFar: 300, uFocus: this.down.uniforms.uFocus.value, uBloom: .5, uExp: 1, uSat: 1.12, uVig: .6, uFade: 0, uGrain: .012, uLift: new THREE.Vector3(), uGain: new THREE.Vector3(1, 1, 1), uFlash: new THREE.Vector4(1, 1, 1, 0), uHp: V2() });

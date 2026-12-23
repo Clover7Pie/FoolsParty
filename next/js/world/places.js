@@ -22,6 +22,7 @@ import { town, shopSet, SPOTS, L1, SHOP_X } from './place-town.js';
 import { paintGround } from './place-land.js';
 import { backdrop, motes, shafts, flutter, birds } from './place-air.js';
 import { THEMES } from './themes.js';
+import { boardFront, stageFrame, folk } from './place-front.js';
 
 const TYPES = ['start', 'event', 'lucky', 'shop', 'goal'];
 const slabAtlas = () => { const p = new Px(256, 64); TYPES.forEach((t, i) => p.blit(C.slabPx(t), i * 48 + 2, 10)); return p.bleed(); };
@@ -45,35 +46,39 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
   // 商店另外一組，鏡頭過去才顯示
   const shopG = new THREE.Group(), KS = new Kit(world); Object.assign(KS.defs, K.defs); KS.uT = K.uT; KS.uLamp = K.uLamp; const shop = shopSet(KS, T); KS.build(shopG); const shS = shafts(KS, KS.shafts); shS.userData.a.value = .3; shopG.add(shS); shopG.visible = false;
   // 圖示
-  const icons = new THREE.Group(), geoI = new THREE.PlaneGeometry(.875, .9375), matI = {}, own = [geoI]; const iconMat = (k, tex) => (matI[k] ||= (() => { const m = new THREE.MeshBasicMaterial({ map: tex || texOf(`icon:${k}`, () => C.iconPx(k), { repeat: false }), alphaTest: .5 }); m.color.setScalar(1.12); own.push(m); return m; })());
-  const iconOf = path.map((q, i) => { const t = typeOf(q); if (t === 'start' || t === 'goal') return null; const m = new THREE.Mesh(geoI, iconMat(t)); m.position.set(sq[i].x, sq[i].y + .62, sq[i].z - .62); m.userData = { y: sq[i].y + .62, ph: i * .9, t }; icons.add(m); return m; });
+  const icons = new THREE.Group(), geoI = new THREE.PlaneGeometry(1.16, 1.24), matI = {}, own = [geoI]; const iconMat = (k, tex) => (matI[k] ||= (() => { const m = new THREE.MeshBasicMaterial({ map: tex || texOf(`icon:${k}`, () => C.iconPx(k), { repeat: false }), alphaTest: .5 }); m.color.setScalar(1.12); own.push(m); return m; })());
+  const iconOf = path.map((q, i) => { const t = typeOf(q); if (t === 'start' || t === 'goal') return null; const m = new THREE.Mesh(geoI, iconMat(t)); m.position.set(sq[i].x, sq[i].y + .86, sq[i].z - .56); m.userData = { i, y: sq[i].y + .86, ph: i * .9, t }; icons.add(m); return m; });
+  // 前景：走棋盤和事件舞台各一組，只畫用得到的那組
+  const bf = title ? null : boardFront(world, K, T, { L1 }), sf = title ? null : stageFrame(world, K, T), fk = !title && T.key === 'village' ? folk(world, group) : null; if (bf) { group.add(bf.g, sf.g); sf.g.visible = false; }
   group.add(icons); const root = new THREE.Group(); root.add(group, shopG); world.scene.add(root);
   world.theme = T.look || null; world.setMood(null, { instant: true }); world.setLampSpots([...K.lamps, ...KS.lamps]);
 
   let earKey = '', boardOn = true, atMark = null;
-  const cam = (o = {}) => ({ dist: 13.4, pitch: .165, yaw: 0, fov: 26, y: 1.55, foc: 3.3, dof: 1, ...o }), mark = (x, y, z, o = {}, x2 = {}) => ({ pos: [x, y, z], cam: cam(o), w: 7, ...x2 });
-  const marks = { plaza: mark(-.6, 0, 1.6, {}, { mood: 'plaza' }), barn: mark(-29.4, 0, .6, { pitch: .15 }, { mood: 'barn' }), well: mark(4.3, 0, .8, {}, { mood: 'well', spot: [2.8, .85, -1.9] }), stall: mark(1.2, 0, .85), field: mark(-17.2, 0, 1.5), battle: mark(30.2, L1, .4, { pitch: .15, foc: 3 }, { mood: 'battle', roof: [[-2.5, 2.9, -5], [.3, 3.1, -5.6], [2.8, 2.8, -5.1], [-.9, 2.6, -4.8]] }), shop: mark(SHOP_X, 0, .4, { dist: 16.8, pitch: .12, y: 1.6, foc: 6, dof: .7 }, { mood: 'shop', cut: true, keeper: shop.keeper }) };
+  const cam = (o = {}) => ({ dist: 21.8, pitch: .2, yaw: 0, fov: 26, y: 1.75, foc: 3.4, fof: 4.4, fr: 11, dof: 1.2, ...o }), mark = (x, y, z, o = {}, x2 = {}) => ({ pos: [x, y, z], cam: cam(o), w: 7, ...x2 });
+  const marks = { plaza: mark(-.6, 0, 1.6, {}, { mood: 'plaza' }), barn: mark(-29.4, 0, .6, { pitch: .185 }, { mood: 'barn' }), well: mark(4.3, 0, .8, {}, { mood: 'well', spot: [2.8, .85, -1.9] }), stall: mark(1.2, 0, .85), field: mark(-17.2, 0, 1.5), battle: mark(30.2, L1, .4, { pitch: .19, foc: 3.2, fof: 3.4, fr: 8.5, dof: 1.3 }, { mood: 'battle', roof: [[-2.5, 2.9, -5], [.3, 3.1, -5.6], [2.8, 2.8, -5.1], [-.9, 2.6, -4.8]] }), shop: mark(SHOP_X, 0, .4, { dist: 21, pitch: .13, y: 1.95, foc: 3.6, fof: 8, fr: 14, dof: .9 }, { mood: 'shop', cut: true, keeper: shop.keeper }) };
   Object.assign(marks, T.marks || {});
   const place = {
-    group: root, squares: sq, bounds: { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: { dist: 17.5, pitch: .43, yaw: 0, fov: 26, foc: 5, dof: 1 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
+    occupied: new Set(), // 有人站著的格子：立體圖示先收起來，不會從小人背後露出一半（棋盤每格更新）
+    group: root, squares: sq, bounds: { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: { dist: 31, pitch: .47, yaw: 0, fov: 26, foc: 4.6, fof: 7, fr: 13, dof: 1.15 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
     paintSquares(ear, evOf) {
       const key = `${ear}|${!!world.iconTexture}`; if (key === earKey) return; earKey = key;
       path.forEach((q, i) => { const m = iconOf[i]; if (!m || q.type !== 'event') return; let mat = iconMat(m.userData.t); if (ear) { const ev = evOf?.(q), t = world.iconTexture?.(ev?.id || q.ev, ev); if (t) mat = iconMat(`ev:${q.ev}:${m.userData.t}`, badge(t, m.userData.t)); else mat = q.lucky ? mat : iconMat('mark'); } m.material = mat; m.scale.setScalar(ear ? 1.12 : 1); });
     },
     barnDoor(k) { K.barnDoor?.(k); }, // 舊穀倉的門：1 半開（平常）、0 關緊
-    setBoardVisible(on) { boardOn = on; icons.visible = on; },
+    setBoardVisible(on) { boardOn = on; icons.visible = on; if (bf) bf.g.visible = on; if (fk) fk.g.visible = on; },
     titleSpot: { pos: [-15.5, 0, 1.7], cam: { x: -15.5, y: 1.15, z: 1.7, dist: 9.6, pitch: .1, yaw: 0, fov: 27, foc: 3, dof: 1 } },
     // 田野和風車 → 瀑布 → 旅店廣場 → 教堂 → 大門外的遠山城堡 → 拉遠看整個村子
     titlePath: [{ x: -15.2, y: 4.1, z: -3, dist: 23, pitch: .075, yaw: .1, fov: 29, foc: 7, dof: 1 }, { x: -7.4, y: 3.3, z: -3.6, dist: 18, pitch: .1, yaw: .03, fov: 28, foc: 6, dof: 1 }, { x: 1.4, y: 3.5, z: -2.6, dist: 19, pitch: .11, yaw: -.1, fov: 28, foc: 6, dof: 1 }, { x: 10.6, y: 4.1, z: -2.6, dist: 21, pitch: .1, yaw: -.12, fov: 28, foc: 7, dof: 1 }, { x: 19, y: 4.4, z: -3, dist: 20, pitch: .07, yaw: .02, fov: 28, foc: 7, dof: 1 }, { x: 4, y: 4.8, z: -5, dist: 31, pitch: .13, yaw: .08, fov: 28, foc: 11, dof: 1 }],
-    dispose() { off(); root.removeFromParent(); K.dispose(); KS.dispose(); if (T.key !== 'village' || title) dropTex(gkey); own.forEach(o => o.dispose()); if (world.place === place) world.place = null; },
+    dispose() { off(); world.stageSpot = null; root.removeFromParent(); K.dispose(); KS.dispose(); fk?.dispose(); if (bf) [bf.F, ...sf.F].forEach(f => f.dispose()); if (T.key !== 'village' || title) dropTex(gkey); own.forEach(o => o.dispose()); if (world.place === place) world.place = null; },
   };
   const tufts = K.tufts, tone = new THREE.Color();
   const off = world.addTicker((dt, t) => {
     K.tick(dt, t); K.uLamp.value = world.look.lamp; const inShop = world.cam.x > SHOP_X / 2; group.visible = !inShop; shopG.visible = inShop;
     if (tufts) tufts.geometry.instanceCount = Math.round(tufts.userData.full * (world.Q?.grass ?? .8));
-    for (const m of icons.children) { m.position.y = m.userData.y + Math.round(Math.sin(t * 2 + m.userData.ph) * 2) / 32; m.rotation.y = world.cam.yaw; }
+    for (const m of icons.children) { m.visible = !place.occupied.has(m.userData.i); m.position.y = m.userData.y + Math.round(Math.sin(t * 2 + m.userData.ph) * 2) / 32; m.rotation.y = world.cam.yaw; }
     const L = world.look, b = Math.min(1, .16 + L.sunI * .24); tone.setRGB(b * (.8 + L.sun[0] * .2), b * (.8 + L.sun[1] * .2), b * (.8 + L.sun[2] * .2)); sky.tone.copy(tone); { const hs = L.hazeSun, hc = L.hazeC; sky.hz.setRGB(hc[0] * .5 + hs[0] * .5, hc[1] * .5 + hs[1] * .5, hc[2] * .5 + hs[2] * .5); } if (K.smokeMat) K.smokeMat.color.copy(tone);
-    sh.userData.a.value = (T.shaft ?? .13) * Math.min(1.4, L.sunI / 3) * (world.Q?.shafts === false ? 0 : 1); sh.userData.c.value.setRGB(L.sun[0], L.sun[1], L.sun[2]);
+    sh.userData.a.value = (T.shaft ?? .17) * Math.min(1.4, L.sunI / 3) * (world.Q?.shafts === false ? 0 : 1); sh.userData.c.value.setRGB(L.sun[0], L.sun[1], L.sun[2]);
+    fk?.tick(dt); if (sf) { const m = !boardOn && atMark && !marks[atMark].cut ? marks[atMark] : null; sf.g.visible = !!m; if (m) sf.place(m, world); world.stageSpot = m ? [m.pos[0], m.pos[2], 9.5] : null; }
     // 舞台的燈光：鏡頭要看的地方是哪個舞台，就換那個舞台的氣氛
     if (!title && !boardOn) { const g = world.camGoal; let near = null; for (const k in marks) { const p = marks[k].pos; if (Math.hypot(p[0] - g.x, p[2] - g.z) < 2.2) near = k; } if (near && near !== atMark) { atMark = near; const far = marks[near].cut; world.setMood(marks[near].mood || null, { instant: !!far }); } } else if (atMark) { const far = marks[atMark].cut; atMark = null; world.setMood(null, { instant: !!far }); }
   });

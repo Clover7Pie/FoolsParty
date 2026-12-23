@@ -6,9 +6,9 @@ import { Post } from './post.js';
 import { MOODS, TIMES } from './moods.js';
 
 export const QUALITY = {
-  low: { name: '低', pr: .62, maxPx: 1.0e6, samples: 0, taps: 10, levels: 4, shadow: 1024, soft: false, bloom: true, lamps: 1, dust: 40, shafts: true, cap: 30, grass: .55 },
-  mid: { name: '中', pr: .9, maxPx: 1.7e6, samples: 0, taps: 16, levels: 5, shadow: 1536, soft: false, bloom: true, lamps: 2, dust: 90, shafts: true, cap: 60, grass: .8 },
-  high: { name: '高', pr: 1, maxPx: 3.2e6, samples: 4, taps: 28, levels: 5, shadow: 2560, soft: true, bloom: true, lamps: 4, dust: 150, shafts: true, cap: 60, grass: 1 },
+  low: { name: '低', pr: .8, maxPx: 1.1e6, samples: 0, taps: 10, levels: 4, shadow: 1024, soft: false, bloom: true, lamps: 1, dust: 40, shafts: true, cap: 30, grass: .55 },
+  mid: { name: '中', pr: 1.1, maxPx: 2.1e6, samples: 0, taps: 18, levels: 5, shadow: 2048, soft: false, bloom: true, lamps: 2, dust: 90, shafts: true, cap: 60, grass: .8 },
+  high: { name: '高', pr: 1.35, maxPx: 4.2e6, samples: 4, taps: 28, levels: 5, shadow: 3072, soft: true, bloom: true, lamps: 4, dust: 150, shafts: true, cap: 60, grass: 1 },
 };
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-dt * k));
 
@@ -29,6 +29,37 @@ const HAZE = { a: { value: { x: 1, y: .8, z: .6, w: 3 } }, b: { value: { x: 0, y
   // 不是 three 的向量物件，複製 uniform 時會共用同一份，改一次全部材質都變
   for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u.fogColor) { u.uHazeA = HAZE.a; u.uHazeB = HAZE.b; u.uHazeC = HAZE.c; } }
 }
+// ---------- 像素圖的取樣、樹影 ----------
+// 鏡頭退遠以後，一個圖上的像素不會剛好對到整數個螢幕像素：最近點取樣會抖、會粗細不一。
+// 改成「像素中間完全銳利、只有交界那一個螢幕像素混色」；縮小時就是一般的線性（貼圖要設 Linear）。
+// 樹影（DAP）：太陽光乘上一層會慢慢晃的葉影和雲影，地上一塊亮一塊暗，才有森林裡的感覺。
+const DAP = { a: { value: { x: 0, y: .6, z: 1, w: 0 } }, b: { value: { x: -.68, y: .6, z: .66, w: 0 } }, c: { value: { x: 0, y: 0, z: 9, w: 0 } } };
+{
+  const C = THREE.ShaderChunk;
+  C.map_pars_fragment = `#ifdef USE_MAP
+    uniform sampler2D map;
+    vec4 pxTex( sampler2D m, vec2 uv ){ vec2 ts = vec2( textureSize( m, 0 ) ), p = uv * ts, fw = clamp( fwidth( p ), 1e-4, 1e3 ), s = floor( p + .5 ); p = s + clamp( ( p - s ) / fw, -.5, .5 );
+      vec4 c = textureGrad( m, p / ts, dFdx( uv ), dFdy( uv ) );
+      #ifdef USE_ALPHATEST
+        c.a *= 1. + max( 0., log2( max( fw.x, fw.y ) ) ) * .3; // 縮小時葉子、草不會越遠越禿
+      #endif
+      return c; }
+  #endif`;
+  C.map_fragment = '#ifdef USE_MAP\n diffuseColor *= pxTex( map, vMapUv );\n#endif';
+  C.lights_pars_begin += `
+  #ifdef USE_FOG
+    uniform vec4 uDapA, uDapB, uDapC; // A：強度、最暗、大小、時間；B：太陽方向；C：舞台中央（x, z, 半徑, 強度），那裡一定照得到太陽
+    float dpH( vec2 p ){ vec3 a = fract( vec3( p.xyx ) * .1031 ); a += dot( a, a.yzx + 33.33 ); return fract( ( a.x + a.y ) * a.z ); }
+    float dpN( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( dpH( i ), dpH( i + vec2( 1, 0 ) ), f.x ), mix( dpH( i + vec2( 0, 1 ) ), dpH( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+    float dapple( vec3 p ){ if( uDapA.x < .01 ) return 1.; vec2 q = ( p.xz - uDapB.xz / uDapB.y * p.y ); q.x += sin( uDapA.w * .55 + q.y * .4 ) * .10;
+      float big = dpN( q * .10 + 3.7 ), leaf = dpN( q * .55 + big * 2. ) * .58 + dpN( q * 1.35 + 9. ) * .42;
+      float k = smoothstep( .455, .565, leaf * .58 + big * .5 - .03 ); k = max( k, uDapC.w * ( 1. - smoothstep( uDapC.z * .5, uDapC.z, length( ( p.xz - uDapC.xy ) * vec2( 1., 1.8 ) ) ) ) ); return 1. - uDapA.x * ( 1. - uDapA.y ) * ( 1. - k ); }
+  #endif`;
+  C.lights_fragment_begin = C.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n #ifdef USE_FOG\n directLight.color *= dapple( vFogP );\n #endif');
+  for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u.fogColor) { u.uDapA = DAP.a; u.uDapB = DAP.b; u.uDapC = DAP.c; } }
+}
+// 小人的圖（actors.js 載進來的）也改用上面那種取樣
+export function crisp(actor) { const m = actor?.tx?.map; if (m && m.magFilter !== THREE.LinearFilter) { m.magFilter = m.minFilter = THREE.LinearFilter; m.generateMipmaps = false; if (m.image?.width > 1) m.needsUpdate = true; } return actor; }
 const SKY_FS = `uniform vec3 uTop, uMid, uLow, uSun; uniform vec3 uDir; varying vec3 vP;
   void main(){ vec3 d=normalize(vP); float h=d.y; vec3 c=mix(uLow,uMid,smoothstep(-.02,.16,h)); c=mix(c,uTop,smoothstep(.12,.55,h));
     float s=max(dot(d,normalize(uDir)),0.); c+=uSun*(pow(s,6.)*.35+pow(s,48.)*.6); gl_FragColor=vec4(c,1.); }`;
@@ -47,7 +78,7 @@ export class World {
     this.scene.fog = new THREE.FogExp2('#cdb6b0', .01);
     this.hemi = new THREE.HemisphereLight('#a9b8ff', '#5a3b2a', 0.85);
     this.sun = new THREE.DirectionalLight('#ffcf98', 2.6); this.sun.position.set(-14, 12, 9); this.sun.castShadow = true;
-    Object.assign(this.sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 90 });
+    this.shHalf = 0;
     this.sun.shadow.bias = -0.0009; this.sun.shadow.normalBias = 0.045;
     this.scene.add(this.hemi, this.sun, this.sun.target);
     const sky = this.sky = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
@@ -59,7 +90,7 @@ export class World {
     this.setMood(null, { instant: true });
 
     // 鏡頭：look 是看的點，dist/pitch/yaw 決定位置。goal 是目標，cur 每格往 goal 靠近
-    this.cam = { x: 0, y: 0, z: 0, dist: 24, pitch: .5, yaw: 0, fov: 26, foc: 5, dof: 1 };
+    this.cam = { x: 0, y: 0, z: 0, dist: 24, pitch: .5, yaw: 0, fov: 26, foc: 5, dof: 1, fof: 6, fr: 13 };
     this.camGoal = { ...this.cam }; this.camK = 2.5;
     this.safe = { top: 0, right: 0, bottom: 0, left: 0 }; this.safeCur = { x: 0, y: 0 };
     this.shakeAmp = 0;
@@ -79,21 +110,24 @@ export class World {
   setTime(t, o) { this.time = TIMES[t] ? t : 'day'; this.setMood(this.mood, o); }
   setMood(name, { instant = false, k = 2.2 } = {}) {
     this.mood = name && this.moods[name] ? name : null; const m = this.mood ? this.moods[this.mood] : {}, theme = this.theme || {}, base = m.alone ? TIMES.day : TIMES[this.time];
-    const g = this.lookGoal = {}; for (const k2 in TIMES.day) { const v = m[k2] ?? (m.alone ? undefined : theme[k2]) ?? base[k2] ?? TIMES.day[k2]; g[k2] = typeof v === 'string' ? new THREE.Color(v).toArray() : Array.isArray(v) ? [...v] : v; }
+    const g = this.lookGoal = {}; for (const k2 in TIMES.day) { const v = m[k2] ?? (m.alone ? (k2 === 'dap' ? 0 : undefined) : theme[k2]) ?? base[k2] ?? TIMES.day[k2]; g[k2] = typeof v === 'string' ? new THREE.Color(v).toArray() : Array.isArray(v) ? [...v] : v; }
     this.lookK = k; if (instant || !this.look) { this.look = JSON.parse(JSON.stringify(g)); this.applyLook(); }
   }
   stepLook(dt) { const k = 1 - Math.exp(-dt * this.lookK), L = this.look, G = this.lookGoal; for (const n in G) { if (Array.isArray(G[n])) for (let i = 0; i < G[n].length; i++) L[n][i] += (G[n][i] - L[n][i]) * k; else L[n] += (G[n] - L[n]) * k; } this.applyLook(); }
   applyLook() {
     const L = this.look; this.sun.color.fromArray(L.sun); this.sun.intensity = L.sunI; this.hemi.color.fromArray(L.sky); this.hemi.groundColor.fromArray(L.ground); this.hemi.intensity = L.skyI;
     const h = HAZE.a.value; [h.x, h.y, h.z] = L.hazeSun; h.w = L.hazePow; Object.assign(HAZE.b.value, { x: L.hazeY, y: L.hazeFall, z: L.haze, w: L.hazeMax }); [HAZE.c.value.x, HAZE.c.value.y, HAZE.c.value.z] = L.glowDir; HAZE.c.value.w = L.hazeNear + Math.max(0, (this.cam?.dist ?? 17) - 17); // 鏡頭退遠時霧也跟著退，遊玩的地方保持清楚
+    { const a = DAP.a.value, b = DAP.b.value; a.x = L.dap ?? 0; a.y = L.dapLo ?? .3; a.w = this.t || 0; [b.x, b.y, b.z] = L.sunDir; const c = DAP.c.value, st = this.stageSpot; if (st) { c.x = st[0]; c.y = st[1]; c.z = st[2] || 9; } c.w += ((st ? 1 : 0) - c.w) * .12; } // stageSpot：事件舞台的位置（places.js 設定）
     this.scene.fog.color.fromArray(L.hazeC); const s = this.sky.material.uniforms; s.uTop.value.fromArray(L.skyTop); s.uMid.value.fromArray(L.skyMid); s.uLow.value.fromArray(L.skyLow); s.uSun.value.fromArray(L.skySun); s.uDir.value.fromArray(L.glowDir);
     if (this.post) { const u = this.post.fin.uniforms; u.uExp.value = L.exp; u.uSat.value = L.sat; u.uVig.value = L.vig; u.uBloom.value = L.bloom; u.uLift.value.fromArray(L.lift); u.uGain.value.fromArray(L.gain); }
   }
   // 太陽跟著鏡頭走，影子貼圖對齊像素才不會閃
   aimSun() {
-    const L = this.look, d = this.tmp.set(L.sunDir[0], L.sunDir[1], L.sunDir[2]).normalize().clone(), t = new THREE.Vector3(this.cam.x, 0, this.cam.z - 2.5);
-    const px = 34 / this.sun.shadow.mapSize.x * 4; t.x = Math.round(t.x / px) * px; t.z = Math.round(t.z / px) * px;
-    this.sun.target.position.copy(t); this.sun.position.copy(t).addScaledVector(d, 45);
+    const L = this.look, d = this.tmp.set(L.sunDir[0], L.sunDir[1], L.sunDir[2]).normalize().clone(), t = new THREE.Vector3(this.cam.x, 0, this.cam.z - 3.5);
+    // 影子貼圖照鏡頭的遠近換大小（一段一段換，不會一直抖）
+    const half = this.shMax = Math.max(17, Math.min(34, Math.ceil(this.cam.dist * (this.w / this.h > 1.9 ? .98 : .86) / 3) * 3)); if (half !== this.shHalf) { this.shHalf = half; Object.assign(this.sun.shadow.camera, { left: -half, right: half, top: half * .82, bottom: -half * .82, near: 1, far: 140 }); this.sun.shadow.camera.updateProjectionMatrix(); this.sun.shadow.normalBias = .045 * half / 17; }
+    const px = half * 2 / this.sun.shadow.mapSize.x * 4; t.x = Math.round(t.x / px) * px; t.z = Math.round(t.z / px) * px;
+    this.sun.target.position.copy(t); this.sun.position.copy(t).addScaledVector(d, 60);
   }
   // 場景把燈的位置放進 lampSpots（{x,y,z,color,i,r}），離鏡頭最近的幾盞才是真的點光源，其他只有光暈
   setLampSpots(a) { this.lampSpots = a || []; this.lamps.forEach(l => { l.userData.s = null; l.intensity = 0; }); }
@@ -124,9 +158,14 @@ export class World {
 
   // ---------- 鏡頭 ----------
   // 介面蓋住的範圍（邏輯像素）：鏡頭會把看的點放到剩下的空白中間
+  // 身高 h 的人要佔畫面高度的 share，鏡頭要退多遠
+  distFor(h, share, fov = 26) { return h / (2 * Math.tan(fov * Math.PI / 360) * share); }
+  // 手機這種很矮的畫面，人要大一點才認得出來（介面的邏輯高度都是 540，看實際高度）
+  get small() { return this.h < 480; }
   setSafeArea(s) { this.safe = { top: 0, right: 0, bottom: 0, left: 0, ...s }; }
   // pose：{x,y,z,dist,pitch,yaw,fov}，沒寫的維持；instant 直接跳；k 是跟上的速度
-  setCam(pose, { instant = false, k = 2.5 } = {}) { Object.assign(this.camGoal, pose); this.camK = k; if (Math.hypot(this.camGoal.x - this.cam.x, this.camGoal.z - this.cam.z) > 60) instant = true; /* 商店在很遠的地方，直接切過去 */ if (instant) { Object.assign(this.cam, this.camGoal); this.applyCam(); } }
+  // foc：對焦點往鏡頭這側清楚多少；fof：往後清楚多少；fr：再遠多少就全糊（越小模糊得越快）。只寫 foc 的話後面兩個照距離自動算
+  setCam(pose, { instant = false, k = 2.5 } = {}) { const G = this.camGoal; Object.assign(G, pose); if (pose.foc != null && pose.fof == null) { const w = Math.max(0, G.dist - 17) * .22; G.fof = pose.foc * 1.25 + w; G.foc = pose.foc + w; G.fr = 8.5 + G.dist * .26; } this.camK = k; if (Math.hypot(this.camGoal.x - this.cam.x, this.camGoal.z - this.cam.z) > 60) instant = true; /* 商店在很遠的地方，直接切過去 */ if (instant) { Object.assign(this.cam, this.camGoal); this.applyCam(); } }
   applyCam() {
     const c = this.cam, cam = this.camera, s = this.shakeAmp;
     const dx = s ? (Math.random() - .5) * s : 0, dy = s ? (Math.random() - .5) * s : 0;
@@ -190,7 +229,7 @@ export class World {
     if (this.post.fin.uniforms.uFade.value > .5 && now - (this.fadeAt || now) > 5000) { console.warn('黑幕停太久，自動淡入'); this.fadeTo(0, 400); }
     this.stepLook(dt); this.aimSun(); this.stepLamps(dt); this.sky.position.copy(this.camera.position);
     const fl = this.post.fin.uniforms.uFlash.value; fl.w = fl.w > .01 ? fl.w * Math.exp(-dt * 6) : 0;
-    const c = this.cam; const wide = Math.max(0, c.dist - 17) * .22; this.focus.set(c.dist, c.foc * 1.25 + wide, c.foc + wide, 8.5 + c.dist * .26); this.post.dofK = c.dof;
+    const c = this.cam; this.focus.set(c.dist, c.fof, c.foc, c.fr); this.post.dofK = c.dof;
     const info = this.renderer.info; info.autoReset = false; info.reset();
     this.post.render(this.scene, this.camera, this.focus); this.lastStats = { calls: this.post.sceneCalls, triangles: this.post.sceneTris, frame: info.render.calls };
     this.renderer.setRenderTarget(null); this.renderer.setViewport(0, 0, this.w, this.h);
@@ -214,7 +253,7 @@ export class World {
     const place = buildPlace(this, { locId: 'village', path: [], seed: 1, title: true }); this.setTime('dusk', { instant: true });
     const P = place.titlePath, n = P.length; let t = 0; const cr = (a, b, c, d, k) => .5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
     const at = u => { const i = Math.floor(u) % n, k = u - Math.floor(u), q = j => P[(i + j + n) % n], o = {}; for (const m in P[0]) o[m] = cr(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k); return o; };
-    this.titleSpot = place.titleSpot; this.titleFoc = false;
+    this.titleSpot = place.titleSpot; this.titleFoc = false; this.stageSpot = [place.titleSpot.pos[0], place.titleSpot.pos[2], 7]; // 創角色的人站在陽光下
     this.setCam(at(0), { instant: true }); const off = this.addTicker(dt => { if (this.titleFoc) { this.setCam(this.titleCam(), { k: 4.5 }); return; } t += dt / 15; this.setCam(at(t), { k: this.camK < 5.9 ? this.camK + dt * 1.2 : 6 }); });
     this.titleOff = () => { off(); this.titleSpot = null; place.dispose(); this.setTime('day', { instant: true }); };
   }

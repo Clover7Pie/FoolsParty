@@ -8,8 +8,27 @@ export const mid = a => at(a, a.height * .5);
 const JC = { warrior: ['#ff8a3c', '#fff0c8'], knight: ['#6ab8ff', '#f0fbff'], mage: ['#a070ff', '#e8d8ff'], monk: ['#ffd860', '#fffbe0'], ranger: ['#7ee06a', '#f0ffd8'], rogue: ['#ff5a8a', '#ffe0ec'] };
 export const jobCol = h => JC[h.job] || JC.warrior;
 
-// 進場：從左邊跑進來站好
-export async function enterHeroes(S, { pose = 'idle', from = -5.6, v = 5 } = {}) {
+// ---------- 受傷 ----------
+// 這個人這次有沒有吃虧（失敗、大失敗，或真的掉了體力）
+export const resOf = (S, h) => S.ev?.results?.find(r => r.pid === h.pid);
+export const losing = (S, h) => { const r = resOf(S, h); return !!r && (r.tier === NG || r.tier === BAD || (r.delta?.hp || 0) < 0); };
+// 被打中的那一下：全身白→紅閃、往後震、畫面晃（大失敗更重），有賠錢就噴出金幣。每個人每個事件只演一次；
+// 同一個瞬間通知介面（S.onHurt）跳出紅色數字。快轉的時候只通知，不演
+export function hurt(S, h) {
+  if (h.hit || !losing(S, h)) return; h.hit = true; const r = resOf(S, h), d = r.delta || {}, a = h.a, big = r.tier === BAD || d.faint; S.onHurt?.(h.pid, d); if (S.skipping || S.dead) return;
+  a.flash('#ffffff', 90); S.wait(.09).then(() => a.flash('#ff2618', big ? 300 : 210)); S.fx.hit(mid(a), big ? 2.1 : 1.4, '#ff5a3a', { n: big ? 18 : 9 }); S.shake(big ? .34 : .17); S.sfx(big ? 'heavy' : 'hit');
+  const m = a.pivot.position, w = big ? .5 : .28; S.tween(.34, k => { m.x = -w * Math.sin(Math.min(1, k * 1.25) * Math.PI) * (1 - k * .3); }).then(() => { m.x = 0; }); spill(S, h, -(d.coins || 0) + Math.min(0, -(d.faintCoins || 0)));
+}
+// 金幣從身上噴出來，掉在地上彈幾下（賠越多噴越多）
+export function spill(S, h, n) { if (n <= 0 || S.skipping) return; S.sfx('coins'); const q = Math.min(18, 3 + Math.ceil(n * 1.4)); S.fx.burst(at(h.a, h.a.height * .55), 'coin', q, { each: () => ({ life: rand(1.6, 2.6), vx: rand(-2.6, 2.2), vy: rand(2.6, 5), vz: rand(.1, 1.5) }) }); }
+// 昏倒：整個人往後倒平、星星在頭上轉，身上的錢撒一地
+export async function faint(S, h) {
+  const a = h.a, d = resOf(S, h)?.delta || {}, p = a.root.position; h.party?.(); a.bub?.end(); if (S.skipping) { a.play('down'); h.dz ||= S.dizzy(a); return; }
+  if (a.anim !== 'down') { a.flash('#ff2618', 160); a.play('hurt', { loop: true }); await S.shakeA(a, .07, .2); await S.arc(a, p.x - .3, p.z, { h: .4, d: .24, anim: 'fly', y: p.y > .5 ? 0 : p.y }); } a.play('down'); a.hop = 0; a.rot = 0; S.sfx('thud'); S.shake(.22); S.squash(a, .32, .22); S.fx.burst(at(a), 'dust', 12, { size: 1.4 }); spill(S, h, d.faintCoins || 0); h.dz ||= S.dizzy(a, 4); await S.wait(.45);
+}
+
+// 進場：從左邊跑進來站好（一開始畫面還是黑的，所以從畫面裡面偏左的地方起跑就好）
+export async function enterHeroes(S, { pose = 'idle', from = -6.4, v = 6.5 } = {}) {
   await Promise.all(S.H.map((h, i) => { h.a.root.position.set(from - i * .55, 0, h.home.z); return S.wait(i * .07).then(() => S.go(h.a, h.home.x, h.home.z, { v })).then(() => { h.a.face('right').play(pose); S.fx.burst(at(h.a), 'dust', 3); }); }));
 }
 export const pose = (h, p = 'idle', f) => { if (f) h.a.face(f); return h.a.play(p); };
@@ -20,10 +39,10 @@ export const seq = (S, list, gap, f) => Promise.all(list.map((h, i) => S.wait(i 
 export async function cheer(S, h, { big = false, d = 0 } = {}) { if (d) await S.wait(d); h.a.face(big ? 'down' : 'right').play('cheer'); if (big) { S.fx.burst(at(h.a, h.a.height * .6), 'star', 8); S.sfx('cheer'); } h.party?.(); h.party = S.loop((dt, t) => { h.a.hop = Math.max(0, Math.sin(t * 9 + h.i * 1.3)) * (big ? .26 : .14); }); }
 export async function sweat(S, h, n = 3) { for (let i = 0; i < n; i++) { S.fx.burst(at(h.a, h.a.height * .9), 'sweat', 2); await S.wait(.16); } }
 // 撲倒：往前跌個狗吃屎
-export async function faceplant(S, h, { dx = .5, star = true } = {}) { const a = h.a, p = a.root.position; a.play('panic'); S.sfx('slide_down'); await S.arc(a, p.x + dx, p.z, { h: .35, d: .26, anim: 'fly' }); a.play('prone'); S.sfx('thud'); S.fx.burst(at(a), 'dust', 8, { size: 1.2 }); S.shake(.08); S.squash(a, .3, .2); if (star) h.dz = S.dizzy(a); await S.wait(.1); }
+export async function faceplant(S, h, { dx = .5, star = true } = {}) { const a = h.a, p = a.root.position; a.play('panic'); S.sfx('slide_down'); await S.arc(a, p.x + dx, p.z, { h: .35, d: .26, anim: 'fly' }); a.play('prone'); hurt(S, h); S.sfx('thud'); S.fx.burst(at(a), 'dust', 8, { size: 1.2 }); S.shake(.08); S.squash(a, .3, .2); if (star) h.dz = S.dizzy(a); await S.wait(.1); }
 // 被打飛：轉圈飛出去，掉在 (x, z)
-export async function launch(S, h, x, z, { hgt = 2.6, d = .8, spin = -2, y = 0 } = {}) { const a = h.a; a.bub?.end(); S.sfx('fly'); S.fx.hit(mid(a), 1.5, '#ffd070'); a.flash('#ffffff', 90); await S.arc(a, x, z, { h: hgt, d, spin, anim: 'fly', y }); a.play('down'); S.sfx('thud'); S.fx.burst(at(a), 'dust', 10, { size: 1.4 }); S.shake(.14); S.squash(a, .35, .22); }
-export async function sit(S, h, star = true) { const a = h.a; a.play('sit'); S.sfx('thud', { vol: .7 }); S.squash(a, .3, .2); S.fx.burst(at(a), 'dust', 5); if (star) h.dz = S.dizzy(a); }
+export async function launch(S, h, x, z, { hgt = 2.6, d = .8, spin = -2, y = 0 } = {}) { const a = h.a; a.bub?.end(); hurt(S, h); S.sfx('fly'); S.fx.hit(mid(a), 1.5, '#ffd070'); a.flash('#ffffff', 90); await S.arc(a, x, z, { h: hgt, d, spin, anim: 'fly', y }); a.play('down'); S.sfx('thud'); S.fx.burst(at(a), 'dust', 10, { size: 1.4 }); S.shake(.14); S.squash(a, .35, .22); }
+export async function sit(S, h, star = true) { const a = h.a; a.play('sit'); hurt(S, h); S.sfx('thud', { vol: .7 }); S.squash(a, .3, .2); S.fx.burst(at(a), 'dust', 5); if (star) h.dz = S.dizzy(a); }
 // 錢從某個地方飛向某人
 export function coinsTo(S, from, h, n = 8) { S.sfx('coin'); S.fx.burst(from, 'coin', n, { to: at(h.a, h.a.height * .6), over: .18, floor: null, size: .95 }); }
 export function coinsPop(S, p, n = 12, o = {}) { S.sfx('coins'); S.fx.burst(p, 'coin', n, o); }
@@ -62,4 +81,4 @@ export async function strike(S, h, target, hit, { power = 1, miss = false } = {}
 async function arrow(S, p, to, col, done) { const m = S.fx.quad('glow', p, .95, .13, 9, { col, G: 16, a0: 0, sweep: 1.6, k: 2, kc: 3, loop: true, face: false }), x0 = p.x, y0 = p.y, z0 = p.z; m.u.sweep.value = 1.4; await S.tween(.12, k => { const q = to(); m.m.position.set(x0 + (q.x - x0) * k, y0 + (q.y - y0) * k + Math.sin(k * Math.PI) * .12, z0 + (q.z - z0) * k + .1); m.m.rotation.z = Math.atan2(q.y - y0, q.x - x0); }); m.stop(); S.fx.hit(to(), .9, col, { n: 5 }); S.sfx('arrow_hit'); done(); }
 async function orb(S, p, to, col, core, done, i) { const m = S.fx.quad('glow', p, 1, 1, 9, { col, core, G: 20, sweep: 1.5, k: 1.6, kc: 3, loop: true }); const y0 = p.y, x0 = p.x, z0 = p.z; await S.wait(i * .07); let n = 0; await S.tween(.24, k => { const q = to(); m.m.position.set(x0 + (q.x - x0) * k, y0 + (q.y - y0) * k + Math.sin(k * Math.PI) * (.7 - i * .7), z0 + (q.z - z0) * k + .1); if (++n % 2) S.fx.burst(m.m.position, 'up', 1, { col }); }, ease.in); m.stop(); done(); }
 // 倒下的人疊在哪裡：前後三排錯開，每個人都看得到
-export const pile = (S, i, n) => { const [x, z] = n < 2 ? [-1.8, .1] : [[-2.7, -.55], [-.95, -.35], [-2.2, .55], [-.45, .7]][i % 4]; return { x, z }; };
+export const pile = (S, i, n) => { const [x, z] = n < 2 ? [-1.8, .1] : [[-3.3, -.55], [-1.3, -.35], [-2.5, .55], [-.5, .7]][i % 4]; return { x, z }; };

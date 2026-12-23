@@ -35,7 +35,7 @@ export function loadSheet(file) {
   return p;
 }
 export const heroSheet = (job, alt) => { const k = `h_${job}${alt ? '2' : ''}`; return SHEETS[k] ? k : 'h_warrior'; };
-export const preloadSprites = list => Promise.all([...new Set(list)].map(id => loadSheet(SHEETS[id]?.file || id)));
+export const preloadSprites = list => Promise.all([...new Set(list)].map(id => loadSheet(SHEETS[id]?.file || id)).concat(Story ? [Story.preload(list)] : []));
 // 玩家的顏色：圖裡用洋紅（R=B、G=0）標記，6 階換成這位玩家的色階（暗部偏紫、亮部偏暖）
 function ramp(hex) {
   const n = parseInt(hex.replace('#', ''), 16), c = [n >> 16, (n >> 8) & 255, n & 255], dk = [30, 14, 52], lt = [255, 244, 214];
@@ -161,17 +161,22 @@ export class Actor {
     const mx = this.u.uMix.value; this.u.uFlat.value = this.fl ? 1 : 0;
     if (this.fl) { this.fl.t -= rdt; const c = this.fl.c; mx.set(c.r * .95, c.g * .95, c.b * .95, this.fl.t > 0 ? .75 : 0); if (this.fl.t <= 0) this.fl = null; }
     else if (this.tint) { const [c, k] = this.tint; mx.set(c.r * 1.15, c.g * 1.15, c.b * 1.15, this.stage ? k : k * (.7 + .3 * Math.sin(this.world.t * 5))); } else mx.w = 0;
-    const tr = this.opacity < .99; if (this.mat.transparent !== tr) { this.mat.transparent = tr; this.mat.alphaTest = tr ? .1 : .5; this.mat.needsUpdate = true; } this.mat.opacity = this.opacity;
+    const tr = this.opacity < .99; if (!this.soft && this.mat.transparent !== tr) { this.mat.transparent = tr; this.mat.alphaTest = tr ? .1 : .5; this.mat.needsUpdate = true; } this.mat.opacity = this.opacity;
   }
   // 頭頂的世界位置（放泡泡、名牌）
   head(v = new THREE.Vector3(), up = .1) { this.root.updateWorldMatrix(true, false); return v.set(0, this.hop + this.height + up, 0).applyMatrix4(this.root.matrixWorld); }
   dispose() { this.off(); this.done?.(); this.root.removeFromParent(); this.geo.dispose(); this.mat.dispose(); this.dead = true; }
 }
 
-export function makeHero(world, { job, color, alt }) { return new Actor(world, heroSheet(job, alt), { color: color || '#c0504d' }); }
+// 繪本風的角色（還在試做，預設關閉）：網址加 ?fig=story 或 localStorage「foolsparty.next.fig」設成 "story" 才會用
+let Story = null; const FIG = (() => { try { return new URLSearchParams(location.search).get('fig') || JSON.parse(localStorage.getItem('foolsparty.next.fig') || 'null'); } catch { return null; } })();
+if (FIG === 'story') { const m = await import('./story.js'); Story = { cls: m.storyActor(Actor), has: m.FIGS, preload: m.preloadStory }; Story.cls.time = stageTime; }
+const make = (world, id, o) => new (Story?.has[id] ? Story.cls : Actor)(world, id, o);
+
+export function makeHero(world, { job, color, alt }) { return make(world, heroSheet(job, alt), { color: color || '#c0504d' }); }
 const NPC = { riddle: 'elder', wedding: 'bride', tug: 'strong1', haunted: 'ghost', shop: 'shopkeeper', keeper: 'shopkeeper' };
 export function makeNpc(world, id) { return new Actor(world, SHEETS[id] ? id : NPC[id] || 'villager1'); }
 const MON = { goblins: 'goblin1', thugs: 'thug1', pirates: 'pirate1', boss_str: 'boss', boss_int: 'boss', boss_agi: 'boss' };
-export function makeMonster(world, id) { return new Actor(world, SHEETS[id] ? id : MON[id] || 'scout'); }
+export function makeMonster(world, id) { return make(world, SHEETS[id] ? id : MON[id] || 'scout'); }
 // 道具：一張不動的圖（名字看 sprites/data.js 的 prop）
 export function makeProp(world, name) { const a = new Actor(world, 'prop', { still: true }); a.auto = false; a.anim = name; const f = a.sheet.a[name]?.[1]; if (f) { a.height = f[3] * U; a.width = f[2] * U; a.shadow.scale.set(Math.min(3.4, a.width * .95), 1, Math.max(.2, Math.min(.8, a.width * .4))); } a.key = ''; a.apply(); return a; }

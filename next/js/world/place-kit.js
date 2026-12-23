@@ -1,7 +1,7 @@
 // 蓋場景用的工具：把很多方塊、柱子、面片依材質併成幾個大模型（繪製次數少），
 // 樹葉、草、光暈、煙、飄塵用 instancing，風吹在 shader 裡做。
 import * as THREE from 'three';
-import { Px, RAMP, ramp, rng, hash, mixc, pickR, noise, PPU, stonesPx, plasterPx, planksPx, timberPx, tilesPx, thatchPx, cliffPx, brickPx, clothPx, barrelPx, cratePx, windowPx, grassPx } from './tex.js';
+import { softOn, Px, RAMP, ramp, rng, hash, mixc, pickR, noise, PPU, stonesPx, plasterPx, planksPx, timberPx, tilesPx, thatchPx, cliffPx, brickPx, clothPx, barrelPx, cratePx, windowPx, grassPx } from './tex.js';
 import * as C from './tex-cards.js';
 
 // ---------- 材質（貼圖整個網頁只做一次，換地點時重用） ----------
@@ -102,7 +102,7 @@ export class Kit {
     const u = this.uT, L = o.water; m.map = null; m.customProgramCacheKey = () => `water|${L}|${!!o.fall}|${o.wide || 2.6}`; /* 每種水各編譯一次，不然熔岩會拿到水的著色器 */ m.onBeforeCompile = s => { s.uniforms.uT = u; s.vertexShader = 'varying vec2 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=uv;');
       const lava = L === 'lava', fall = o.fall;
       s.fragmentShader = `uniform float uT; varying vec2 vW; ${P_SRC}\n` + s.fragmentShader.replace('#include <map_fragment>', `
-        vec2 q=floor(vW*32.)/32.; float t=floor(uT*12.)/12.; float ed=min(q.x,${(o.wide || 2.6).toFixed(2)}-q.x);
+        vec2 q=${softOn ? 'vW' : 'floor(vW*32.)/32.'}; float t=${softOn ? 'uT' : 'floor(uT*12.)/12.'}; float ed=min(q.x,${(o.wide || 2.6).toFixed(2)}-q.x);
         ${fall ? `
           // 瀑布：vColor.g 是從上緣 0 流到底 1，1～2 是底下水面的泡沫。很多條細的水線往下衝，上緣和底部是白的
           float h=vColor.g, f=.5; vec3 wc, c0=${lava ? 'vec3(.45,.05,.01), c1=vec3(.85,.18,.03), c2=vec3(1.,.5,.08), c3=vec3(1.,.88,.4)' : 'vec3(.13,.34,.50), c1=vec3(.30,.58,.74), c2=vec3(.62,.83,.92), c3=vec3(.95,1.,1.)'};

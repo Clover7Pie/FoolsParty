@@ -4,7 +4,7 @@
 import { STAT_NAME, RULES, POTIONS, EVENTS, TIER_NAME } from '../data.js';
 import {
   P, judgeInfo, partTotal, partTier, fateTier, canReroll, canFate, rerollCostFor, chanceAtLeast, declarables, canSpark, canDream,
-  swapTargets, inheritTargets, tierWith, hasSkill, teamChance, isFailTier,
+  swapTargets, inheritTargets, tierWith, rerollPayer, failCoins, hasSkill, teamChance, isFailTier,
 } from '../engine.js';
 import { esc, div, icon, face, faces, changeChip, clean } from './kit.js';
 import { item, die } from './icons.js';
@@ -44,7 +44,13 @@ function chanceText(g, ev, info, pt) {
 }
 export function odds(g, ev, pt, potion = pt.potion) {
   const { info, cur } = formula(g, ev, pt, potion), pool = EVENTS[ev.defId].mode === 'pool', need = needOf(info), c = pcText(pool ? teamChance(g, ev, cur) : chanceAtLeast(need));
-  return { pool, need, c, tn: pool ? ev.tn : info.tn, html: `<div class="odds ${c >= 60 ? 'hi' : c < 35 ? 'lo' : ''}">${pool ? `<span>全隊合力，目標 <b>${ev.tn}</b></span>` : `<span>要擲 <b>${need}</b> 以上</span>`}<span class="pc">${pool ? '全隊約' : '約'} <b>${c}%</b></span></div>` };
+  return { pool, need, c, tn: pool ? ev.tn : info.tn, html: `<div class="odds ${c >= 60 ? 'hi' : c < 35 ? 'lo' : ''}">${pool ? `<span>全隊合力，目標 <b>${ev.tn}</b></span>` : `<span>要擲 <b>${need}</b> 以上</span>`}<span class="pc">${pool ? '全隊約' : '約'} <b>${c}%</b></span>${ev.stage === 'potion' ? stakeHtml(ev, pt) : ''}</div>` };
+}
+// 失敗會怎樣：受傷、賠幾枚金幣（先講清楚，失敗才有感覺）
+export function stakeHtml(ev, pt) {
+  const def = EVENTS[ev.defId], pulled = pt.role === 'crisis' && pt.pid !== ev.owner, L = ev.level, hurt = def.type === 'fight' || (pt.role === 'crisis' && !def.lossCoins) || def.boss;
+  const pay = !def.boss && (def.lossCoins || !pulled) && !((def.outcomes?.fail?.coinsAdd || 0) < 0);
+  return hurt || pay ? `<span class="stake">失敗：${hurt ? `${icon('hp')}受傷` : ''}${pay ? `${icon('coin', 'stk')}賠 ${failCoins('fail', L)}～${failCoins('bigFail', L)}` : ''}</span>` : '';
 }
 // 選到不會加點數的藥水時，寫它會做什麼
 function potionNote(g, ev, pt, id) {
@@ -99,23 +105,31 @@ export function decideHtml(v, g, ev, mine) {
 }
 
 // ---------- 改骰子 ----------
+// 碰到魔王軍：擲骰前先比精神，輸了就被嚇到。擲骰的時候寫在骰桌上面
+export const scareHtml = pt => (!pt.fear ? '' : `<span class="scare ${pt.fear.ok ? 'ok' : ''}">精神判定 ${die(pt.fear.a, 'ivory')}${die(pt.fear.b, 'ivory')} ${pt.fear.ok ? '過關，沒被嚇到' : '沒過：<b>你被嚇到了！</b>這場不能用魔力重丟'}</span>`);
+// 花魔力重丟：{ ok, cost, by（誰幫忙付）, why（不能丟的原因） }
+export function rerollInfo(g, ev, pt) {
+  const p = P(g, pt.pid), cost = rerollCostFor(g, ev, pt), ok = canReroll(g, ev, pt), payer = ok && cost ? rerollPayer(g, ev, pt) : null;
+  const why = ok ? '' : pt.spark ? '用了靈光一閃，不能再改骰子' : pt.noMp ? '被魔王軍嚇到了，這場不能用魔力重丟' : p.mp < cost ? `魔力不夠：重丟要 ${cost}，你有 ${p.mp}` : '現在不能重丟';
+  return { ok, cost, by: payer && payer !== p ? payer : null, why };
+}
 export function adjustParts(g, ev, mine) {
   const me = P(g, mine.pid), t = partTier(g, ev, mine), tot = partTotal(g, ev, mine), tn = judgeInfo(g, ev, mine).tn, open = !mine.adjusted, col = colorSolid(me.color);
-  const cost = rerollCostFor(g, ev, mine), rr = open && canReroll(g, ev, mine);
-  const why = mine.noMp ? '嚇到了' : me.mp < cost ? '魔力不夠' : `${icon('mp')} ${cost}`;
-  const dice = mine.dice.map((v, k) => `<button type="button" data-reroll="${k}" data-eid="${ev.id}" ${rr ? '' : 'disabled'} aria-label="重丟 ${v} 這顆">${die(v, '', col)}${open ? `<small>${cost ? (rr ? `重丟 ${icon('mp')}${cost}` : why) : '免費重丟'}</small>` : ''}</button>`).join('');
-  const mid = `<div class="tot">達成值 <b class="t-${t}">${tot}</b> / ${tn}</div><div class="tr t-${t}">${TIER_NAME[t]}</div>${open ? `<div class="mut" style="font-size:15px">魔力 ${me.mp}</div>` : ''}`;
+  const q = rerollInfo(g, ev, mine), rr = open && q.ok;
+  // 骰子和「重丟」永遠都在；不能丟就變灰，按了會說為什麼（原因也直接寫在下面）
+  const dice = `<div class="dd">${mine.dice.map((v, k) => `<button type="button" data-die="${k}" class="${rr ? 'can' : 'no'}" ${rr ? `data-reroll="${k}" data-eid="${ev.id}"` : open ? `data-norr="${esc(q.why)}"` : 'disabled'} aria-label="重丟 ${v} 這顆${rr ? '' : `（${esc(q.why)}）`}">${die(v, '', col)}${open ? `<small>${q.cost ? `重丟 ${icon('mp')}${q.cost}` : '免費重丟'}</small>` : ''}</button>`).join('')}</div>${open ? `<div class="dw ${q.ok ? 'ok' : ''}">${q.ok ? (q.by ? `點一顆骰子重丟，${esc(q.by.name)} 用心靈連結幫你付` : q.cost ? `點一顆骰子，花 ${q.cost} 魔力重丟（你有 ${me.mp}）` : '點一顆骰子重丟，這次免費') : esc(q.why)}</div>` : ''}`;
+  const mid = `<div class="tot">達成值 <b class="t-${t}">${tot}</b> / ${tn}</div><div class="tr t-${t}">${TIER_NAME[t]}</div>`;
   if (!open) return { dice, mid, skills: [waitLine(g, ev, x => !x.adjusted, '決定要不要改骰子') || '<div class="ev-wait">馬上揭曉…</div>'], go: '' };
   const sk = [], b = (attr, ic, name, note, off) => sk.push(`<button type="button" class="btn" ${attr} ${off ? 'disabled' : ''}>${icon(ic, 'gold')}<span>${name}<br><span class="mut" style="font-weight:500">${note}</span></span></button>`);
   const to = x => `變<span class="t-${x}">${TIER_NAME[x]}</span>`, cf = canFate(g, ev, mine);
   b(`data-fate="${ev.id}"`, 'fate', '命運變轉', cf ? `翻成 ${mine.dice.map(x => 7 - x).join('、')}，${to(fateTier(g, ev, mine))}` : me.fate ? '這次不能用' : '這站用過了', !cf);
   // 共通技能：祈願、靈光一閃、預知夢、偷天換日、傳承
-  if (hasSkill(me, 'c_wish') && cf) mine.dice.forEach((x, k) => b(`data-fate="${ev.id}" data-k="${k}"`, 'c_wish', `祈願：只翻 ${x}`, `變 ${7 - x}，${to(fateTier(g, ev, mine, k))}`));
+  if (hasSkill(me, 'c_wish') && cf) mine.dice.forEach((x, k) => b(`data-fate="${ev.id}" data-k="${k}"`, 'c_wish', `祈願翻 ${x}`, `變 ${7 - x}，${to(fateTier(g, ev, mine, k))}`));
   if (canSpark(g, ev, mine)) b(`data-spark="${ev.id}"`, 'c_spark', '靈光一閃', `花 ${me.lv} 魔力，直接成功`);
   if (canDream(g, ev, mine)) b(`data-dream="${ev.id}"`, 'c_dream', '預知夢', `換成 ${me.dream.join('、')}，${to(tierWith(g, ev, mine, me.dream))}`);
   for (const o of swapTargets(g, ev, mine)) b(`data-swap="${o.pid}" data-eid="${ev.id}"`, 'c_swap', `跟 ${esc(P(g, o.pid).name)} 交換`, `你${to(tierWith(g, ev, mine, o.dice))}，對方${to(tierWith(g, ev, o, mine.dice))}`);
   for (const o of inheritTargets(g, ev, mine)) b(`data-fategive="${o.pid}" data-eid="${ev.id}"`, 'c_inherit', `傳承給 ${esc(P(g, o.pid).name)}`, `翻成 ${o.dice.map(x => 7 - x).join('、')}，${to(fateTier(g, ev, o))}`);
-  const rows = []; if (sk.length > 2) for (let i = 0; i < sk.length; i += 2) rows.push(`<div class="sk" style="grid-template-columns:1fr 1fr;margin-bottom:5px">${sk[i]}${sk[i + 1] || ''}</div>`); else rows.push(...sk.map(x => `<div class="sk" style="margin-bottom:5px">${x}</div>`));
+  const rows = []; if (sk.length > 2) for (let i = 0; i < sk.length; i += 2) rows.push(`<div class="sk" style="grid-template-columns:1fr 1fr;margin-bottom:5px" data-two="1">${sk[i]}${sk[i + 1] || ''}</div>`); else rows.push(...sk.map(x => `<div class="sk" style="margin-bottom:5px">${x}</div>`));
   return { dice, mid, skills: rows, go: `<button type="button" class="btn go" data-adjdone="${ev.id}">就這樣</button>` };
 }
 
@@ -136,6 +150,17 @@ export function headNote(g, ev, me) {
   if (def.type === 'fight') return isFailTier(ev.groupTier) ? '全部失敗，各自照自己的結果' : '全隊最好的結果，大家都拿這個獎勵';
   return '';
 }
+// 損失排最前面、用實際少掉的數字（r.delta）；自己的放大。用掉的那幾條從 ch 拿掉，才不會寫兩次
+function losses(r, ch, big, down) {
+  const d = r.delta; if (!d) return ''; const out = [], c = big ? ' big' : '', cut = re => { for (let i = ch.length - 1; i >= 0; i--) if (re.test(ch[i])) ch.splice(i, 1); };
+  if (!d.hp && down) cut(/^體力 [−-]\d+$/); // 本來就昏倒了，沒有體力可以再扣
+  if (d.hp < 0) { out.push(`<span class="chip hp neg${c}">${icon('hp')}−${-d.hp}</span>`); cut(/^體力 [−-]\d+$|^魔力透支/); }
+  const base = d.coins + (d.faintCoins || 0); // 昏倒掉的錢另外寫
+  if (base < 0) { out.push(`<span class="chip coin neg${c}">${icon('coin')}−${-base}</span>`); cut(/^-\d+ 金幣$/); }
+  if (d.mp < 0) { out.push(`<span class="chip mp neg${c}">${icon('mp')}−${-d.mp}</span>`); cut(/^魔力 [−-]\d+$/); }
+  if (d.faint) { out.push(`<span class="chip ko${c}">${icon('faint')}昏倒${d.faintCoins ? `，掉了 ${d.faintCoins} 金幣` : ''}</span>`); cut(/昏倒了！/); if (big) ch.push('下次輪到你只能走 1 格'); }
+  return out.join('');
+}
 export function resultBlocks(g, ev, me) {
   const def = EVENTS[ev.defId], groups = [], note = headNote(g, ev, me), out = [], race = def.mode === 'race';
   // 同一段故事的人排在一起（你那段先），故事和它的人放在同一塊
@@ -144,7 +169,9 @@ export function resultBlocks(g, ev, me) {
     const p = P(g, r.pid), team = def.mode === 'pool' || def.type === 'fight', show = race ? gotTier(r) : r.tier, ch = r.changes.slice();
     // 回滿的只寫在故事裡，這裡補成看得到的標籤
     const heal = r.role !== 'crisis' && def.outcomes?.[gotTier(r)]?.heal; if (heal) ch.unshift(heal === 'hp' ? '體力回滿' : '魔力回滿');
-    gp.rows.push(`<div class="er-c-row ${r.pid === me ? 'me' : ''}">${face(g, p, 'mini')}<b class="nametag">${esc(p.name)}</b>${def.type === 'free' ? '' : `<span class="tb t-${show}">${TIER_NAME[show]}</span>`}${r.val != null && !(team && def.mode === 'pool') ? `<small class="mut">${r.val}/${r.tn}</small>` : ''}${r.reward && r.reward !== r.tier && !team && !race ? `<small class="mut">拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}${ch.length ? ch.map(changeChip).join('') : '<small class="mut">沒有變化</small>'}</div>`);
+    if (r.pid !== me) for (let i = ch.length - 1; i >= 0; i--) if (/可以升到/.test(ch[i])) ch.splice(i, 1); // 別人能不能升級不用寫
+    const mineRow = r.pid === me, L = losses(r, ch, mineRow, p.fainted);
+    gp.rows.push(`<div class="er-c-row ${mineRow ? 'me' : ''}">${face(g, p, 'mini')}<b class="nametag">${esc(p.name)}</b>${def.type === 'free' ? '' : `<span class="tb t-${show}">${TIER_NAME[show]}</span>`}${r.val != null && !(team && def.mode === 'pool') ? `<small class="mut">${r.val}/${r.tn}</small>` : ''}${r.reward && r.reward !== r.tier && !team && !race ? `<small class="mut">拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}${L}${ch.length ? ch.map(changeChip).join('') : L ? '' : '<small class="mut">沒有變化</small>'}</div>`);
   }
   // 每個人的故事都不一樣時排緊一點，一頁看得完大家
   const cls = groups.length > 2 ? ' tight' : ev.results.length > 3 ? ' mid' : '';

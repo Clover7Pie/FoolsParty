@@ -78,7 +78,8 @@ export class FX {
   constructor(world, group) { this.world = world; this.group = group; this.norm = new Pool(false); this.add = new Pool(true); group.add(this.norm.pts, this.add.pts); this.quads = []; this.live = []; this.mute = false; }
   // 粒子的基本款
   one(add, q) { const P = add ? this.add : this.norm; if (P.list.length < N && !this.mute) P.list.push({ t: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, r: 0, vr: 0, a: 1, grow: 1, sway: 0, ph: Math.random() * 9, bounce: .4, ...q }); }
-  burst(p, kind, n = 10, o = {}) {
+  // 鏡頭離得遠，粒子一律放大一點才看得清楚
+  burst(p, kind, n = 10, o = {}) { o = { ...o, size: (o.size || 1) * 1.2 };
     if (!this.mute) { if (kind === 'water' && n > 5) sound(n > 12 ? 'splash' : 'drip'); else if (kind === 'smoke' && n > 11) sound('smoke'); else if (kind === 'rainbow') sound('slime'); else if ((kind === 'leaf' || kind === 'straw') && n > 7) sound('step', { vol: 1.3 }); } // 大團的粒子自己帶聲音
     const k = KINDS[kind] || KINDS.dust;
     for (let i = 0; i < n; i++) { const q = { ...k(i, n), ...o.each?.(i) }, s = o.spread ?? 1; const c = o.col ? rgb(Array.isArray(o.col) && typeof o.col[0] === 'string' ? o.col[i % o.col.length] : o.col, q.k || 1) : rgb(q.col, q.k || 1);

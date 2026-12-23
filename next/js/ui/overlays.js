@@ -1,6 +1,6 @@
 // 中間跳出的面板：抵達新地點、這站結束、魔王出現、結局、斷線暫停、升級。
 import { STATS, STAT_NAME, RULES, TIER_NAME, EVENTS, FACTIONS, FACE_STAT, SKILLS, skillsForJob } from '../data.js';
-import { P, tnBase, tnLevelUp, bossTn, bonusOf } from '../engine.js';
+import { P, tnBase, tnLevelUp, bossTn, bonusOf, hpMax, isFailTier } from '../engine.js';
 import { BOSS_ART, artUrl, jobBody, jobVariant } from '../art.js';
 import { esc, icon, face, faces, clean } from './kit.js';
 import { die } from './icons.js';
@@ -15,7 +15,7 @@ export function gateBox(v, g, label) {
 
 export function introHtml(v, g) {
   const more = [`12 + 第 ${g.stopNo} 站`, tnLevelUp(g.stopNo) ? `大家等級變高 +${tnLevelUp(g.stopNo)}` : '', g.stop.diff ? `地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : '', g.factions.demon >= 50 ? `魔王軍 +${g.factions.demon >= 65 ? 2 : 1}` : ''].filter(Boolean).join('、');
-  return `<div class="intro"><div class="n">${icon(g.stop.locId, 'gold')}第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）<br>體力、魔力回滿，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
+  return `<div class="intro"><div class="n">${icon(g.stop.locId, 'gold')}第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）</p><p>${g.stopNo === 1 ? '體力、魔力全滿' : `體力<b>回復一半</b>${v.me ? `（現在 ${v.me.hp}/${hpMax(v.me)}）` : ''}<br>魔力回滿`}，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
 }
 
 const growBtn = (me, gr, k) => { const a = bonusOf(me.stats[k]), b = bonusOf(me.stats[k] + 1); return `<button type="button" class="card grow-btn" data-grow="${gr.id}" data-k="${k}">${icon(k)}<span><b>${STAT_NAME[k]}</b>${b > a ? `<small>判定 +${a} 變 +${b}</small>` : ''}</span><span class="v">${me.stats[k]} <em>→ ${me.stats[k] + 1}</em></span></button>`; };
@@ -33,9 +33,14 @@ export function stopEndHtml(v, g) {
 }
 
 export function bossHtml(v, g) {
-  return `<img src="${artUrl(BOSS_ART)}" alt="魔王"><h1>魔王出現了！</h1><div class="rule" style="background-position:left"></div><p>最後一戰在魔王城。三回合都是全隊合力，目標值 ${bossTn(g)}，看能打出什麼結局。<br>體力、魔力回滿。</p><div class="acts" style="justify-content:flex-start">${gateBox(v, g, '開打！')}</div>`;
+  return `<img src="${artUrl(BOSS_ART)}" alt="魔王"><h1>魔王出現了！</h1><div class="rule" style="background-position:left"></div><p class="key">打三回合，<b>贏兩回合</b>就打倒魔王！</p><p>每回合都是全隊合力，目標值 ${bossTn(g)}。<br>體力、魔力全部回滿。</p><div class="acts" style="justify-content:flex-start">${gateBox(v, g, '開打！')}</div>`;
 }
-export const finalLine = g => g.final.rounds.map(r => `${esc(EVENTS[r.defId].name)} <b class="t-${r.tier}">${TIER_NAME[r.tier]}</b>`).join('　');
+// 魔王戰三回合的輸贏：打勾是贏、打叉是輸、亮的是現在這回合。done：現在這回合的結果已經看到了
+export function roundsHtml(g, ev, done) {
+  const rs = g.final.rounds.map(r => !isFailTier(r.tier)); if (ev && done && g.final.round === rs.length) rs.push(!isFailTier(ev.groupTier));
+  const win = rs.filter(Boolean).length, now = rs.length, need = RULES.BOSS_WINS - win;
+  return `<div class="b-rounds" aria-label="贏了 ${win} 回合">${[0, 1, 2].map(i => `<span class="br ${i < now ? (rs[i] ? 'r-w' : 'r-l') : i === now ? 'r-n' : ''}"><span class="bi">${i < now ? icon(rs[i] ? 'success' : 'close') : i + 1}</span>${i < now ? (rs[i] ? '贏' : '輸') : ''}</span>`).join('')}<em>${need <= 0 ? '打倒魔王！' : now >= 3 ? `贏了 ${win} 回合` : need > 3 - now ? '贏不了了，拚同歸於盡' : `再贏 ${need} 回合`}</em></div>`;
+}
 
 export function pauseHtml(v, g, pz) {
   const room = v.s.room, gone = pz.pids.map(pid => P(g, pid)).filter(Boolean), my = pz.votes[v.s.myPid], host = v.s.role === 'host';
@@ -62,7 +67,7 @@ export function endingSections(v, g) {
   const reb = mine ? `<div class="rebirth"><h3 class="se" style="font-size:22px;color:var(--gold);text-align:center">${icon('rebirth')} 轉生</h3><p style="font-size:16px">這局的大成功和大失敗，變成角色身上的加減（每項最多 ±3），換職業也會跟著走。</p><div class="rb6">${STATS.map(k => { const x = mine.rebirth[k] || 0, d = x - (my?.mods?.[k] || 0); return `<div class="st">${icon(k)}<span class="n">${STAT_NAME[k]}</span><span class="v ${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}${d ? `<small class="${d > 0 ? 'up' : 'down'}" style="font-size:15px"> ${d > 0 ? '+' : '−'}${Math.abs(d)}</small>` : ''}</span></div>`; }).join('')}</div><p class="mut" style="font-size:15px">已經存到你的角色。</p></div>` : '';
   const btns = v.s.role === 'host' ? '<button type="button" class="btn go" data-act="backToRoom">回到房間</button>' : v.s.role === 'guest' ? '<span class="ev-wait">等房主帶大家回房間…</span><button type="button" class="btn" data-act="exit">離開房間</button>'
     : `<button type="button" class="btn" data-act="lobby">回標題</button>${v.app.fromMulti ? '' : '<button type="button" class="btn go" data-act="again">再玩一局</button>'}`;
-  return [{ id: 'world', brk: true, blocks: [`<div><h1>${esc(e.world.title)}</h1><div class="rule"></div><p>${esc(clean(e.world.text))}</p><p class="mut" style="font-size:16px;margin-top:8px">最後一戰得分 ${e.score}。旅途中，勢力也跟出發時不一樣了：</p><div class="fx-list">${fx}</div></div>`] }, { id: 'people', brk: true, blocks: rows }, { id: 'end', blocks: [reb, `<div class="acts tail">${btns}</div>`] }];
+  return [{ id: 'world', brk: true, blocks: [`<div><h1>${esc(e.world.title)}</h1><div class="rule"></div><p>${esc(clean(e.world.text))}</p><p class="mut" style="font-size:16px;margin-top:8px">最後一戰三回合，贏了 ${e.score} 回合。旅途中，勢力也跟出發時不一樣了：</p><div class="fx-list">${fx}</div></div>`] }, { id: 'people', brk: true, blocks: rows }, { id: 'end', blocks: [reb, `<div class="acts tail">${btns}</div>`] }];
 }
 
 // 升級：說明這次拿到什麼，選成長骰

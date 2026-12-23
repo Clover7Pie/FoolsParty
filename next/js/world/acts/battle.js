@@ -1,6 +1,6 @@
 // 戰鬥：隊伍在左、敵人在右，照《歧路旅人》的側面站法
 import { ease, rand, pick } from './stage.js';
-import { BIG, OK, BAD, good, at, mid, enterHeroes, all, seq, cheer, faceplant, launch, sit, coinsPop, coinsTo, strike, jobCol, sweat, getItem, pile } from './common.js';
+import { BIG, OK, BAD, good, at, mid, enterHeroes, all, seq, cheer, faceplant, launch, sit, coinsPop, coinsTo, strike, jobCol, sweat, getItem, pile, hurt } from './common.js';
 
 // 每種敵人：ids 上場的是誰、怎麼進場、怎麼攻擊、贏了和輸了的演法
 const FOES = {
@@ -14,13 +14,13 @@ const FOES = {
   pirates: { ids: ['pirate1', 'pirate2'], enter: 'charge', win: 'flee', lose: 'mob', chest: true },
   whelp: { ids: ['whelp'], enter: 'fly', win: 'flyaway', lose: 'breath' },
 };
-const FP = [[1.5, .05], [2.45, -.7], [2.75, .6]], FW = [[1.5, .35], [2.35, -.85], [3.35, .1]]; // FW：身體寬的動物站開一點
+const FP = [[2.2, .05], [3.3, -.7], [3.65, .6]], FW = [[2.2, .35], [3.15, -.85], [4.2, .1]]; // FW：身體寬的動物站開一點
 export const foeSheets = id => FOES[id]?.ids || ['scout'];
 
 export const battle = {
   mark: 'battle',
   async setup(S, ev) {
-    const F = S.F = FOES[ev.defId] || FOES.scout; S.foes = F.ids.map((id, i) => { const [x, z] = F.ids.length === 1 ? [1.95, 0] : (F.ghost ? FW : FP)[i]; const a = S.mon(id, 7 + i, z, 'left'); a.home = { x, z }; if (F.ghost) a.opacity = F.ghost; if (F.scale) a.root.scale.setScalar(F.scale); return a; });
+    const F = S.F = FOES[ev.defId] || FOES.scout; S.foes = F.ids.map((id, i) => { const [x, z] = F.ids.length === 1 ? [2.7, 0] : (F.ghost ? FW : FP)[i]; const a = S.mon(id, 7 + i, z, 'left'); a.home = { x, z }; if (F.ghost) a.opacity = F.ghost; if (F.scale) a.root.scale.setScalar(F.scale); return a; });
     S.foe = S.foes[0]; S.cam({ zoom: 1.06 }); const inH = enterHeroes(S, { pose: 'guard' });
     await S.wait(.32); await Promise.all(S.foes.map((a, i) => S.wait(i * .12).then(() => entrance(S, a, F.enter)))); await inH;
     S.H.forEach((h, i) => S.wait(i * .05).then(() => S.bubble(h.a, 'ex', .7))); S.cam({}, 3);
@@ -39,11 +39,11 @@ export const battle = {
 };
 async function entrance(S, a, how) {
   const { x, z } = a.home;
-  if (how === 'charge') { S.sfx(a.id === 'boar' ? 'gallop' : 'run'); a.root.position.set(7.4, 0, z); await S.go(a, x + .5, z, { v: 8, end: null }); a.play('run'); S.fx.burst(at(a, 0, -.6), 'dust', 14, { size: 1.5 }); S.shake(.12); await S.go(a, x, z, { d: .22, anim: null, e: ease.out }); a.play('attack'); S.sfx('snort'); await S.hop(a, .2, .24); a.play('idle'); }
+  if (how === 'charge') { S.sfx(a.id === 'boar' ? 'gallop' : 'run'); a.root.position.set(S.offX(6), 0, z); await S.go(a, x + .5, z, { v: 12, end: null }); a.play('run'); S.fx.burst(at(a, 0, -.6), 'dust', 14, { size: 1.5 }); S.shake(.12); await S.go(a, x, z, { d: .22, anim: null, e: ease.out }); a.play('attack'); S.sfx('snort'); await S.hop(a, .2, .24); a.play('idle'); }
   else if (how === 'drop') { a.root.position.set(x, 0, z); a.hop = 5; a.play('fly'); await S.tween(.34, k => { a.hop = 5 * (1 - k); }, ease.in); a.hop = 0; a.play('idle'); S.fx.burst(at(a), 'dust', 14, { size: 1.4 }); S.fx.ring(at(a), 2.6, '#c08aff'); S.shake(.16); S.sfx('thud'); S.squash(a, .3); await S.wait(.12); taunt(S, a); await S.wait(.3); }
   else if (how === 'mist') { S.sfx('ghost'); a.root.position.set(x, 0, z); const o = a.opacity; a.opacity = .02; S.fx.burst(at(a, .2), 'smoke', 14, { col: ['#b8d8ff', '#8cb0f0'], size: 1.3 }); await S.tween(.5, k => { a.opacity = .02 + (o - .02) * k; }); }
   else if (how === 'plop') { a.root.position.set(x, 0, z); a.hop = 4; await S.tween(.36, k => { a.hop = 4 * (1 - k); }, ease.in); S.shake(.18); S.sfx('slime'); S.squash(a, .5, .35); S.fx.burst(at(a), 'mud', 16, { col: ['#5ccc6c', '#a4f088', '#2a9858'] }); await S.wait(.3); }
-  else { a.root.position.set(7, 0, z); a.play('fly'); a.hop = 2.4; a.face('left'); await S.tween(.7, k => { a.root.position.x = 7 + (x - 7) * k; a.hop = 2.4 * (1 - k * k); }, ease.out); a.play('idle'); S.fx.burst(at(a), 'dust', 10); }
+  else { const X = S.offX(6); a.root.position.set(X, 0, z); a.play('fly'); a.hop = 2.4; a.face('left'); await S.tween(.7, k => { a.root.position.x = X + (x - X) * k; a.hop = 2.4 * (1 - k * k); }, ease.out); a.play('idle'); S.fx.burst(at(a), 'dust', 10); }
 }
 function taunt(S, a) { if (a.id === 'boar') { if (Math.random() < .45) S.sfx('snort', { vol: .4 }); a.play('cast', { loop: false }); S.hop(a, .06, .14, 3); S.fx.burst(at(a, 0, .5), 'dust', 4, { vx: 1.5 }); S.fx.burst(at(a, .75, -.8), 'smoke', 3, { size: .5, vx: -1 }); } else if (a.id === 'slime') S.squash(a, .3, .5); else { a.play(a.has('cheer') ? 'cheer' : 'attack', { loop: false }); S.hop(a, .14, .2, 2); if (Math.random() < .5) S.bubble(a, 'note', .8); } }
 // 敵人被打中
@@ -88,7 +88,7 @@ const LOSE = {
   // 野豬衝過來把大家頂上天；大失敗連錢包都掛在獠牙上帶走
   async ram(S, bad, hs) {
     const f = S.foes; f.forEach(a => { a.play('cast', { loop: true }); S.fx.burst(at(a, 0, .7), 'dust', 8, { vx: 1.6 }); }); S.sfx(['growl', 'gallop']); hs.forEach(h => { h.a.play('shock'); S.bubble(h.a, 'ex', .5); }); await S.wait(.34);
-    const tops = S.mark.roof ? [[-2.5, 2.15], [-.75, 2.4], [1, 2.2], [2.75, 2.4]].map(([x, y]) => ({ x, y, z: -3.1 })) : null; // 掛在樹梢上（要在樹葉前面才看得到）
+    const tops = S.mark.roof ? [[-2.6, 3.5], [.2, 3.8], [3, 3.5], [-5.2, 3.6]].map(([x, y]) => ({ x, y, z: -3.1 })) : null; // 掛在樹梢上（要在樹葉前面才看得到）
     const run = Promise.all(f.map((a, i) => S.wait(i * .12).then(() => S.go(a, -6.4, a.home.z * .4, { v: 10.5, end: null })))); S.shake(.1); let left = hs.slice(); const RC = { zoom: 1.08, y: .22, foc: 8 }; if (tops) S.wait(.5).then(() => S.cam(RC, 4));
     const ends = [], hitOne = h => { left = left.filter(q => q !== h); const i = hs.indexOf(h), q = tops?.[i % tops.length] || pile(S, i, hs.length); S.stop(.05); S.shake(.28); S.sfx('heavy'); if (bad) coinsPop(S, at(h.a, 1), 7, { vx: -2 });
       ends.push(launch(S, h, q.x, q.z, { hgt: 2.9, d: .95 + i * .08, spin: -2, y: q.y || 0 }).then(() => { h.a.rot = 0; if (tops) { h.a.play('prone'); h.a.noShadow = true; S.fx.burst(at(h.a), 'leaf', 14); S.loop((dt, t) => { h.a.hop = Math.sin(t * 2.2 + i) * .04; }); } h.dz = S.dizzy(h.a); })); };
@@ -96,14 +96,14 @@ const LOSE = {
     if (bad) { const w = S.prop('wallet', 0, 0, 0); w.noShadow = true; S.carry(f[0], w, { up: -.62, dx: -.55 }); }
     await run; off(); left.slice().forEach(hitOne); await Promise.all(ends);
     { // 得意地跑回來（大失敗時亮一下錢包）
-      const a = f[0]; a.root.position.set(-6.4, 0, .55); a.face('right'); await S.go(a, 1.7, .4, { v: 9, end: null }); a.face('left').play('attack', { loop: false }); S.hop(a, .22, .2, 3); S.fx.burst(at(a, 1.2), 'note', 3); S.cam(tops ? RC : {}, 3); }
+      const a = f[0]; a.root.position.set(S.offX(-5.6), 0, .55); a.face('right'); await S.go(a, 2.4, .4, { v: 14, end: null }); a.face('left').play('attack', { loop: false }); S.hop(a, .22, .2, 3); S.fx.burst(at(a, 1.2), 'note', 3); S.cam(tops ? RC : {}, 3); }
     S.every(1, 1.8, () => S.fx.burst(at(pick(hs).a, .3), 'dust', 2)); await S.wait(.1);
   },
   // 斥候：一閃而過，大家轉圈倒下，東西被拿走；大失敗回頭大笑、寫報告
   async steal(S, bad, hs) {
     const a = S.foe, W = S.prop('wallet', 0, -9, 0); W.noShadow = true; a.play('guard'); S.fx.glow(at(a, 1.1, -.2), 1.4, '#ff5060', { dur: .35 }); S.sfx('dash'); await S.wait(.22); S.fx.burst(at(a, .4), 'smoke', 6);
     a.play('attack', { loop: true, speed: 2 }); const x1 = -3.6; const run = S.tween(.34, k => { a.root.position.x = a.home.x + (x1 - a.home.x) * k; a.root.position.z = .2; }, ease.io);
-    await S.wait(.1); await seq(S, hs, .06, async h => { S.fx.slash(mid(h.a), { size: 2, col: '#ff5a6a', core: '#fff', style: pick(['up', 'thin', 'down']), dir: -1 }); h.a.flash(); S.sfx('hit'); S.shake(.14); h.a.play('fly'); await S.tween(.42, k => { h.a.hop = Math.sin(k * Math.PI) * .5; h.a.sx = Math.cos(k * Math.PI * 4); }); h.a.sx = 1; h.a.hop = 0; if (bad) { const q = pile(S, hs.indexOf(h), hs.length); h.a.root.position.set(q.x, 0, q.z); h.a.play('down'); S.fx.burst(at(h.a), 'dust', 6); h.dz = S.dizzy(h.a); } else sit(S, h); coinsPop(S, at(h.a, 1), 3); });
+    await S.wait(.1); await seq(S, hs, .06, async h => { S.fx.slash(mid(h.a), { size: 2, col: '#ff5a6a', core: '#fff', style: pick(['up', 'thin', 'down']), dir: -1 }); hurt(S, h); S.sfx('hit'); S.shake(.14); h.a.play('fly'); await S.tween(.42, k => { h.a.hop = Math.sin(k * Math.PI) * .5; h.a.sx = Math.cos(k * Math.PI * 4); }); h.a.sx = 1; h.a.hop = 0; if (bad) { const q = pile(S, hs.indexOf(h), hs.length); h.a.root.position.set(q.x, 0, q.z); h.a.play('down'); S.fx.burst(at(h.a), 'dust', 6); h.dz = S.dizzy(h.a); } else sit(S, h); coinsPop(S, at(h.a, 1), 3); });
     await run; S.carry(a, W, { up: .05 }); a.face('right').play('cheer'); await S.wait(.18); await S.arc(a, 2.1, .1, { h: 2.2, d: .5, spin: 1 }); a.face('left'); S.fx.burst(at(a), 'dust', 6);
     if (!bad) { a.play('cheer'); await S.hop(a, .2, .2, 2); a.face('right'); S.go(a, 8, 0, { v: 7, end: null }); await S.wait(.4); }
     else { S.drop(W); const sc = S.prop('report', 0, 0, 0); S.carry(a, sc); a.play('cheer'); S.every(.4, .7, () => { S.fx.burst(at(a, a.height), 'note', 1); S.hop(a, .12, .18, 2); }); S.cam({ x: .1, zoom: .96 }, 3); await S.wait(.4); }
@@ -111,15 +111,15 @@ const LOSE = {
   async mob(S, bad, hs) { // 圍毆：一團煙塵，伸出手腳和星星
     S.foes.forEach((a, i) => S.go(a, -1.4 + i * .5, (i - 1) * .35, { v: 9, end: null })); hs.forEach(h => { h.a.play('shock'); S.go(h.a, -1.5 + h.i * .2, 0, { v: 4, anim: 'panic', end: null }); }); await S.wait(.32); [...S.foes, ...hs.map(h => h.a)].forEach(a => { a.opacity = 0; });
     for (let i = 0; i < 9; i++) { S.fx.burst({ x: -1.3 + rand(-.5, .5), y: .3, z: .2 }, 'smoke', 7, { size: 1.5, col: ['#e8dcc4', '#c8b898'] }); S.fx.hit({ x: -1.3 + rand(-.8, .8), y: rand(.3, 1.5), z: .4 }, rand(.8, 1.5), pick(['#ffd060', '#ff8a60']), { n: 4 }); S.shake(.16); if (i % 2) S.sfx('hit'); await S.wait(.1); }
-    hs.forEach((h, i) => { const q = pile(S, i, hs.length); h.a.opacity = 1; h.a.root.position.set(q.x, 0, q.z); h.a.play('down'); h.dz = S.dizzy(h.a); }); S.foes.forEach((a, i) => { a.opacity = 1; a.root.position.set(a.home.x, 0, a.home.z); a.face('left').play('cheer'); if (bad) S.carry(a, S.prop(i ? 'coin3' : 'wallet')); S.every(.6, 1.2, () => S.hop(a, .16, .2, 2)); }); await S.wait(.2);
+    hs.forEach((h, i) => { const q = pile(S, i, hs.length); h.a.opacity = 1; h.a.root.position.set(q.x, 0, q.z); h.a.play('down'); hurt(S, h); h.dz = S.dizzy(h.a); }); S.foes.forEach((a, i) => { a.opacity = 1; a.root.position.set(a.home.x, 0, a.home.z); a.face('left').play('cheer'); if (bad) S.carry(a, S.prop(i ? 'coin3' : 'wallet')); S.every(.6, 1.2, () => S.hop(a, .16, .2, 2)); }); await S.wait(.2);
   },
   async breath(S, bad, hs) { // 噴火：大家黑得冒煙
     const a = S.foe; a.play('attack', { speed: .9, hold: true }); hs.forEach(h => { h.a.play('shock'); S.bubble(h.a, 'ex', .5); }); await S.wait(.4); S.sfx('fire'); S.cam({ zoom: .95, x: -.4 }, 5);
-    for (let i = 0; i < 12; i++) { S.fx.burst(at(a, a.height * .6, -a.width * .4), 'spark', 8, { each: () => ({ cell: 'dot', vx: rand(-11, -6), vy: rand(-1.6, 1), s: rand(.4, 1), g: 0, drag: 1.2, life: rand(.4, .7), grow: 1.6 }), col: ['#ff7a2c', '#ffc04c', '#ff4a20', '#fff0b0'] }); if (i === 4) { S.flash('#ff8a30', .35); hs.forEach(h => { h.a.setTint('#40363c', .92); h.a.play('panic'); }); } S.shake(.12); await S.wait(.055); }
+    for (let i = 0; i < 12; i++) { S.fx.burst(at(a, a.height * .6, -a.width * .4), 'spark', 8, { each: () => ({ cell: 'dot', vx: rand(-11, -6), vy: rand(-1.6, 1), s: rand(.4, 1), g: 0, drag: 1.2, life: rand(.4, .7), grow: 1.6 }), col: ['#ff7a2c', '#ffc04c', '#ff4a20', '#fff0b0'] }); if (i === 4) { S.flash('#ff8a30', .35); hs.forEach(h => { h.a.setTint('#40363c', .92); h.a.play('panic'); hurt(S, h); }); } S.shake(.12); await S.wait(.055); }
     hs.forEach(h => { h.a.play(bad ? 'down' : 'sit'); h.a.tint[1] = .62; S.every(.25, .6, () => S.fx.burst(at(h.a, bad ? .3 : 1), 'smoke', 1, { size: .7, col: ['#5a5460', '#8a8490'] })); }); a.play('idle'); await S.wait(.3);
   },
   async swallow(S, bad, hs) { // 史萊姆：黏住；大失敗整個吞進去又吐出來
-    const a = S.foe; for (let i = 0; i < 3; i++) { await S.arc(a, a.root.position.x - 1.15, .1, { h: .9, d: .24, anim: 'attack' }); S.squash(a, .35, .16); S.shake(.12); } hs.forEach(h => h.a.play('shock')); await S.arc(a, -1.6, .1, { h: 1.6, d: .3, anim: 'attack' }); S.shake(.25); hs.forEach(h => { h.a.opacity = bad ? 0 : 1; h.a.setTint('#5ccc6c', .75); h.a.play('down'); }); S.fx.burst(at(a), 'mud', 22, { col: ['#5ccc6c', '#a4f088'] });
+    const a = S.foe; for (let i = 0; i < 3; i++) { await S.arc(a, a.root.position.x - 1.15, .1, { h: .9, d: .24, anim: 'attack' }); S.squash(a, .35, .16); S.shake(.12); } hs.forEach(h => h.a.play('shock')); await S.arc(a, -1.6, .1, { h: 1.6, d: .3, anim: 'attack' }); S.shake(.25); hs.forEach(h => { h.a.opacity = bad ? 0 : 1; h.a.setTint('#5ccc6c', .75); h.a.play('down'); if (!bad) hurt(S, h); }); S.fx.burst(at(a), 'mud', 22, { col: ['#5ccc6c', '#a4f088'] });
     if (bad) { for (let i = 0; i < 3; i++) await S.squash(a, .3, .22); await seq(S, hs, .1, async (h, i) => { h.a.opacity = 1; h.a.root.position.set(-1.6, .6, .2); await launch(S, h, pile(S, i, hs.length).x - .4, pile(S, i, hs.length).z, { hgt: 1.4, d: .45, spin: -1 }); h.dz = S.dizzy(h.a); }); } else await S.wait(.3); await S.arc(a, 1.6, 0, { h: 1.6, d: .4, anim: 'attack' }); S.every(1, 2, () => S.squash(a, .25, .3)); },
 };
 void sweat; void coinsTo; void OK; void faceplant;

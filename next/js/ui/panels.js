@@ -2,7 +2,7 @@
 import { RULES, EVENTS, TIER_NAME } from '../data.js';
 import { P } from '../engine.js';
 import { gotTier } from './events.js';
-import { settings, applySettings, unlock, play } from '../audio.js';
+import { settings, setVol, unlock, play } from '../audio.js';
 import { copyText, toast, esc, store } from '../util.js';
 import { icon, rich, clean } from './icons.js';
 import { openModal } from './widgets.js';
@@ -19,11 +19,11 @@ export function openDoc(title, glyph, blocks) {
 }
 
 const HOWTO = [
-  ['目標', ['大家是一支<b>勇者團</b>，一起旅行，直到魔王出現、打完最後一戰。沒有輸贏，看你們走到哪個結局。', `每一站有 ${RULES.ROUNDS} 回合，走到終點或回合用完就結束，再一起<b>投票</b>選下一站。`]],
+  ['目標', ['大家是一支<b>勇者團</b>，一起旅行，直到魔王出現、打完最後一戰。魔王戰打三回合，<b>贏兩回合</b>就打倒魔王；贏一回合是同歸於盡，一回合都沒贏就輸了。', `每一站有 ${RULES.ROUNDS} 回合，走到終點或回合用完就結束，再一起<b>投票</b>選下一站。`]],
   ['一個回合', ['大家<b>一起擲骰</b>：每人 2 顆自己的骰子，丟到同一張桌上。金框的 2 顆是<b>共用骰</b>，被撞到才會換點數。', '<b>落後的人先選</b>：挑自己的一顆骰子，走那麼多格。點發光的格子就可以。', '隊友的骰子也有你選的點數，就會被<b>拉進你的事件</b>。桌上有幾顆這個點數（共用骰也算），就是你的<b>骰數</b>，多 1 顆判定 +2。']],
   ['判定', [`丟 2 顆骰子，加上等級、能力和骰數，跟<b>目標值</b>比。超過 4 以上大成功，達到就成功，差 4 以內失敗，再低就大失敗。`, '兩顆 6 一定大成功，兩顆 1 一定大失敗。', '丟完還能改：花<b>魔力</b>重丟 1 顆，或用每站一次的<b>命運變轉</b>，把兩顆都翻到背面（1 變 6、2 變 5、3 變 4）。']],
-  ['事件', ['<b>戰鬥</b>：每人照職業攻擊一次，獎勵看全隊最好的結果，不是大成功的人都會受傷。', '<b>挑戰</b>：用指定的能力，分成各自判定、合力和搶先。', '<b>危機</b>：用耐力、精神或靈巧躲開，失敗會扣體力。被拉進別人的壞事件，也是做危機判定。']],
-  ['成長', ['經驗夠了，你的<b>名牌會發光</b>，點「升級」就升級，還會多 2 顆成長骰，選一項能力 +1。', '職業在 <b>3、5、7 級</b>自動學會技能；商店也買得到誰都能學的<b>共通技能</b>，最多 3 張。', '體力歸零會昏倒，下次只能走 1 格。每站開始體力、魔力回滿。', '打完魔王角色會<b>轉生</b>：這局的大成功、大失敗會變成能力加減（每項最多 ±3），帶到下一局。']],
+  ['事件', ['<b>戰鬥</b>：每人照職業攻擊一次，獎勵看全隊最好的結果，不是大成功的人都會受傷。', '<b>挑戰</b>：用指定的能力，分成各自判定、合力和搶先。', '<b>危機</b>：用耐力、精神或靈巧躲開，失敗會受傷。被拉進別人的壞事件，也是做危機判定。', '<b>失敗要賠金幣</b>，大失敗賠更多，越後面的站賠越多。被拉進別人的壞事件只會受傷，不用賠。']],
+  ['成長', ['經驗夠了，你的<b>名牌會發光</b>，點「升級」就升級，還會多 2 顆成長骰，選一項能力 +1。', '職業在 <b>3、5、7 級</b>自動學會技能；商店也買得到誰都能學的<b>共通技能</b>，最多 3 張。', `體力歸零會<b>昏倒</b>：掉 1/${RULES.FAINT_COINS} 的金幣，下次只能走 1 格。`, '到新的一站，體力<b>只回復一半</b>，魔力回滿。魔王戰前全部回滿。', '打完魔王角色會<b>轉生</b>：這局的大成功、大失敗會變成能力加減（每項最多 ±3），帶到下一局。']],
 ];
 export const openHowto = () => openDoc('怎麼玩', 'howto', HOWTO.flatMap(([t, li]) => [`<div class="sec-t">${t}</div>`, ...li.map(x => `<div class="li">${x}</div>`)]));
 
@@ -61,6 +61,20 @@ export async function openCredits() {
   if (more.length && m.el.isConnected) m.pager.update('素材出處', [{ id: 'a', blocks: blocks([...CREDITS, ...more]) }]);
 }
 
+// 音量拉桿：拖、點軌道、按 − ＋（一次 10%）、鍵盤左右都可以
+const VOL = { music: ['musicVol', '音樂', 'music'], sfx: ['sfxVol', '音效', 'sound'] };
+const volRow = k => { const [key, name, ic] = VOL[k], n = settings[key]; return `<div class="mi vol ${n ? '' : 'off'}" data-vol="${k}">${icon(n ? ic : 'soundoff')}<span>${name}</span><button type="button" class="vb-s" data-vs="-10" aria-label="${name}小聲一點">−</button><i class="vt" role="slider" tabindex="0" aria-label="${name}音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n}" style="--v:${n / 100}"><i></i><b></b></i><button type="button" class="vb-s" data-vs="10" aria-label="${name}大聲一點">＋</button><em>${n}%</em></div>`; };
+function bindVol(root) {
+  const paint = row => { const k = row.dataset.vol, n = settings[VOL[k][0]], t = row.querySelector('.vt'), off = !n; t.style.setProperty('--v', n / 100); t.setAttribute('aria-valuenow', n); row.querySelector('em').textContent = `${n}%`; if (off !== row.classList.contains('off')) { row.classList.toggle('off', off); row.querySelector('.ic').outerHTML = icon(off ? 'soundoff' : VOL[k][2]); } };
+  const put = (row, n, save, ring) => { const k = row.dataset.vol; unlock(); setVol(VOL[k][0], n, save); paint(row); if (ring && k === 'sfx') setTimeout(() => play('coin'), 60); };
+  let drag = null; const at = e => { const r = drag.querySelector('.vt').getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 100); };
+  root.addEventListener('pointerdown', e => { const t = e.target.closest('.vt'); if (!t || drag) return; e.preventDefault(); drag = t.closest('.vol'); t.setPointerCapture?.(e.pointerId); t.focus({ preventScroll: true }); drag.classList.add('drag'); put(drag, at(e), false); });
+  root.addEventListener('pointermove', e => { if (drag) put(drag, at(e), false); });
+  const end = e => { if (!drag) return; const d = drag; drag = null; d.classList.remove('drag'); put(d, settings[VOL[d.dataset.vol][0]], true, true); }; root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
+  root.addEventListener('click', e => { const b = e.target.closest('[data-vs]'); if (!b) return; const row = b.closest('.vol'), k = VOL[row.dataset.vol][0], d = +b.dataset.vs, was = settings[k]; put(row, d > 0 ? Math.floor(was / 10) * 10 + 10 : Math.ceil(was / 10) * 10 - 10, true, true); if (row.dataset.vol === 'music') play('click'); });
+  root.addEventListener('keydown', e => { const t = e.target.closest('.vt'), d = { ArrowLeft: -10, ArrowRight: 10 }[e.key]; if (!t || !d) return; e.preventDefault(); e.stopPropagation(); const row = t.closest('.vol'); put(row, settings[VOL[row.dataset.vol][0]] + d, true, true); });
+}
+
 const GFX = { auto: '自動', low: '低', mid: '中', high: '高' };
 // 選單：g 有給就是遊戲中（多了紀錄、離開）
 export function openMenu(app, { g, onLeave } = {}) {
@@ -68,13 +82,12 @@ export function openMenu(app, { g, onLeave } = {}) {
   const code = app.session?.room?.code, solo = !code; // 連線時大家要同步，不能調電腦的速度
   const html = () => `<h2>選單</h2><div class="rule"></div>
     ${code ? `<button type="button" class="mi" data-m="code">${icon('invite')}<span>邀請碼</span><em class="code">${esc(code)}</em></button>` : ''}
-    ${row('music', settings.music ? 'music' : 'soundoff', '音樂', settings.music ? '開' : '關')}${row('sfx', settings.sfx ? 'sound' : 'soundoff', '音效', settings.sfx ? '開' : '關')}
+    ${volRow('music')}${volRow('sfx')}
     ${solo ? row('ai', 'ai', '電腦隊友速度', store.get('aiSpeed') === 'fast' ? '快' : '一般') : ''}${row('gfx', 'gfx', '畫質', GFX[app.gfx])}${row('full', document.fullscreenElement ? 'shrink' : 'full', '全螢幕', document.fullscreenElement ? '開' : '關')}
     ${row('howto', 'howto', '怎麼玩')}${g ? row('log', 'log', '旅途紀錄') : ''}${row('credits', 'info', '素材出處')}${onLeave ? row('leave', 'exit', '離開遊戲') : ''}`;
   const m = openModal(`<div class="mm">${html()}</div>`, {
     onClick: (e, close) => {
       const b = e.target.closest('[data-m]'); if (!b) return; const k = b.dataset.m; play('click');
-      if (k === 'music' || k === 'sfx') { settings[k] = !settings[k]; applySettings(); unlock(); }
       if (k === 'ai') store.set('aiSpeed', store.get('aiSpeed') === 'fast' ? 'normal' : 'fast');
       if (k === 'gfx') { const o = Object.keys(GFX); app.setGfx(o[(o.indexOf(app.gfx) + 1) % o.length]); }
       if (k === 'full') { app.toggleFullscreen(); setTimeout(() => { const x = m.el.querySelector('.mm'); if (x) x.innerHTML = html(); }, 300); }
@@ -84,6 +97,6 @@ export function openMenu(app, { g, onLeave } = {}) {
       const x = m.el.querySelector('.mm'); if (x) x.innerHTML = html();
     },
   });
-  m.el.firstElementChild.classList.add('menu'); return m;
+  m.el.firstElementChild.classList.add('menu'); bindVol(m.el); return m;
 }
 export { VERSION, clean };

@@ -3,7 +3,7 @@
 //   stinger(名字)                                播一段短曲，音樂先退到後面
 //   play(名字, { vol, rate, pan, delay })         播音效；一個名字後面可以有好幾個版本，輪流換、音高有一點點不同
 //   ambience(名字 | null)                         環境音
-//   settings、applySettings()、unlock()           選單在用
+//   settings、setVol('musicVol' | 'sfxVol', 0～100)、unlock()   選單在用
 // 格式是 MP3（Chrome、Firefox、Safari 都能解）。解碼器會在開頭多塞幾十毫秒，每家不同，所以：
 //   音樂的循環點前後都多錄了一段一樣的內容，整段往後移也接得起來；音效檔開頭有一根定位用的尖刺，解開後量它在哪裡。
 // 沒有檔案、不支援聲音、還沒碰過畫面：都安靜地略過，不會丟出錯誤。
@@ -11,10 +11,18 @@ import { store } from './util.js';
 import { VERSION } from './version.js';
 import { MUSIC, STING, AMB, SFX } from './audio-data.js';
 
-const DEF = { v: 2, music: true, sfx: true, musicVol: .62, sfxVol: .85, ambVol: .7 };
-const old = store.get('audio', null) || {};
-// 舊版的音量是給嗶嗶聲用的，只留開關
-export const settings = Object.assign({}, DEF, old.v === 2 ? old : { music: old.music !== false, sfx: old.sfx !== false });
+// 音量存的是 0～100 的整數（選單上看到的數字），0 就是關掉。實際音量照人耳的感覺彎一下；預設值聽起來跟以前一樣大
+const DEF = { v: 3, musicVol: 60, sfxVol: 70 }, TOP = { musicVol: 1.334, sfxVol: 1.45 }, AMB_VOL = .7;
+const lim = n => Math.max(0, Math.min(100, Math.round(Number.isFinite(+n) ? +n : 0)));
+// 舊版只有開和關：關的變成 0，開的用預設值
+export function migrate(o) {
+  if (o?.v === 3) return { v: 3, musicVol: lim(o.musicVol ?? DEF.musicVol), sfxVol: lim(o.sfxVol ?? DEF.sfxVol) };
+  return { ...DEF, ...(o?.music === false ? { musicVol: 0 } : {}), ...(o?.sfx === false ? { sfxVol: 0 } : {}) };
+}
+export const settings = migrate(store.get('audio', null));
+const gainOf = k => TOP[k] * (settings[k] / 100) ** 1.5;
+// 改音量：k 是 'musicVol' 或 'sfxVol'，馬上聽得到。save 給 false 就先不存（還在拖的時候）
+export function setVol(k, n, save = true) { const was = settings[k]; settings[k] = lim(n); applySettings(save); if (k === 'sfxVol' && !was && settings[k] && A.want && !A.cur) ambience(A.want, true); return settings[k]; }
 
 let ctx = null, bus = null, unlocked = false, dead = false;
 const log = []; // 除錯用：最近放了什麼
@@ -44,10 +52,9 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (!ctx) return; try { (document.hidden ? ctx.suspend() : ctx.resume())?.catch?.(() => {}); } catch { /* 略過 */ } });
 }
 
-export function applySettings() {
-  store.set('audio', settings); if (!ctx || !bus) return;
-  const m = settings.music ? settings.musicVol : 0, s = settings.sfx ? settings.sfxVol : 0;
-  ramp(bus.music.gain, m, .12); ramp(bus.sfx.gain, s, .05); ramp(bus.amb.gain, s * settings.ambVol, .3); if (settings.music) sync();
+export function applySettings(save = true) {
+  if (save) store.set('audio', settings); if (!ctx || !bus) return;
+  const s = gainOf('sfxVol'); ramp(bus.music.gain, gainOf('musicVol'), .1); ramp(bus.sfx.gain, s, .05); ramp(bus.amb.gain, s * AMB_VOL, .2); if (settings.musicVol) sync();
 }
 
 // ---------------- 載入 ----------------
@@ -76,7 +83,7 @@ async function track(name) {
 }
 const where = c => { const [a, z] = MUSIC[c.name]; let t = ctx.currentTime - c.at; if (t > z) t = a + (t - a) % (z - a); return Math.max(0, t); };
 function fadeOut(c, d) { M.pos.set(c.name, [where(c), performance.now()]); try { ramp(c.g.gain, 0, d); c.src.stop(ctx.currentTime + d + .05); } catch { /* 已經停了 */ } }
-function sync() { if (!settings.music || !ctx) return; M.busy ||= run().catch(() => {}).finally(() => { M.busy = null; }); }
+function sync() { if (!settings.musicVol || !ctx) return; M.busy ||= run().catch(() => {}).finally(() => { M.busy = null; }); }
 async function run() {
   while ((M.cur?.name ?? null) !== M.want) {
     const name = M.want, o = M.opt, fade = o.fade ?? 1.2;
@@ -97,7 +104,7 @@ const sting = new Map(), PLAIN = { bigSuccess: 'great', success: 'good', fail: '
 let stingNow = null;
 export async function stinger(name, { duck = .16, vol = 1 } = {}) {
   if (!STING[name]) return; note('sting', name); if (!ensure()) return;
-  if (!settings.music) { play(PLAIN[name]); return; } // 音樂關掉時用短音效代替，結果還是聽得出來
+  if (!settings.musicVol) { play(PLAIN[name]); return; } // 音樂關掉時用短音效代替，結果還是聽得出來
   try {
     if (!sting.has(name)) sting.set(name, load(`st-${name}`)); const t0 = performance.now(), b = await sting.get(name); if (!b) { sting.delete(name); play(PLAIN[name]); return; } if (performance.now() - t0 > 1500) return; // 太晚就不補放
     if (stingNow) { ramp(stingNow.g.gain, 0, .12); stingNow.s.stop(ctx.currentTime + .15); }
@@ -132,7 +139,7 @@ let voices = 0;
 export function play(name, { vol = 1, rate = 1, pan = 0, delay = 0 } = {}) {
   try {
     const s = spec(name); if (!s) return; const now = performance.now(); if (now + delay * 1000 - s.last < s.gap) return; s.last = now + delay * 1000; note('sfx', name);
-    if (!settings.sfx || !ensure() || ctx.state !== 'running' || document.hidden || s.n >= s.max || voices >= (s.pr > 1 ? 26 : 16)) return;
+    if (!settings.sfxVol || !ensure() || ctx.state !== 'running' || document.hidden || s.n >= s.max || voices >= (s.pr > 1 ? 26 : 16)) return;
     let i = Math.floor(Math.random() * s.of.length); if (i === s.prev && s.of.length > 1) i = (i + 1) % s.of.length; s.prev = i; const id = s.of[i], k = SFX.ui[id] ? 'ui' : 'act', bk = bank[k]; if (!bk) { loadSfx(k); return; }
     const [at, len] = SFX[k][id], src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = bk.b; src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * s.jit); g.gain.value = vol * s.vol * (1 - Math.random() * .12 * (s.jit > 0)); src.connect(g);
     if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(bus.sfx); } else g.connect(bus.sfx);

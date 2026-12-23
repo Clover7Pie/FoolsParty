@@ -3,14 +3,18 @@ import { play as sound } from '../audio.js';
 import * as THREE from 'three';
 import { buildPlace } from './places.js';
 import { makeHero } from './actors.js';
+import { crisp } from './world.js';
 import { puffTex, texOf } from './place-kit.js';
 import { Px } from './tex.js';
 import { arrowPx } from './tex-cards.js';
 
 // 左邊隊伍名牌的寬度（邏輯像素）：鏡頭把它當成被蓋住的地方，格子和小人不會躲在名牌後面
 const PLATE = 208;
+const DZ = 1.3; // 鏡頭看的點比小人遠一點：小人站在畫面中間偏下
 // 同一格站幾個人就怎麼排（x, z）
-const SLOTS = { 1: [[0, .04]], 2: [[-.34, .04], [.34, .1]], 3: [[-.46, -.08], [.46, -.02], [0, .26]], 4: [[-.5, -.14], [.44, -.18], [-.3, .24], [.52, .22]] };
+const SLOTS = { 1: [[0, .04]], 2: [[-.42, .02], [.42, .1]], 3: [[-.62, -.1], [.62, -.04], [0, .3]], 4: [[-.72, -.12], [.3, -.3], [-.26, .3], [.78, .16]] };
+// 小人（平均身高）佔畫面多高：照《歧路旅人》的地圖距離；手機螢幕小，稍微大一點
+const SHARE = .109, SHARE_S = .124;
 const ringPx = () => { const p = new Px(64, 64); p.each((x, y) => { const X = x - 31.5, Y = y - 31.5, d = Math.max(Math.abs(X), Math.abs(Y), (Math.abs(X) + Math.abs(Y)) * .735); if (d > 30 || d < 22.6) return null; const a = Math.atan2(Y, X), dash = Math.floor((a / 6.2832 + 1) * 16) % 2; if (d > 28) return dash ? 0xffd860 : null; if (d > 26) return 0xffe9a0; return d > 24.4 ? 0xffc23c : 0xb5641c; }); return p.bleed(); };
 
 export class Board {
@@ -22,7 +26,7 @@ export class Board {
     // 可以走的格子：金圈（貼地）、光柱、上下跳的箭頭
     this.uT = { value: 0 }; this.gOwn = [];
     const own = o => { this.gOwn.push(o); return o; };
-    this.gRing = own(new THREE.PlaneGeometry(1.95, 1.95)); this.gRing.rotateX(-Math.PI / 2); this.gBeam = own(new THREE.CylinderGeometry(.74, .7, 3.4, 8, 1, true)); this.gBeam.rotateY(Math.PI / 8); this.gBeam.translate(0, 1.7, 0); this.gArrow = own(new THREE.PlaneGeometry(.75, .75));
+    this.gRing = own(new THREE.PlaneGeometry(2.12, 2.12)); this.gRing.rotateX(-Math.PI / 2); this.gBeam = own(new THREE.CylinderGeometry(.82, .78, 3.8, 8, 1, true)); this.gBeam.rotateY(Math.PI / 8); this.gBeam.translate(0, 1.9, 0); this.gArrow = own(new THREE.PlaneGeometry(1.1, 1.1));
     this.tgtMat = own(new THREE.MeshBasicMaterial({ map: texOf('tgt:ring', ringPx, { repeat: false }), color: new THREE.Color(1.7, 1.5, 1.2), transparent: true, alphaTest: .4, depthWrite: false, fog: false }));
     this.arrowMat = own(new THREE.MeshBasicMaterial({ map: texOf('tgt:arrow', arrowPx, { repeat: false }), alphaTest: .5, color: new THREE.Color(1.25, 1.2, 1.05), fog: false, depthTest: false, transparent: true }));
     this.beamMat = own(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, fog: false, toneMapped: false, uniforms: { uT: this.uT }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -30,7 +34,7 @@ export class Board {
     this.puffs = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(own(new THREE.PlaneGeometry(1, 1)), own(new THREE.MeshBasicMaterial({ map: puffTex(), color: '#e2c7a0', transparent: true, depthWrite: false }))); m.visible = false; m.userData.t = 9; world.scene.add(m); return m; }); this.puffI = 0;
     this.tgtMeshes = []; this.tgtLabels = []; this.vv = new THREE.Vector3();
     this.offs = [world.addTicker((dt, t) => this.tick(dt, t)), world.addPicker({ hit: (ray, x, y) => this.hit(ray, x, y), onTap: x => this.tap(x), onHover: x => { this.hov = x?.sq ?? null; this.onHoverTarget?.(this.hov); } })];
-    world.onDrag = (x, y, lx, ly) => { if (!this.active || !this.place) return; const a = world.groundAt(lx, ly, this.lookY || 0), b = world.groundAt(x, y, this.lookY || 0); if (!a || !b) return; if (!this.free) { this.freeT.set(world.cam.x, 0, world.cam.z + .7); this.setFree(true); } this.freeT.add(a.sub(b)); this.clampT(); Object.assign(world.cam, { x: this.freeT.x, z: this.freeT.z - .7 }); };
+    world.onDrag = (x, y, lx, ly) => { if (!this.active || !this.place) return; const a = world.groundAt(lx, ly, this.lookY || 0), b = world.groundAt(x, y, this.lookY || 0); if (!a || !b) return; if (!this.free) { this.freeT.set(world.cam.x, 0, world.cam.z + DZ); this.setFree(true); } this.freeT.add(a.sub(b)); this.clampT(); Object.assign(world.cam, { x: this.freeT.x, z: this.freeT.z - DZ }); };
   }
   clampT() { const b = this.place.bounds; this.freeT.x = Math.max(b.x0, Math.min(b.x1, this.freeT.x)); this.freeT.z = Math.max(b.z0, Math.min(b.z1, this.freeT.z)); }
   // 介面上指著某顆骰子時，看一眼它會走到的格子（光圈變大、鏡頭往那邊偏一點）；null 取消
@@ -38,7 +42,8 @@ export class Board {
   setFree(f) { this.free = f; this.onFree?.(f); }
   // 事件舞台演出時關掉棋盤（棋盤上的小人和標籤藏起來，鏡頭交給舞台）
   setActive(on) { this.active = on; this.ov.hidden = !on; this.place?.setBoardVisible(on); if (!on) this.puffs.forEach(m => { m.visible = false; }); for (const h of this.heroes.values()) { h.actor.root.visible = on; if (h.fx) h.fx.visible = on; } this.tgtMeshes.forEach((m, i) => { m.visible = on && i < Object.keys(this.targets).length; }); }
-  busy(pid) { const h = this.heroes.get(pid); return !!(h && (h.mv || h.queue.length || performance.now() - (h.landMs || 0) < 400)); }
+  // 這個人還在走（或剛落地不到 0.4 秒）。多給 pos（規則裡他現在在第幾格）的話，棋盤還沒收到新位置時也會說「還在走」
+  busy(pid, pos) { const h = this.heroes.get(pid); if (h && pos != null && !h.mv && !h.queue.length && h.shown !== pos) return true; return !!(h && (h.mv || h.queue.length || performance.now() - (h.landMs || 0) < 400)); }
   // 點到什麼：發光的格子最優先，再來是小人（範圍放寬，手指也點得到；疊在一起就選最靠近的），最後是一般的格子
   hit(ray, cx, cy) {
     const w = this.world; if (!this.active || !this.place || !this.place.group.visible || Math.abs(w.cam.x) > 100) return null; const memo = (k, o) => (this.hits ||= {})[k] ||= o;
@@ -83,7 +88,7 @@ export class Board {
     view.players.forEach((p, i) => {
       const key = `${p.job}|${p.color}|${p.alt ? 1 : 0}`; let h = this.heroes.get(p.pid);
       if (h && h.key !== key) { this.glow(h); h.actor.dispose(); this.heroes.delete(p.pid); h = null; }
-      if (!h) { h = { pid: p.pid, key, actor: makeHero(this.world, p), shown: p.pos, queue: [], mv: null, landT: 9 }; this.world.scene.add(h.actor.root); h.actor.root.visible = this.active; this.heroes.set(p.pid, h); }
+      if (!h) { h = { pid: p.pid, key, actor: crisp(makeHero(this.world, p)), shown: p.pos, queue: [], mv: null, landT: 9 }; this.world.scene.add(h.actor.root); h.actor.root.visible = this.active; this.heroes.set(p.pid, h); }
       h.seat = i; h.p = p;
       const last = h.queue.length ? h.queue[h.queue.length - 1] : h.mv ? h.mv.to : h.shown;
       if (p.pos !== last) { const dir = p.pos > last ? 1 : -1; for (let k = last + dir; dir > 0 ? k <= p.pos : k >= p.pos; k += dir) h.queue.push(k); if (h.queue.length > 10) { h.queue = []; h.mv = null; h.shown = p.pos; } if (p.me) this.setFree(false); }
@@ -117,21 +122,30 @@ export class Board {
         if (mv.t >= 1) { h.shown = mv.to; h.mv = null; h.landMs = performance.now(); if (!h.queue.length) { h.actor.play(h.p.fainted ? 'down' : 'idle', { loop: true }); this.puff(r.position, 1.3); this.puff(r.position, 1.1); } }
       } else if (h.placed) { const e = this.slotPos(h, h.shown); r.position.lerp(e, 1 - Math.exp(-dt * 9)); } // 有人來就挪一下位置
       if (h.fx) { h.fx.position.copy(r.position); h.actor.u.uRim.value = .95 + Math.sin(t * 4) * .25; }
-      const el = this.labels.get(h.pid); if (el && this.active) { const p = w.project(this.vv.copy(r.position).setY(r.position.y + h.actor.height + .1)); el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-100%)`; }
+      const el = this.labels.get(h.pid); if (el && this.active) { const p = w.project(this.vv.copy(r.position).setY(r.position.y + h.actor.height * (h.actor.pivot?.scale.y || 1) + .08)); h.chip = { x: p.x, y: p.y, el }; } else h.chip = null;
     }
-    this.uT.value = t; for (const m of this.puffs) { if (!m.visible) continue; const u = m.userData; u.t += dt * 2.1; if (u.t > 1) { m.visible = false; continue; } const q = u.s * (.22 + u.t * .4); m.scale.set(q, q, q); m.position.y += dt * .35; m.material.opacity = (1 - u.t) * .7; m.rotation.y = w.cam.yaw; }
-    for (const m of this.tgtMeshes) { if (!m.visible) continue; const { ring, arrow, beam, sq } = m.userData, big = this.hov === sq || this.foc === sq ? 1.18 : 1, s = big * (1 + Math.round(Math.sin(t * 4.4) * 2) * .018); ring.scale.set(s, 1, s); beam.scale.set(big, big, big); arrow.position.y = 1.62 + Math.round(Math.abs(Math.sin(t * 3.6)) * 8) / 32; arrow.position.z = -.3; arrow.scale.setScalar(big * 1.05); arrow.rotation.y = w.cam.yaw; }
+    if (this.active) this.layoutChips(hs); { const o = this.place.occupied; o?.clear(); if (o) for (const h of hs) if (!h.mv && !h.queue.length) o.add(h.shown); }
+    this.uT.value = t; for (const m of this.puffs) { if (!m.visible) continue; const u = m.userData; u.t += dt * 2.1; if (u.t > 1) { m.visible = false; continue; } const q = u.s * (.3 + u.t * .52); m.scale.set(q, q, q); m.position.y += dt * .35; m.material.opacity = (1 - u.t) * .7; m.rotation.y = w.cam.yaw; }
+    for (const m of this.tgtMeshes) { if (!m.visible) continue; const { ring, arrow, beam, sq } = m.userData, big = this.hov === sq || this.foc === sq ? 1.18 : 1, s = big * (1 + Math.round(Math.sin(t * 4.4) * 2) * .018); ring.scale.set(s, 1, s); beam.scale.set(big, big, big); arrow.position.y = 2.25 + Math.round(Math.abs(Math.sin(t * 3.6)) * 8) / 32; arrow.position.z = -.3; arrow.scale.setScalar(big * 1.05); arrow.rotation.y = w.cam.yaw; }
     if (!this.active) return;
     this.tgtLabels.forEach(e => { if (e.hidden) return; const s = this.place.squares[+e.dataset.i]; const p = w.project(this.vv.set(s.x, s.y + .1, s.z + .55)); e.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,0)`; });
     const walker = hs.find(h => h.mv || h.queue.length); if (walker) this.lastW = walker;
     const lw = this.lastW && performance.now() - (this.lastW.landMs || 0) < 900 ? this.lastW : null;
     const tg = walker || lw || hs.find(h => h.p.turn) || hs.find(h => h.p.me) || hs[0];
-    const at = this.free ? this.freeT : tg ? tg.actor.root.position : this.freeT, B = this.place.boardCam; let x = at.x, z = at.z, dist = B.dist;
+    const at = this.free ? this.freeT : tg ? tg.actor.root.position : this.freeT, B = this.place.boardCam; let x = at.x, z = at.z;
+    const hAvg = hs.length ? hs.reduce((a, h) => a + h.actor.height, 0) / hs.length : 1.6; let dist = w.distFor(hAvg, w.small ? SHARE_S : SHARE, B.fov);
     // 輪到自己選：鏡頭退開一點，讓自己和每個能走的格子都在畫面裡
-    const keys = Object.keys(this.targets), S = w.safe; if (S.left > 100 && S.left < PLATE) S.left = PLATE; const effW = Math.max(.35, 1 - (S.left + S.right) * w.scale / w.w), aspect = w.w / w.h * effW, tan = 2 * Math.tan(B.fov * Math.PI / 360), effH = Math.max(.3, 1 - (S.top + S.bottom) * w.scale / w.h); dist = Math.max(dist, Math.min(22, 4.5 / (tan * effH)));
-    if (!this.free && !walker && keys.length && tg) { const mine = hs.find(h => h.p.me) || tg, q = keys.map(k => this.place.squares[+k]).concat([mine.actor.root.position]), x0 = Math.min(...q.map(p => p.x)), x1 = Math.max(...q.map(p => p.x)); x = (x0 + x1) / 2; z = q.reduce((a, p) => a + p.z, 0) / q.length; dist = Math.max(dist, Math.min(36, (x1 - x0 + 2.9) / (tan * aspect))); const f = this.foc != null && this.place.squares[this.foc]; if (f) { x += (f.x - x) * .3; z += (f.z - z) * .3; } } else if (!this.free && walker) x += tg.actor.dir === -1 ? -.8 : .8;
+    const keys = Object.keys(this.targets), S = w.safe; if (S.left > 100 && S.left < PLATE) S.left = PLATE; const effW = Math.max(.35, 1 - (S.left + S.right) * w.scale / w.w), aspect = w.w / w.h * effW, tan = 2 * Math.tan(B.fov * Math.PI / 360);
+    if (!this.free && !walker && keys.length && tg) { const mine = hs.find(h => h.p.me) || tg, q = keys.map(k => this.place.squares[+k]).concat([mine.actor.root.position]), x0 = Math.min(...q.map(p => p.x)), x1 = Math.max(...q.map(p => p.x)); x = (x0 + x1) / 2; z = q.reduce((a, p) => a + p.z, 0) / q.length; dist = Math.max(dist, Math.min(dist * 1.3, (x1 - x0 + 2.9) / (tan * aspect))); const f = this.foc != null && this.place.squares[this.foc]; if (f) { x += (f.x - x) * .3; z += (f.z - z) * .3; } } else if (!this.free && walker) x += tg.actor.dir === -1 ? -.8 : .8;
     this.lookY = this.lookY == null || this.jump ? this.place.heightAt(at.x, at.z) : this.lookY + (this.place.heightAt(at.x, at.z) - this.lookY) * (1 - Math.exp(-dt * 3));
-    w.setCam({ ...B, dist, x, y: this.lookY + .55, z: z - .7 }, { instant: this.jump, k: this.free ? 12 : 2.8 }); this.jump = false;
+    w.setCam({ ...B, dist, x, y: this.lookY + .55, z: z - DZ }, { instant: this.jump, k: this.free ? 12 : 2.8 }); this.jump = false;
+  }
+  // 名牌不互相蓋住：先擺自己的，再擺輪到的人，再來是其他人的菱形；碰到已經擺好的就往上疊（最多疊到不碰為止）
+  layoutChips(hs) {
+    const L = hs.filter(h => h.chip), put = []; L.sort((a, b) => (b.p.me ? 2 : b.p.turn ? 1 : 0) - (a.p.me ? 2 : a.p.turn ? 1 : 0) || a.seat - b.seat);
+    for (const h of L) { const { el } = h.chip, k = `${el.className}|${el.textContent}`; if (h.chipK !== k || !h.chipW) { h.chipK = k; el.style.margin = '0'; h.chipW = el.offsetWidth; h.chipH = el.offsetHeight; }
+      const w = h.chipW / 2 + 2, up = h.p.turn ? 16 : 0, x = h.chip.x; let y = h.chip.y; for (let n = 0; n < 6; n++) { const hit = put.find(q => Math.abs(q.x - x) < q.w + w && y > q.top && y - h.chipH - up < q.y); if (!hit) break; y = hit.top - 3; }
+      put.push({ x, w, y, top: y - h.chipH - up }); el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
   }
   dispose() { this.offs.forEach(f => f()); this.world.onDrag = null; this.place?.dispose(); for (const h of this.heroes.values()) { this.glow(h); h.actor.dispose(); } this.tgtMeshes.forEach(m => m.removeFromParent()); this.puffs.forEach(m => m.removeFromParent()); this.gOwn.forEach(o => o.dispose()); this.ov.innerHTML = ''; }
 }

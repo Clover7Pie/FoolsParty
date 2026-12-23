@@ -17,13 +17,14 @@ export function paintGround(G) {
   const stamp = (arr, a, b, pad, off) => { const x0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - pad - G.x0) * PPU / Q)), x1 = Math.min(qw - 1, Math.ceil((Math.max(a[0], b[0]) + pad - G.x0) * PPU / Q)), z0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - pad - G.z0) * PPU / Q)), z1 = Math.min(qh - 1, Math.ceil((Math.max(a[1], b[1]) + pad - G.z0) * PPU / Q)); for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const d = segD(G.x0 + i * Q / PPU, G.z0 + j * Q / PPU, a, b) - off, q = j * qw + i; if (d < arr[q]) arr[q] = d; } };
   for (const r of G.roads) for (let i = 0; i < r.pts.length - 1; i++) stamp(dR, r.pts[i], r.pts[i + 1], r.w + 1.2, r.w / 2);
   for (const f of G.foots) { for (let i = 0; i < f.length; i++) stamp(dF, f[i], f[(i + 1) % f.length], 1, 0); const xs = f.map(a => a[0]), zs = f.map(a => a[1]); for (let j = Math.max(0, (Math.min(...zs) - G.z0) * PPU / Q | 0); j <= Math.min(qh - 1, (Math.max(...zs) - G.z0) * PPU / Q); j++) for (let i = Math.max(0, (Math.min(...xs) - G.x0) * PPU / Q | 0); i <= Math.min(qw - 1, (Math.max(...xs) - G.x0) * PPU / Q); i++) if (inPoly(G.x0 + i * Q / PPU, G.z0 + j * Q / PPU, f)) dF[j * qw + i] = -1; }
-  for (const e of G.edges) for (let i = 0; i < e.pts.length; i++) stamp(dW, e.pts[i], e.pts[(i + 1) % e.pts.length], 1.4, 0);
+  for (const e of G.edges) for (let i = 0; i < e.pts.length - (e.open ? 1 : 0); i++) stamp(dW, e.pts[i], e.pts[(i + 1) % e.pts.length], 1.4, 0);
   for (let j = 0; j < qh; j++) for (let i = 0; i < qw; i++) { const x = G.x0 + i * Q / PPU, z = G.z0 + j * Q / PPU; let d = 9; for (const s of G.stones) d = Math.min(d, (Math.hypot((x - s.x) / s.rx, (z - s.z) / s.rz) - 1) * Math.min(s.rx, s.rz)); dC[j * qw + i] = d; }
   const bi = (a, x, y) => { const fx = x / Q, fy = y / Q, i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, q = j * qw + i; return (a[q] * (1 - u) + a[q + 1] * u) * (1 - v) + (a[q + qw] * (1 - u) + a[q + qw + 1] * u) * v; };
   const d = p.d, gd = gr.d, R = T.grass, D = T.dirt;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4, wx = G.x0 + x / PPU, wz = G.z0 + y / PPU, tx = ((x + G.x0 * PPU) % 256 + 256) % 256, ty = ((y + G.z0 * PPU) % 256 + 256) % 256, ti = (ty * 256 + tx) * 4;
     let c = (gd[ti] << 16) | (gd[ti + 1] << 8) | gd[ti + 2];
+    { const v = noise(x, y, 88, 0, 41) * .65 + noise(x, y, 30, 0, 42) * .35 + (hash(x >> 1, y >> 1, 43) - .5) * .09; if (v < .36) c = mixc(c, R[0], .42); else if (v < .44) c = mixc(c, R[1], .34); else if (v > .66) c = mixc(c, R[4], .26); else if (v > .6) c = mixc(c, R[3], .28); } // 草地一塊深一塊淺，遠看才不會是一片平的
     let r = bi(dR, x, y), cb = bi(dC, x, y); const f = bi(dF, x, y), w = bi(dW, x, y);
     if (r < 1.4 || cb < 1.4) {
       const n1 = (noise(x, y, 18, 0, 5) - .5) * .5, bl = (hash(x >> 1, (y / 5) | 0, 7) - .5) * .11, big = noise(x, y, 60, 0, 9);

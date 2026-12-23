@@ -1,5 +1,6 @@
 // 遊戲畫面各區共用的小零件：頭像、數值條、變化小標籤、格子說明、人名列。
 import { STAT_NAME, RULES, EVENTS, colorSolid, RACE_TRAITS, DMG_NAME, PAIR_OF, POTIONS, RELICS, CSKILLS } from '../data.js';
+import { failCoins } from '../engine.js';
 import { esc } from '../util.js';
 import { jobFace, jobVariant } from '../art.js';
 import { icon, evIcon, rich, clean } from './icons.js';
@@ -22,7 +23,7 @@ export function changeChip(t) {
   if ((m = t.match(/^魔力透支 (\d+)，體力 [−-](\d+)$/))) return `<span class="chip hp neg">${icon('hp')}−${m[2]}<small>魔力不夠</small></span>`;
   if ((m = t.match(/(體力|魔力) \+\d+$/))) return `<span class="chip long ${m[1] === '體力' ? 'hp' : 'mp'} pos">${rich(t)}</span>`;
   if ((m = t.match(/^得到(藥水|遺物) (.+)$/))) return `<span class="chip pos" title="得到${m[1]}">${rich(m[2])}</span>`;
-  if ((m = t.match(/可以升到 (\d+) 級/))) return `<span class="chip pos">${icon('levelup')}可以升到 ${m[1]} 級</span>`;
+  if ((m = t.match(/可以升到 (\d+) 級/))) return `<span class="chip pos">${icon('levelup')}可以升級</span>`;
   return `<span class="chip long">${rich(t)}</span>`;
 }
 
@@ -40,6 +41,7 @@ export function squareInfo(g, me, to) {
 // 事件類型：戰鬥事件、力量事件、智慧事件・合力…（點了看規則）
 export const eventTypeName = def => (def.type === 'free' ? '劇情事件' : def.type === 'fight' ? '戰鬥事件' : `${STAT_NAME[def.stat]}事件${{ pool: '・合力', race: '・搶先' }[def.type === 'challenge' ? def.mode : ''] || ''}`);
 export const eventTypeIcon = def => (def.type === 'free' ? 'free' : def.type === 'fight' ? 'fight' : def.stat);
+const pay = ev => `賠 ${failCoins('fail', ev.level)} 金幣（大失敗 ${failCoins('bigFail', ev.level)}）`;
 export function eventRules(def, ev) {
   if (def.type === 'free') return ['不用判定，經驗 +1。'];
   if (def.type === 'fight') {
@@ -49,12 +51,12 @@ export function eventRules(def, ev) {
       '每人攻擊一次：戰士、騎士用力量，法師、僧侶用智慧，遊俠、盜賊用敏捷。',
       `打這隻怪物的加減：${res}。`,
       `怪物攻擊力 ${2 * ev.level + 6 + (gob ? 2 : 0)}，${DMG_NAME[m.dmg]}傷害，用${STAT_NAME[m.dmg]}÷3 減傷${m.dmg === 'spi' ? '，先扣魔力' : ''}。`,
-      '獎勵看全隊最好的結果，不是大成功的人都會受傷。',
+      `獎勵看全隊最好的結果，不是大成功的人都會受傷。${ev.boss ? '' : `全隊都失敗就要${pay(ev)}。`}`,
       ...(m.race ? [`${RACE_TRAITS[m.race]}。`] : []),
     ].map(clean);
   }
-  if (def.type === 'crisis') return [`躲過拿經驗，失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}`}。`, '被拉進來的人目標值 −2。', '達到目標值就成功；差 4 以內失敗，再低就大失敗，扣得更多。'];
-  const how = '達到目標值就成功，超過 4 以上大成功；差 4 以內失敗，再低就大失敗。';
+  if (def.type === 'crisis') return [`躲過拿經驗，失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}，還要${pay(ev)}`}。`, `被拉進來的人目標值 −2${def.lossCoins ? '' : '，只受傷、不賠錢'}。`, '達到目標值就成功；差 4 以內失敗，再低就大失敗，扣得更多。'];
+  const how = '達到目標值就成功，超過 4 以上大成功；差 4 以內失敗，再低就大失敗。' + (def.boss || (def.outcomes?.fail?.coinsAdd || 0) < 0 ? '' : `失敗要${pay(ev)}。`);
   const out = [{ pool: '合力：最高的人當代表，其他人差 4 以內每人幫 +1（最多 +3）。', each: '各自判定，各拿各的結果。', race: '搶先：骰數多的先出手，失手換下一個。' }[def.mode]];
   if (def.nature === 'bad' && def.mode !== 'pool') out.push(`被拉進來的人改用${STAT_NAME[PAIR_OF[def.stat]]}躲開，目標值 −2。`);
   return [...out, how];
