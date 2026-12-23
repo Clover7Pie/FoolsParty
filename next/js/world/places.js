@@ -24,6 +24,8 @@ import { backdrop, motes, shafts, flutter, birds } from './place-air.js';
 import { THEMES } from './themes.js';
 import { boardFront, stageFrame, folk } from './place-front.js';
 import * as FOREST from './place-forest.js';
+import * as VOLCANO from './place-volcano.js';
+import * as MARKET from './place-market.js';
 
 // 每個地點自己的一塊地（themes.js 的 place 指名用哪一個；沒寫的用新手村的地形）。一個地點的檔案可以給：
 //   SPOTS        19 格的 [x, z, 高度]（必要）
@@ -32,8 +34,8 @@ import * as FOREST from './place-forest.js';
 //   marks        { 舞台: { pos:[x,y,z], cam:{…只寫不一樣的}, mood, spot, roof } }，商店會自動加上去
 //   bounds、boardCam、titlePath   鏡頭
 //   front(F, K, T)  走棋盤時靠鏡頭那側的前景；frame(F, i, T)  事件舞台左右兩邊的前景（i：0 左 1 右）；view(F)  貼在鏡頭四周的前景（只在走棋盤時）
-//   butterflies  蝴蝶的位置
-const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST };
+//   butterflies  蝴蝶的位置；FOLK  走棋盤時在旁邊走來走去的人（格式看 place-front.js）
+const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET };
 
 const TYPES = ['start', 'event', 'lucky', 'shop', 'goal'];
 const slabAtlas = () => { const p = new Px(256, 64); TYPES.forEach((t, i) => p.blit(C.slabPx(t), i * 48 + 2, 10)); return p.bleed(); };
@@ -60,7 +62,7 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
   const icons = new THREE.Group(), geoI = new THREE.PlaneGeometry(1.16, 1.24), matI = {}, own = [geoI]; const iconMat = (k, tex) => (matI[k] ||= (() => { const m = new THREE.MeshBasicMaterial({ map: tex || texOf(`icon:${k}`, () => C.iconPx(k), { repeat: false }), alphaTest: .5 }); m.color.setScalar(1.12); own.push(m); return m; })());
   const iconOf = path.map((q, i) => { const t = typeOf(q); if (t === 'start' || t === 'goal') return null; const m = new THREE.Mesh(geoI, iconMat(t)); m.position.set(sq[i].x, sq[i].y + .86, sq[i].z - .56); m.userData = { i, y: sq[i].y + .86, ph: i * .9, t }; icons.add(m); return m; });
   // 前景：走棋盤和事件舞台各一組，只畫用得到的那組
-  const bf = title ? null : boardFront(world, K, T, { L1, PL }), sf = title ? null : stageFrame(world, K, T, PL), fk = !title && T.key === 'village' ? folk(world, group) : null; if (bf) { group.add(bf.g, sf.g); sf.g.visible = false; }
+  const bf = title ? null : boardFront(world, K, T, { L1, PL }), sf = title ? null : stageFrame(world, K, T, PL), fk = !title && (T.key === 'village' || PL.FOLK) ? folk(world, group, PL.FOLK) : null; if (bf) { group.add(bf.g, sf.g); sf.g.visible = false; }
   group.add(icons); const root = new THREE.Group(); root.add(group, shopG); world.scene.add(root);
   world.theme = T.look || null; world.setMood(null, { instant: true }); world.setLampSpots([...K.lamps, ...KS.lamps]);
 

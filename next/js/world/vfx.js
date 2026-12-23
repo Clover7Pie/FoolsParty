@@ -62,7 +62,7 @@ const FS = `uniform int kind; uniform float t,G,sweep,a0; uniform vec3 col,core;
     else if(kind==2){ float w=.035+.09*(1.-t); float d=abs(r-(.05+(1.-(1.-t)*(1.-t))*.86)); if(d<w){ a=(1.-t)*1.2; c=mix(core,col,d/w); } }
     else if(kind==3){ float ro=t*6.2831*a0; vec2 q=vec2(cos(ro)*p.x-sin(ro)*p.y,sin(ro)*p.x+cos(ro)*p.y); q=(floor(q*G*.5)+.5)/G*2.; float rr=length(q), aa=atan(q.y,q.x); 
       if(abs(rr-.93)<.035||abs(rr-.72)<.022) a=1.; if(rr>.76&&rr<.89){ float n=floor((aa+PI)/(2.*PI)*18.); vec2 z=vec2(fract((aa+PI)/(2.*PI)*18.)*5.,(rr-.76)/.13*4.); if(H(floor(z)+n*7.)>.5&&z.x>.8&&z.x<4.2) a=.9; }
-      for(int i=0;i<6;i++){ float b=float(i)*PI/3.+.26; vec2 n=vec2(cos(b),sin(b)); float d=abs(dot(q,n)-.36); if(d<.022&&rr<.72) a=max(a,.85); } if(rr<.7) a=max(a,.13); c=mix(col,core,step(.8,a)*.5); a*=sweep; }
+      for(int i=0;i<8;i++){ float b=float(i)*PI/4.+.26; vec2 n=vec2(cos(b),sin(b)); float d=abs(dot(q,n)-.5); if(d<.022&&rr<.71) a=max(a,.85); } if(rr<.7) a=max(a,.13); c=mix(col,core,step(.8,a)*.5); a*=sweep; }
     else if(kind==4){ float w=1.-smoothstep(0.,1.,t*t); float x=abs(p.x)/(.2+.8*w); if(x<1.){ float s=H(vec2(floor(p.x*G*.25),floor(p.y*6.-t*14.))); a=(1.-x*.75)*(1.-t)*1.3*(.72+.28*s); c=mix(core,col,smoothstep(.1,.75,x)); a*=smoothstep(0.,.25,vUv.y+t); } }
     else if(kind==5){ a=floor(max(0.,1.-r)*5.)/5.*sweep; a*=a; c=mix(col,core,a); }
     else if(kind==6){ float R=.95; if(r<R){ float n=H(floor(p*G*.24)+3.); a=.92; c=mix(col,core,step(.62,n)*.6); if(r>R-.07) c=col*.55; if(p.y>.2&&r>.5&&r<.75&&n>.3) c=mix(c,vec3(1.),.35); } }

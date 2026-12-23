@@ -76,9 +76,9 @@ const FOLK = [
   { id: 'villager3', y: 0, v: .7, p: [[-19.4, 9.6], [-11.4, 9.4]] },                     // 南瓜田邊
   { id: 'granny', y: 0, v: .55, p: [[1.6, 10.9], [9, 11.2]] },                             // 南岸小路
 ];
-export function folk(world, group) {
-  const L = [], g = new THREE.Group(); group.add(g); const add = (f, mon, lag = 0) => { const a = crisp(mon ? makeMonster(world, mon) : makeNpc(world, f.id)); a.root.position.set(f.p[0][0], f.y, f.p[0][1]); g.add(a.root); if (f.sit) a.play('sit').catch?.(() => {}); if (f.face) a.face(f.face); L.push({ a, f, i: 0, wait: lag ? .01 : 1 + L.length, v: (f.v || 1) * (mon ? 1.02 : 1), mon }); if (mon) { const n = f.p[1]; a.root.position.set((f.p[0][0] + n[0]) / 2, f.y, (f.p[0][1] + n[1]) / 2); L[L.length - 1].i = 0; } }; for (const f of FOLK) { add(f); if (f.mate) add(f, f.mate, 1); }
-  return { g, tick(dt) { if (!g.visible) return; for (const q of L) { const { a, f } = q; if (f.sit) continue; if (q.wait > 0) { q.wait -= dt; if (q.wait <= 0) { q.i = (q.i + 1) % f.p.length; a.play(f.run ? 'run' : 'walk', { loop: true, speed: f.run ? .7 : .8 }); } continue; }
+export function folk(world, group, list = FOLK) {
+  const L = [], g = new THREE.Group(); group.add(g); const add = (f, mon, lag = 0) => { const a = crisp(mon ? makeMonster(world, mon) : makeNpc(world, f.id)); a.root.position.set(f.p[0][0], f.y, f.p[0][1]); g.add(a.root); if (f.sit) a.play('sit').catch?.(() => {}); if (f.face) a.face(f.face); L.push({ a, f, i: 0, wait: lag ? .01 : 1 + L.length, v: (f.v || 1) * (mon ? 1.02 : 1), mon }); if (mon) { const n = f.p[1]; a.root.position.set((f.p[0][0] + n[0]) / 2, f.y, (f.p[0][1] + n[1]) / 2); L[L.length - 1].i = 0; } }; for (const f of list) { add(f); if (f.mate) add(f, f.mate, 1); }
+  return { g, tick(dt) { if (!g.visible) return; for (const q of L) { const { a, f } = q; if (f.sit || f.p.length < 2) continue; if (q.wait > 0) { q.wait -= dt; if (q.wait <= 0) { q.i = (q.i + 1) % f.p.length; a.play(f.run ? 'run' : 'walk', { loop: true, speed: f.run ? .7 : .8 }); } continue; }
       const p = a.root.position, t = f.p[q.i], dx = t[0] - p.x, dz = t[1] - p.z, d = Math.hypot(dx, dz), s = q.v * dt; if (d <= s) { p.x = t[0]; p.z = t[1]; if (f.run) { q.wait = .001; } else { a.play('idle'); a.face('down'); q.wait = 2 + hash(q.i, L.indexOf(q), 3) * 4; } } else { p.x += dx / d * s; p.z += dz / d * s; } } },
     dispose() { L.forEach(q => q.a.dispose()); g.removeFromParent(); } };
 }

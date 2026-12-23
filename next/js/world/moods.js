@@ -44,6 +44,32 @@ export const MOODS = {
   forest_stall: { sun: '#ffe2a0', sunI: 3.7, sky: '#7ab8c8', skyI: 1.25, hazeC: '#7fb8b2', hazeSun: '#d8ecc0', haze: .06, hazeNear: 17.6, lamp: 1.8, bloom: .72 },
   // 空地：像月光的冷光從樹冠的洞照下來
   forest_battle: { sun: '#c4dcff', sunI: 4, sunDir: [-.42, .84, .36], sky: '#6a92cc', ground: '#2e4a58', skyI: 1.2, hazeC: '#56829c', hazeSun: '#a8ccd8', haze: .064, hazeNear: 17.6, skyTop: '#1e4060', skyMid: '#56829c', skyLow: '#a0c8d4', skySun: '#cfe4ff', lamp: 1.9, bloom: .75, sat: 1.08, dap: .9, dapLo: .22, lift: [.002, .012, .038], gain: [.97, 1.01, 1.05] },
+  // ---------- 火山礦坑 ----------
+  // 營地：黃昏的營火，天還是藍紫色的
+  volcano_plaza: { sun: '#ffc08a', sunI: 3.2, sky: '#7c8ce8', skyI: 1.3, hazeC: '#566099', hazeSun: '#b48090', haze: .034, hazeNear: 17.4, lamp: 2, bloom: .7 },
+  // 落石的窄路：照不到太陽，冷冷的藍，只有礦燈
+  volcano_barn: { sun: '#b4c4ff', sunI: 2.9, sunDir: [-.4, .8, .5], sky: '#6478d0', ground: '#4a3a5c', skyI: 1.2, hazeC: '#363e74', hazeSun: '#6a6aa0', haze: .045, hazeNear: 19, skyTop: '#161c44', skyMid: '#3a4078', skyLow: '#8a78a0', skySun: '#c08a90', lamp: 2.7, bloom: .8, sat: 1.04, lift: [.008, .010, .04], gain: [.99, 1, 1.04] },
+  // 裝卸場：最亮的午後，塵土金金的
+  volcano_field: { sun: '#ffdca4', sunI: 5, sky: '#9cb0f4', skyI: 1.25, hazeC: '#8a90bc', hazeSun: '#ffc890', haze: .032, hazeNear: 17.6, skyTop: '#5268b4', skyMid: '#a898bc', skyLow: '#ffcf98', lamp: .9 },
+  // 打鐵棚：天色暗一點，爐火是主角
+  volcano_stall: { sun: '#ffc4a0', sunI: 2.5, sky: '#7086e4', ground: '#7a3e40', skyI: 1.25, hazeC: '#3e4480', hazeSun: '#8c6088', skyTop: '#2a3270', skyMid: '#5a5a9c', skyLow: '#d89a98', haze: .036, hazeNear: 17.4, lamp: 2.4, bloom: .78 },
+  // 溫泉：蒸氣、青綠色的光，全站最涼快的地方
+  volcano_well: { sun: '#fff0d4', sunI: 3.8, sky: '#78c4f0', ground: '#4a7880', skyI: 1.4, hazeC: '#5c90bc', hazeSun: '#a8c4d8', haze: .036, hazeNear: 19, skyTop: '#2c64a4', skyMid: '#6ca4cc', skyLow: '#c4dce0', skySun: '#ffd8b0', lamp: 1.2, bloom: .66, sat: 1.16, lift: [.000, .012, .032], gain: [.97, 1.01, 1.05] },
+  // 戰場：熔岩池從後面照上來，天是暗的
+  volcano_battle: { sun: '#ffcaa0', sunI: 3.5, sunDir: [-.7, .56, .5], sky: '#6c80e0', ground: '#8a3c38', skyI: 1.25, hazeC: '#2c3264', hazeSun: '#8a4c6c', hazePow: 2.6, haze: .036, hazeNear: 17.6, skyTop: '#161a44', skyMid: '#443c74', skyLow: '#d87a6a', skySun: '#ff6a30', lamp: 1.9, bloom: .78, sat: 1.14 },
+  // ---------- 哥布林市集 ----------
+  // 喜宴的高台：粉紅色的晚霞、到處是燈
+  market_plaza: { sun: '#ffdcd4', sunI: 2.7, sky: '#9a94f0', skyI: 1.5, hazeC: '#3a3696', hazeSun: '#d8709a', lamp: 1.45, bloom: .62, gain: [1.03, 1, 1] },
+  // 陰森角落：綠的燭光、紫的水晶球
+  market_barn: { sun: '#9aacff', sunI: 2.4, sky: '#7076d8', ground: '#44346a', skyI: 1.55, hazeC: '#241f58', hazeSun: '#4a4a98', haze: .034, hazeNear: 19, skyLow: '#5a5aa8', skySun: '#8a9ae0', lamp: 1.8, bloom: .8, sat: 1.05, lift: [.006, .014, .040], gain: [.96, 1.02, 1.04] },
+  // 洗衣場：冷冷的月光和藍綠色的燈
+  market_well: { sun: '#b0ccff', sunI: 2.7, sky: '#7c9cf0', skyI: 1.55, hazeC: '#30408e', hazeSun: '#8a86d0', skyLow: '#a88ac8', lamp: 1.9, gain: [.98, 1.01, 1.04] },
+  // 大街：最熱鬧、燈最多
+  market_field: { sun: '#e4d4ff', sunI: 2.4, skyI: 1.5, hazeSun: '#d06a94', lamp: 1.65, bloom: .64 },
+  // 小吃攤：爐火的橘光
+  market_stall: { sun: '#ffe0c8', sunI: 2.5, sky: '#8e8af0', ground: '#7a4a50', skyI: 1.45, hazeC: '#33308c', hazeSun: '#c8688c', lamp: 1.9, bloom: .68, gain: [1.05, .99, .97] },
+  // 死巷：只有一盞籠子燈，四周是冷的月光
+  market_battle: { sun: '#a0b4ff', sunI: 2.6, sunDir: [-.42, .8, .42], sky: '#6a74d0', ground: '#4a3458', skyI: 1.3, hazeC: '#2a2766', hazeSun: '#6a5aa8', haze: .034, hazeNear: 18, skyLow: '#7a68b0', skySun: '#a8b0f0', lamp: 2.3, bloom: .74, lift: [.008, .010, .042], gain: [1.0, .99, 1.03] },
   // 商店：室內，靠吊燈的暖光
   shop: { alone: true, sun: '#ffc890', sunI: 2.5, sunDir: [-.4, .62, .78], sky: '#b8a4bc', ground: '#5a3e4c', skyI: 1.0, haze: .0, hazeC: '#2a1a1a', hazeSun: '#2a1a1a', skyTop: '#140c10', skyMid: '#140c10', skyLow: '#140c10', skySun: '#000000', exp: 1, sat: 1.12, vig: 1, bloom: .5, lift: [.006, .004, .018], gain: [1.03, 1, .97], lamp: 1.7 },
 };
