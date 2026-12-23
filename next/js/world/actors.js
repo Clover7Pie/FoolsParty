@@ -175,7 +175,7 @@ const make = (world, id, o) => new (Story?.has[id] ? Story.cls : Actor)(world, i
 
 export function makeHero(world, { job, color, alt }) { return make(world, heroSheet(job, alt), { color: color || '#c0504d' }); }
 const NPC = { riddle: 'elder', wedding: 'bride', tug: 'strong1', haunted: 'ghost', shop: 'shopkeeper', keeper: 'shopkeeper' };
-export function makeNpc(world, id) { return new Actor(world, SHEETS[id] ? id : NPC[id] || 'villager1'); }
+export function makeNpc(world, id) { return make(world, SHEETS[id] ? id : NPC[id] || 'villager1', {}); }
 const MON = { goblins: 'goblin1', thugs: 'thug1', pirates: 'pirate1', boss_str: 'boss', boss_int: 'boss', boss_agi: 'boss' };
 export function makeMonster(world, id) { return make(world, SHEETS[id] ? id : MON[id] || 'scout'); }
 // 道具：一張不動的圖（名字看 sprites/data.js 的 prop）

@@ -4,8 +4,12 @@
 import * as THREE from 'three';
 import { paintAtlas } from './story-paint.js';
 
-const DEFS = { mage: () => import('./story-mage.js'), boar: () => import('./story-boar.js') };
-export const FIGS = { h_mage: 'mage', h_mage2: 'mage', boar: 'boar' };
+const folk = id => () => import('./story-folk.js').then(m => m.make(id));
+const DEFS = { mage: () => import('./story-mage.js'), boar: () => import('./story-boar.js'), scout: () => import('./story-scout.js'), rabbit: () => import('./story-rabbit.js'), cat: () => import('./story-cat.js'), ghost: () => import('./story-ghost.js'), soul: () => import('./story-soul.js') };
+// 做好的角色才列進來；沒列的還是用像素角色
+export const FIGS = { h_mage: 'mage', h_mage2: 'mage', boar: 'boar', scout: 'scout', rabbit: 'rabbit', elder: 'elder', granny: 'granny', villager1: 'villager1', kid1: 'kid1' };
+const FOLK = ['elder', 'granny', 'villager1', 'villager2', 'villager3', 'kid1', 'kid2', 'bride', 'groom', 'guest1', 'guest2', 'guest3', 'elf', 'merchant', 'shopkeeper', 'strong1', 'strong2', 'strong3'];
+for (const id of FOLK) DEFS[id] = folk(id);
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); };
 
 // ---------- 圖集（同一種角色共用） ----------
@@ -14,7 +18,7 @@ export const figInfo = {};
 export function loadFigure(id) {
   let p = cache.get(id); if (p) return p;
   p = chain = chain.then(async () => {
-    const def = await DEFS[id](), small = Math.min(screen.width, screen.height) < 500, at = await paintAtlas(def.PARTS, { scale: small ? .5 : .7, width: 2048 });
+    const def = await DEFS[id](), small = Math.min(screen.width, screen.height) < 500, at = await paintAtlas(def.PARTS, { scale: (small ? .5 : .7) * (def.SCALE || 1), width: def.AW || 2048 });
     const tex = new THREE.CanvasTexture(at.canvas); tex.flipY = false; tex.premultiplyAlpha = true; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4;
     figInfo[id] = { ms: at.ms, wall: at.wall, w: at.width, h: at.height }; return { def, tex, rig: buildRig(def), size: [at.width, at.height] };
   });
