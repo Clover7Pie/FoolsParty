@@ -37,7 +37,14 @@ const dim = (K, k) => { K.leaves.forEach(l => { l[9] *= k; }); K.plants.forEach(
 const kit = (world, K) => { const F = new Kit(world); Object.assign(F.defs, K.defs); F.uT = K.uT; F.uLamp = K.uLamp; F.tk = K.tk; F.tg = K.tg; F.litShare = .7; return F; };
 const still = g => { g.traverse(o => { if (o.isMesh) o.castShadow = false; }); return g; };
 
-export function boardFront(world, K, T, { L1 }) {
+// 有自己地形的地點（PL.front／PL.view）：自己擺前景；view 的東西貼在鏡頭四周，座標是「畫面邊緣」：x、y 在 ±1 之間，z 是離鏡頭多遠
+export function boardFront(world, K, T, { L1, PL }) {
+  if (PL?.front || PL?.view) {
+    const F = kit(world, K), g = new THREE.Group(), g1 = new THREE.Group(), L = []; PL.front?.(F, K, T); dim(F, .62); F.build(g1); still(g1); g.add(g1); let V = null, vg = null;
+    if (PL.view) { vg = new THREE.Group(); for (const s of [-1, 1]) { const f = kit(world, K), o = new THREE.Group(); PL.view(f, s, T); dim(f, .42); f.build(o); still(o); vg.add(o); L.push(f); } V = vg.children; }
+    const n = [F, ...L]; return { g, F: { dispose() { n.forEach(f => f.dispose()); } }, off() { vg?.removeFromParent(); if (vg) world.camera.removeFromParent(); }, show(on) { if (vg) vg.visible = on; }, follow(w) { if (!V) return; // 掛在鏡頭底下，跟鏡頭完全同步
+      if (!vg.parent) { w.scene.add(w.camera); w.camera.add(vg); } const c = w.camera, z = PL.viewZ || 13, h = z * Math.tan(c.fov * Math.PI / 360), hw = h * c.aspect, q = Math.max(-.6, Math.min(.6, w.cam.x * .03)); V[0].position.set(-hw - q - .5, h, -z); V[1].position.set(hw - q + .5, h, -z); } };
+  }
   const F = kit(world, K), g = new THREE.Group(), TK = T.trees, kinds = TK?.kinds || ['oak', 'oak', 'poplar', 'oak'], rows = TK?.rows || [0, 1, 2, 0], homes = ['village', 'market', 'capital', 'port'].includes(T.key);
   // [x, z, 大小]：一叢一叢，中間留空看得到河和田
   const C = [[-39, 12.6, 1.15], [-36.6, 13.8, 1.2], [-31, 14.4, 1], [-22.6, 13, .95], [-20.4, 13.9, 1.1], [-13.4, 14.2, .95], [-7.4, 13.4, 1], [-5.4, 14.2, 1.15], [4.6, 14.6, 1], [11.6, 13.9, 1], [13.6, 14.6, 1.1], [22, 14.6, 1.05], [28.4, 12.8, .9], [30.6, 13.6, 1], [37.4, 12.6, 1], [40, 13.4, 1.1]];
@@ -46,9 +53,10 @@ export function boardFront(world, K, T, { L1 }) {
   if (homes) for (const [x, z, w, r, m] of [[-27, 16.6, 4, 'roofBrown', 'plaster'], [-.6, 17, 4.4, 'roofRed', 'plasterP'], [17.6, 17.2, 4.2, 'roofTeal', 'plaster']]) B.house(F, x, 0, z, { w, d: 3.2, h1: 1.7, rise: 1.9, ridge: 'x', roofM: r, wall: m, chim: [w * .28, -.4], smoke: 0, flowers: null, foot: false });
   dim(F, .62); F.build(g); still(g); return { g, F };
 }
-export function stageFrame(world, K, T) {
+export function stageFrame(world, K, T, PL) {
   const F = [kit(world, K), kit(world, K)], sides = [new THREE.Group(), new THREE.Group()], root = new THREE.Group(), row = T.trees?.rows?.[0] ?? 1, bare = !!T.noFringe;
   F.forEach((f, i) => { const s = i ? 1 : -1; // 局部座標：x=0 是畫面邊緣、往外是 s 方向；y=0 是舞台的地面
+    if (PL?.frame) { PL.frame(f, i, T); dim(f, .46); f.build(sides[i]); still(sides[i]); root.add(sides[i]); return; }
     if (!bare) { for (let k = 0; k < 26; k++) { const x = -s * (hash(k, 1, i) ** 1.5 * 3.1 - .5), z = hash(k, 2, i) * 2.6; f.plant(['tall', 'tall2', 'fern', 'tall', 'tuft2'][k % 5], x, -.35 + hash(k, 5) * .1, z, 1.5 + hash(k, 3, i) * .9, .9); }
       f.blob(s * .5, .55, .3, 1.15, .8, .7, { n: 12, row, size: 1.2 }); f.blob(-s * .5, .1, .7, .8, .55, .6, { n: 9, row, size: 1 });
       // 上角垂下來的樹枝

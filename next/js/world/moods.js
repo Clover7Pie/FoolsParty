@@ -31,6 +31,19 @@ export const MOODS = {
   // 戰鬥：逆光的草地，影子長、對比強
   battle: { sun: '#ffb45e', sunI: 5, sunDir: [-.8, .5, .46], sky: '#7f8ee0', ground: '#5c4260', skyI: .95, hazeC: '#4c4f6c', hazeSun: '#d99c5c', hazePow: 4, haze: .024, hazeNear: 18, vig: 1, dap: 1, dapLo: .1, bloom: .62, sat: 1.18, lamp: 1.2 },
   well: { sunI: 4, sky: '#9ab4f0', skyI: 1.15, bloom: .6 },
+  // ---------- 迷霧森林 ----------
+  // 大門前：傍晚的金光從門後透出來
+  forest_plaza: { sun: '#ffe6a6', sunI: 4.4, sky: '#9ccfd6', hazeC: '#a8d2c4', hazeSun: '#fff2c4', haze: .062, hazeNear: 18.2, lamp: 1.6 },
+  // 石碑：太陽照不到的角落，紫色的霧
+  forest_barn: { sun: '#b8a8ff', sunI: 2.5, sunDir: [-.5, .75, .5], sky: '#6a78c8', ground: '#3a2e5c', skyI: 1.35, hazeC: '#4a4a86', hazeSun: '#8a74c4', haze: .062, hazeNear: 17.4, skyTop: '#22285a', skyMid: '#4a4a86', skyLow: '#8a7ac0', skySun: '#a890ff', lamp: 2.2, bloom: .8, sat: 1.06, dap: .7, dapLo: .35, vig: .9, lift: [.012, .010, .042], gain: [.99, .98, 1.05] },
+  // 湧泉：最亮、最清澈的地方
+  forest_well: { sun: '#f6ffd8', sunI: 4.8, sky: '#96dce0', skyI: 1.5, hazeC: '#a6dcd6', hazeSun: '#eafbe0', haze: .05, hazeNear: 18.4, bloom: .72, lamp: 1.3 },
+  // 岔路口：霧最濃，只看得到近的路牌
+  forest_field: { sun: '#e4efd8', sunI: 3, sky: '#a4ccd0', skyI: 1.55, hazeC: '#a9ccc6', hazeSun: '#d8e8d4', haze: .17, hazeNear: 17.6, hazeFall: .03, sat: .98, bloom: .6, lamp: 1.9, dap: .6, dapLo: .5 },
+  // 攤子和樹洞：樹蔭下，蕈的藍綠光比較明顯
+  forest_stall: { sun: '#ffe2a0', sunI: 3.7, sky: '#7ab8c8', skyI: 1.25, hazeC: '#7fb8b2', hazeSun: '#d8ecc0', haze: .06, hazeNear: 17.6, lamp: 1.8, bloom: .72 },
+  // 空地：像月光的冷光從樹冠的洞照下來
+  forest_battle: { sun: '#c4dcff', sunI: 4, sunDir: [-.42, .84, .36], sky: '#6a92cc', ground: '#2e4a58', skyI: 1.2, hazeC: '#56829c', hazeSun: '#a8ccd8', haze: .064, hazeNear: 17.6, skyTop: '#1e4060', skyMid: '#56829c', skyLow: '#a0c8d4', skySun: '#cfe4ff', lamp: 1.9, bloom: .75, sat: 1.08, dap: .9, dapLo: .22, lift: [.002, .012, .038], gain: [.97, 1.01, 1.05] },
   // 商店：室內，靠吊燈的暖光
   shop: { alone: true, sun: '#ffc890', sunI: 2.5, sunDir: [-.4, .62, .78], sky: '#b8a4bc', ground: '#5a3e4c', skyI: 1.0, haze: .0, hazeC: '#2a1a1a', hazeSun: '#2a1a1a', skyTop: '#140c10', skyMid: '#140c10', skyLow: '#140c10', skySun: '#000000', exp: 1, sat: 1.12, vig: 1, bloom: .5, lift: [.006, .004, .018], gain: [1.03, 1, .97], lamp: 1.7 },
 };

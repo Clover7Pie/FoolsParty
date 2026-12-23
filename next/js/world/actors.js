@@ -174,7 +174,7 @@ if (FIG === 'story') { const [m, p, f] = await Promise.all([import('./story.js')
 const make = (world, id, o) => new (Story?.has[id] ? Story.cls : Actor)(world, id, o);
 
 export function makeHero(world, { job, color, alt }) { return make(world, heroSheet(job, alt), { color: color || '#c0504d' }); }
-const NPC = { riddle: 'elder', wedding: 'bride', tug: 'strong1', haunted: 'ghost', shop: 'shopkeeper', keeper: 'shopkeeper' };
+const NPC = { riddle: 'elder', wedding: 'bride', tug: 'strong1', haunted: 'ghost', shop: 'shopkeeper', keeper: 'shopkeeper', shroom: 'granny', door: 'elf' }; // shroom、door 只有繪本版，像素版用現成的人代替
 export function makeNpc(world, id) { return make(world, SHEETS[id] ? id : NPC[id] || 'villager1', {}); }
 const MON = { goblins: 'goblin1', thugs: 'thug1', pirates: 'pirate1', boss_str: 'boss', boss_int: 'boss', boss_agi: 'boss' };
 export function makeMonster(world, id) { return make(world, SHEETS[id] ? id : MON[id] || 'scout'); }

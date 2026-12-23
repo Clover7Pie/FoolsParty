@@ -1,5 +1,5 @@
 // 每個地點的主題：地面和樹葉的顏色、牆、燈光、天氣、擺什麼東西。
-// 新手村的佈置在 place-town.js 的 village()；其他地點用同一塊地、同一套積木，換這裡的 build。
+// 新手村的佈置在 place-town.js 的 village()；有寫 place 的地點有自己的一塊地（place-<名字>.js）；其他地點先用同一塊地、同一套積木，換這裡的 build。
 import { RAMP, ramp } from './tex.js';
 
 const base = { key: 'village', seed: 7, grass: RAMP.grass, dirt: RAMP.dirt, cobble: RAMP.stoneWarm, fleck: [0xf7efe0, 0xf2c94c, 0xe88a8a, 0x9fa8f0], flecks: .4, wall1: 'stone', wall2: 'cliff',
@@ -16,10 +16,6 @@ function common(K, { B, L1 }, { cloth = 'cloth1', gate = 'red', wall = 'stoneG',
 }
 const spots = (list, f) => list.forEach((a, i) => f(...a, i));
 
-const forest = (K, c) => { const { B, L1 } = c; common(K, c, { cloth: 'cloth3', gate: 'blue', roofM: 'thatch' });
-  spots([[-30, -4.6, 1.9], [-22.5, -4.4, 1.5], [-15.6, -4.6, 1.7], [-1.9, -5, 1.8], [5.6, -4.9, 1.7]], (x, z, s) => B.tree(K, x, z, { kind: 'big', s, row: 1 })); spots([[11.4, -4.4, 1.5], [16.2, -5, 1.7]], (x, z, s) => B.tree(K, x, z, { y: L1, kind: 'big', s, row: 1 }));
-  B.house(K, -10.8, 0, -2.7, { w: 3.4, d: 3, h1: 1.9, rise: 1.9, roofM: 'thatch', wall: 'plaster', ivy: 1, chim: [-.9, -.5], door: -.9 }); B.house(K, 13.8, L1, -3.6, { w: 3.2, d: 2.8, h1: 1.8, rise: 2, ridge: 'z', roofM: 'roofTeal', wall: 'plaster', ivy: -1, chim: null });
-  spots([[-26.4, -2.2], [-18.9, -2.4], [-4.2, -2.3], [9, -3.8], [31.6, -3.2]], (x, z) => B.crystal(K, x, z, { y: x > 10 ? L1 : 0, tint: [.4, 1.2, 1.1], s: .9 })); spots([[-33, -1.9], [-28.6, -2.4], [-24, -1.7], [-20.6, -2], [-16.6, -1.9], [-13.4, -1.6], [-3, -2.6], [4.6, -2.8], [.9, 4.6], [-12, 4.4]], (x, z, i) => K.plant('shroom', x, 0, z, 1.1 + (i % 3) * .5)); B.logs(K, -33.4, -2.6); B.bench(K, -1.6, -2.1, { w: 1.6 }); };
 const market = (K, c) => { const { B, L1 } = c; common(K, c, { cloth: 'cloth2' });
   spots([[-31.6, -1.8, 'cloth3', 3.4], [-26.6, -2.2, 'cloth2', 2.8], [-21, -2, 'cloth1', 3.2], [-10.8, -2, 'cloth2', 3], [-3.2, -2.4, 'cloth1', 3.6], [6, -3.2, 'cloth3', 3.4]], (x, z, cl, w) => B.tent(K, x, z, { cloth: cl, w, h: w * .8 })); spots([[11.4, -2.6, 'cloth1', 3], [16.2, -2.9, 'cloth2', 3.6], [23.6, -4, 'cloth3', 3]], (x, z, cl, w) => B.tent(K, x, z, { y: L1, cloth: cl, w, h: w * .8 }));
   B.stall(K, -16.2, -1.8, { cloth: 'cloth3', w: 3 }); B.stall(K, -13.4, -4.6, { cloth: 'cloth1' }); B.stall(K, 13.8, -2.4, { y: L1, cloth: 'cloth3', w: 2.2 }); B.house(K, -2.6, L1, -9.3, { w: 3.8, d: 3.2, rise: 2, roofM: 'roofBrown', wall: 'plasterP', door: .9 }); B.house(K, 4.4, L1, -9.2, { w: 4.2, d: 3.4, h2: 1.6, rise: 2, ridge: 'z', roofM: 'roofRed' }); B.windmill(K, -15.4, L1, -10.6, { s: 1 });
@@ -51,8 +47,10 @@ const final = (K, c) => { const { B, L1 } = c; common(K, c, { cloth: 'cloth1', g
 const dry = ramp('#3e3a34', '#575042', '#716749', '#8b7d54', '#a89866', '#c6b57e'), ashG = ramp('#2a2630', '#3a333c', '#4c4248', '#625452', '#7c6a62', '#9a867a'), ashD = ramp('#201c28', '#302a34', '#433a42', '#584c50', '#706260', '#8c7c76');
 export const THEMES = {
   village: base,
-  forest: { ...base, key: 'forest', seed: 21, build: forest, grass: RAMP.grassDark, fleck: [0x9fe8c8, 0xd8f0a0], wall1: 'cliff', trees: { kinds: ['pine', 'big', 'oak', 'pine'], rows: [1, 1, 0], force: true, bush: 1 }, plants: ['tuft2', 'fern', 'tall', 'fern', 'tall2', 'shroom'], flowers: ['blue', 'daisy', 'shroom'], shaft: .2, motes: [flies, base.motes[0]], noBirds: true,
-    look: { sun: '#e8f0b0', sunI: 2.9, sky: '#7ab0c8', skyI: 1.25, ground: '#3a5a50', hazeC: '#7fb0a8', hazeSun: '#d8ecb0', haze: .034, hazeNear: 13, skyTop: '#4a8a94', skyMid: '#a8ccb8', skyLow: '#e0ecc0', lamp: 1.1, lift: [.004, .022, .028], gain: [.98, 1.03, .96] } },
+  forest: { ...base, key: 'forest', place: 'forest', seed: 21, grass: ramp('#21403a', '#2f5743', '#417049', '#5b8a50', '#80a65c', '#aec874'), dirt: ramp('#4b3c3a', '#604e46', '#786454', '#917d66', '#ab977c', '#c8b69a'), cobble: ramp('#46525a', '#5d6b6e', '#7a8a86', '#9aa99c', '#bac5b0', '#dbe0c8'), fleck: [0x9fe8c8, 0xd8f0a0, 0x8ab8f0], wall1: 'cliff', trees: { kinds: ['pine', 'big', 'oak', 'pine'], rows: [1, 1, 0], force: true, bush: 1 }, plants: ['tuft2', 'fern', 'tall', 'fern', 'tall2', 'shroom'], flowers: ['blue', 'daisy', 'shroom'], shaft: .26, noBirds: true, noButterfly: true,
+    motes: [{ n: 80, colors: ['#d8ff8a', '#9affd8', '#fff3a0'], size: .13, v: [.10, .05, 0], sway: 1.6, glow: 2.2, soft: true }, { n: 90, colors: ['#e8fff0', '#bdf6ea'], size: .085, v: [.12, .10, 0], sway: .8, glow: 1.5, soft: true, seed: 5 }, { n: 14, colors: ['#7fae5a', '#b8c96a', '#5c8c5a'], size: .16, v: [.4, -.4, .1], sway: 1, leaf: true, seed: 9 }],
+    back: { castle: false, noMountains: true, noClouds: true, hill: '#a8dcd0' },
+    look: { sun: '#fdf2c4', sunI: 4.1, sunDir: [-.62, .72, .5], sky: '#8cc6d2', skyI: 1.45, ground: '#4a6a5c', hazeC: '#93cbcc', hazeSun: '#d6f2e2', hazePow: 3, haze: .078, hazeNear: 17, hazeFall: .07, hazeMax: .96, glowDir: [-.3, .1, -.86], skyTop: '#6aa8b0', skyMid: '#b4dcd0', skyLow: '#e8f6d8', skySun: '#fff2c0', lamp: 1.35, exp: 1.12, sat: 1.12, vig: .85, bloom: .62, dap: 1, dapLo: .34, lift: [.002, .016, .026], gain: [.99, 1.02, .98] } },
   market: { ...base, key: 'market', seed: 31, build: market, grass: RAMP.grassDry, dirt: RAMP.sand, trees: { kinds: ['oak', 'poplar', 'oak'], rows: [2, 0, 2], force: true, bush: 2 }, plants: ['tuft', 'tuft3', 'tall'], flowers: ['yellow', 'poppy'],
     look: { sun: '#ffb870', sunI: 4.2, sunDir: [-.8, .5, .5], hazeC: '#c49a9c', hazeSun: '#ffcf90', skyTop: '#6a78b8', skyMid: '#e0b8a8', skyLow: '#ffd898', lamp: 1.1 } },
   volcano: { ...base, key: 'volcano', seed: 41, build: volcano, grass: ashG, dirt: ashD, soil: ashD, cobble: RAMP.stoneBlue, fleck: [0xf07a26, 0x7f7170], flecks: .25, water: 'lava', wall1: 'cliffD', wall2: 'cliffD', trees: { kinds: ['dead', 'dead', 'dead'], rows: [5], force: true, bush: 5 }, sparse: .5, plants: ['tuft3'], flowers: ['shroom'], grassDens: .22, flowerDens: .1, noFringe: true, noButterfly: true, noBirds: true, motes: [embers], shaft: .06, back: { castle: false, hill: '#6a4a50', mount: '#a06a6a', cloud: '#8a5a5a' },

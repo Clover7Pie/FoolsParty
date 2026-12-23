@@ -3,13 +3,21 @@
 // 用法：makeHero／makeMonster 在 ?fig=story（或 localStorage foolsparty.next.fig = "story"）時改用這裡；介面和 Actor 一樣。
 import * as THREE from 'three';
 import { paintAtlas } from './story-paint.js';
+import { SHEETS } from './sprites/data.js';
 
 const folk = id => () => import('./story-folk.js').then(m => m.make(id));
-const DEFS = { mage: () => import('./story-mage.js'), boar: () => import('./story-boar.js'), scout: () => import('./story-scout.js'), rabbit: () => import('./story-rabbit.js'), cat: () => import('./story-cat.js'), ghost: () => import('./story-ghost.js'), soul: () => import('./story-soul.js') }; for (const id of ['goblin1', 'goblin2', 'goblin3']) DEFS[id] = () => import('./story-goblin.js').then(m => m.make(id));
+const DEFS = { mage: () => import('./story-mage.js'), boar: () => import('./story-boar.js'), scout: () => import('./story-scout.js'), rabbit: () => import('./story-rabbit.js'), cat: () => import('./story-cat.js'), ghost: () => import('./story-ghost.js'), soul: () => import('./story-soul.js'), wisp: () => import('./story-wisp.js'), slime: () => import('./story-slime.js'), shroom: () => import('./story-shroom.js'), door: () => import('./story-door.js') }; for (const id of ['goblin1', 'goblin2', 'goblin3']) DEFS[id] = () => import('./story-goblin.js').then(m => m.make(id));
 // 做好的角色才列進來；沒列的還是用像素角色
-export const FIGS = { h_mage: 'mage', h_mage2: 'mage', boar: 'boar', scout: 'scout', rabbit: 'rabbit', elder: 'elder', granny: 'granny', villager1: 'villager1', kid1: 'kid1', shopkeeper: 'shopkeeper', bride: 'bride', groom: 'groom', guest1: 'guest1', guest2: 'guest2', guest3: 'guest3', elf: 'elf', merchant: 'merchant', strong1: 'strong1', strong2: 'strong2', strong3: 'strong3', ghost: 'ghost', soul: 'soul', cat: 'cat', villager2: 'villager2', villager3: 'villager3', kid2: 'kid2', goblin1: 'goblin1', goblin2: 'goblin2', goblin3: 'goblin3' };
+export const FIGS = { h_mage: 'mage', h_mage2: 'mage', boar: 'boar', scout: 'scout', rabbit: 'rabbit', elder: 'elder', granny: 'granny', villager1: 'villager1', kid1: 'kid1', shopkeeper: 'shopkeeper', bride: 'bride', groom: 'groom', guest1: 'guest1', guest2: 'guest2', guest3: 'guest3', elf: 'elf', merchant: 'merchant', strong1: 'strong1', strong2: 'strong2', strong3: 'strong3', ghost: 'ghost', soul: 'soul', cat: 'cat', villager2: 'villager2', villager3: 'villager3', kid2: 'kid2', goblin1: 'goblin1', goblin2: 'goblin2', goblin3: 'goblin3', wisp: 'wisp', slime: 'slime', shroom: 'shroom', door: 'door' };
 const FOLK = ['elder', 'granny', 'villager1', 'villager2', 'villager3', 'kid1', 'kid2', 'bride', 'groom', 'guest1', 'guest2', 'guest3', 'elf', 'merchant', 'shopkeeper', 'strong1', 'strong2', 'strong3'];
 for (const id of FOLK) DEFS[id] = folk(id);
+// 沒有像素圖、或像素圖的動作比較少的角色：補上動作表（只用到大小和每個動作幾格、每秒幾格；圖不會畫出來；第三個數字：1 會一直重複、2 播完停在最後）。只有繪本風才會載入這個檔，像素版不受影響
+const ACTS = {
+  wisp: { cast: [6, 10], cheer: [6, 10] }, slime: { cast: [6, 8], chew: [8, 8, 1], full: [8, 8, 1], spit: [10, 7], flat: [2, 2, 2], run: [10, 4], down: [2, 1] },
+  shroom: { size: [44, 46], idle: [2, 2], talk: [8, 8, 1], sing: [8, 8], whisper: [4, 8, 1], point: [4, 8], laugh: [8, 8, 1], cheer: [8, 8], happy: [8, 8], gasp: [6, 6], shock: [6, 6], hurt: [6, 4], sad: [2, 2], give: [7, 5], walk: [8, 8], run: [12, 8], jump: [9, 3], down: [2, 1], sit: [2, 1] },
+  door: { size: [58, 83], idle: [2, 2], talk: [8, 8, 1], sing: [8, 8], think: [4, 4, 1], guard: [4, 4], point: [4, 4], happy: [8, 8], cheer: [8, 8], laugh: [8, 8, 1], sad: [4, 4], angry: [8, 8, 1], cast: [8, 8], attack: [10, 9], spit: [10, 9], spitout: [10, 9], hurt: [6, 4], shock: [6, 4], knock: [8, 5], eat: [10, 6, 2], chew: [8, 8, 1], open: [10, 12, 2], shut: [10, 8] },
+};
+for (const id in ACTS) { const { size, ...A } = ACTS[id], s = SHEETS[id] || { file: 'boar', w: 1, h: 1, a: {} }, r = size ? [0, 0, size[0], size[1], -size[0] / 2, 0] : (s.a.idle_r || s.a.idle_d)[1]; SHEETS[id] = { ...s, a: { ...s.a } }; for (const n in A) SHEETS[id].a[`${n}_r`] ??= [A[n][0], ...Array(A[n][1]).fill(r)]; }
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); };
 
 // ---------- 圖集（同一種角色共用） ----------
@@ -105,7 +113,7 @@ export const storyActor = Actor => class StoryActor extends Actor {
   }
   recolor(c) { if (!this.pm) return; const u = this.pm.uniforms, b = sr(c || '#a58d38'), warm = [.62, .5, .28], m = mixv(b, warm, .16); u.uM.value.fromArray(m); u.uD.value.fromArray(mixv(m.map(v => v * .36), [.16, .08, .14], .4)); u.uL.value.fromArray(mixv(m, [1, .93, .74], .46)); }
   lod(n) { if (this.res === n) return; this.res = n; const o = this.rt; this.rt = new THREE.WebGLRenderTarget(Math.round(n * this.vw[2] / this.vw[3]), n, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.rt.texture.anisotropy = 4; this.mat.map = this.mesh.customDepthMaterial.map = this.rt.texture; o?.dispose(); }
-  play(a, o) { const was = this.anim, r = super.play(a, o); if (this.anim !== was || !this.loop) this.at = 0; return r; }
+  play(a, o) { const was = this.anim, k = ACTS[this.id]?.[a]?.[2], r = super.play(a, k ? { loop: k === 1, hold: k === 2, ...o } : o); if (this.anim !== was || !this.loop) this.at = 0; return r; }
   apply() {
     if (!this.quad) return; const f = this.flip ? -1 : 1; if (this.key === f) return; this.key = f; this.u.uFlip.value = f; const p = this.geo.attributes.position, uv = this.geo.attributes.uv, q = this.quad; for (let i = 0; i < 4; i++) p.setX(i, q[i * 3] * f); p.needsUpdate = true; for (let i = 0; i < 4; i++) uv.setXY(i, i & 1, i >> 1); uv.needsUpdate = true; for (const k in this.spr) this.spr[k].px = NaN;
   }

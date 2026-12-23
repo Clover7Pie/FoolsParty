@@ -184,3 +184,11 @@ export function windowPx(w = 26, h = 34, { arch = false, lit = true } = {}) {
     const n = noise(x, y, 6, 0, w) * .5 + (1 - Math.abs(x / w - .5) * 2) * .5 + (1 - Math.abs(y / h - .45) * 1.6) * .25; return G[n > .86 ? 4 : n > .6 ? 3 : n > .36 ? 2 : 1]; });
   return p;
 }
+
+// ---------- 森林 ----------
+// 老樹皮：直的深溝、一片一片翹起來的皮。顏色偏灰，樹幹的棕和青苔的綠由頂點顏色染上去
+export const barkPx = (R = ramp('#2b2629', '#4a4342', '#6f665e', '#938a7b', '#b6ad98', '#d8d1ba'), seed = 7) => { const W = 128, H = 256, n = 8, p = new Px(W, H, true), per = (x, y, c, cy, s) => noise(x, y * c / cy, c, Math.round(W / c), s); return p.each((x, y) => { const wob = Math.sin(y / H * 6.283 * 2 + 1) * 3 + Math.sin(y / H * 6.283 * 5 + x * .05) * 1.6, u = mod((x + wob) / (W / n), n), i = u | 0, f = u - i, e = Math.abs(f - .5) * 2, brk = mod(y + hash(i, 1, seed) * H + Math.sin(f * 4) * 5, H / 6), j = ((y + hash(i, 1, seed) * H) / (H / 6)) | 0, t = 2.5 + (hash(i, j % 6, seed) - .5) * 1.3; let v = t + (f < .42 ? .7 : -.35) + (per(x, y, 8, 26, seed) - .5) * 2.2; if (e > .84) v = .2; else if (e > .66) v = f > .5 ? t - 1.5 : t + 1.1; if (brk < 2) v = Math.min(v, .6); else if (brk < 5) v += .9; else if (brk > 38) v -= .8; return pickR(R, v); }); };
+// 精靈的白木頭：很細的直紋，偶爾一個年輪
+export const whiteWoodPx = (R = ramp('#8d8aa0', '#b3b0bb', '#d3cfcd', '#e9e5da', '#f6f3e8', '#fffdf6'), seed = 5) => new Px(64, 128, true).each((x, y) => { const k = Math.sin(y / 128 * 6.283 + x * .1) * 2, g = hash(mod(x + k, 64) | 0, (y / 23) | 0, seed), l = mod(x + k, 16); let v = 3 + (g > .72 ? .9 : g < .2 ? -.9 : 0); if (l < 1) v = 1.2; else if (l < 3) v += .8; if (Math.hypot((mod(x, 32) - 15) * 1.6, mod(y, 128) - 60 - (x > 32 ? 30 : 0)) < 5 && Math.hypot((mod(x, 32) - 15) * 1.6, mod(y, 128) - 60 - (x > 32 ? 30 : 0)) > 3) v = 1.4; return pickR(R, v); });
+// 蕈傘的皮：淡淡的放射紋和斑點（顏色由頂點染）
+export const capSkinPx = () => new Px(64, 64, true).each((x, y) => { const v = noise(x, y, 8, 8, 3) * .6 + noise(x, y, 16, 4, 9) * .4; return pickR(ramp('#9a94a8', '#bdb8c8', '#dcd8e2', '#f4f2f8', '#ffffff'), 1 + v * 3); });

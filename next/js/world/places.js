@@ -23,6 +23,17 @@ import { paintGround } from './place-land.js';
 import { backdrop, motes, shafts, flutter, birds } from './place-air.js';
 import { THEMES } from './themes.js';
 import { boardFront, stageFrame, folk } from './place-front.js';
+import * as FOREST from './place-forest.js';
+
+// 每個地點自己的一塊地（themes.js 的 place 指名用哪一個；沒寫的用新手村的地形）。一個地點的檔案可以給：
+//   SPOTS        19 格的 [x, z, 高度]（必要）
+//   land(K, world, T, { path, title }) → { G, h(x,z) 走路的高度 }（必要）
+//   paint(G)     畫地面大圖（沒有就用 place-land.js 的 paintGround）
+//   marks        { 舞台: { pos:[x,y,z], cam:{…只寫不一樣的}, mood, spot, roof } }，商店會自動加上去
+//   bounds、boardCam、titlePath   鏡頭
+//   front(F, K, T)  走棋盤時靠鏡頭那側的前景；frame(F, i, T)  事件舞台左右兩邊的前景（i：0 左 1 右）；view(F)  貼在鏡頭四周的前景（只在走棋盤時）
+//   butterflies  蝴蝶的位置
+const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST };
 
 const TYPES = ['start', 'event', 'lucky', 'shop', 'goal'];
 const slabAtlas = () => { const p = new Px(256, 64); TYPES.forEach((t, i) => p.blit(C.slabPx(t), i * 48 + 2, 10)); return p.bleed(); };
@@ -30,36 +41,37 @@ const typeOf = sq => (sq.type === 'event' && sq.lucky ? 'lucky' : TYPES.includes
 
 export function buildPlace(world, { locId = 'village', path = [], seed = 1, title = false }) {
   void seed; const T = THEMES[locId] || THEMES.village, group = new THREE.Group(); group.name = `place:${locId}`;
-  const K = new Kit(world);
+  const PL = (!title && PLACES[T.place]) || VILLAGE, K = new Kit(world);
   Object.assign(K.defs, { ground: [null, 1, 1, { noCast: 1 }], grassT: [() => px(`g:${T.key}`, () => grassPx(T.grass)), 8, 8, { noCast: 1 }, `grassT:${T.key}`], water: [null, 1, 1, { water: T.water || 'water', wide: 3.1 }], falls: [null, 1, 1, { water: T.water || 'water', fall: true, wide: 2.6 }], slab: [slabAtlas, 1, 1, { clip: 1 }] });
   if (T.grass !== RAMP.grass) { K.tk = T.key; K.tg = T.grass; K.defs.fringe = [() => C.fringePx(T.grass), 4, .5, { clip: 1, dbl: 1 }, `fringe:${T.key}`]; }
   for (const c of ['cloth1', 'cloth2', 'cloth3', 'white', 'navy', 'red']) K.defs[c + 'W'] = waveDef(c);
   // ---------- 格子：石板、立體圖示 ----------
-  const sq = path.map((_, i) => { const s = SPOTS[Math.min(SPOTS.length - 1, i)]; return { x: s[0], y: s[2] + .1, z: s[1] }; });
+  const sq = path.map((_, i) => { const s = PL.SPOTS[Math.min(PL.SPOTS.length - 1, i)]; return { x: s[0], y: s[2] + .1, z: s[1] }; });
   path.forEach((q, i) => { const s = sq[i], u = TYPES.indexOf(typeOf(q)), r = .6875; K.cyl('slate', s.x, s.y - .16, s.z, .78, .745, .155, { seg: 8, ry: Math.PI / 8, tint: 1.05 }); K.quad('slab', [s.x - r, s.y, s.z + r], [s.x + r, s.y, s.z + r], [s.x + r, s.y, s.z - r], [s.x - r, s.y, s.z - r], { uv: [(u * 48 + 2) / 256, 10 / 64, (u * 48 + 46) / 256, 10 / 64, (u * 48 + 46) / 256, 54 / 64, (u * 48 + 2) / 256, 54 / 64] }); });
-  const land = town(K, world, T, { path, title });
-  const gkey = `ground:${T.key}:${path.length ? 1 : 0}`; K.defs.ground[3].tex = texOf(gkey, () => paintGround(land.G), { repeat: false, aniso: 8 }); 
+  const land = PL.land(K, world, T, { path, title });
+  const gkey = `ground:${T.key}:${path.length ? 1 : 0}`; K.defs.ground[3].tex = texOf(gkey, () => (PL.paint || paintGround)(land.G), { repeat: false, aniso: 8 }); 
   if (path.length) startFlag(K, sq[0]);
   K.build(group); const sky = backdrop(K, group, T);
   for (const m of T.motes || []) group.add(motes(K, world, m)); const sh = shafts(K, K.shafts.length ? K.shafts : [[0, -50, 0, 1, 1]]); group.add(sh);
-  if (!T.noButterfly) group.add(flutter(K, [[-13, .9, 4.4], [-3.4, 1, 4.6], [2.4, 1, 5.2], [11, 2.2, 3], [18, 2.2, 2.6], [28, 2.2, 2.5], [-19, 1, 3.4]])); if (!T.noBirds) group.add(birds(K));
+  if (!T.noButterfly) group.add(flutter(K, PL.butterflies || [[-13, .9, 4.4], [-3.4, 1, 4.6], [2.4, 1, 5.2], [11, 2.2, 3], [18, 2.2, 2.6], [28, 2.2, 2.5], [-19, 1, 3.4]])); if (!T.noBirds) group.add(birds(K));
   // 商店另外一組，鏡頭過去才顯示
   const shopG = new THREE.Group(), KS = new Kit(world); Object.assign(KS.defs, K.defs); KS.uT = K.uT; KS.uLamp = K.uLamp; const shop = shopSet(KS, T); KS.build(shopG); const shS = shafts(KS, KS.shafts); shS.userData.a.value = .3; shopG.add(shS); shopG.visible = false;
   // 圖示
   const icons = new THREE.Group(), geoI = new THREE.PlaneGeometry(1.16, 1.24), matI = {}, own = [geoI]; const iconMat = (k, tex) => (matI[k] ||= (() => { const m = new THREE.MeshBasicMaterial({ map: tex || texOf(`icon:${k}`, () => C.iconPx(k), { repeat: false }), alphaTest: .5 }); m.color.setScalar(1.12); own.push(m); return m; })());
   const iconOf = path.map((q, i) => { const t = typeOf(q); if (t === 'start' || t === 'goal') return null; const m = new THREE.Mesh(geoI, iconMat(t)); m.position.set(sq[i].x, sq[i].y + .86, sq[i].z - .56); m.userData = { i, y: sq[i].y + .86, ph: i * .9, t }; icons.add(m); return m; });
   // 前景：走棋盤和事件舞台各一組，只畫用得到的那組
-  const bf = title ? null : boardFront(world, K, T, { L1 }), sf = title ? null : stageFrame(world, K, T), fk = !title && T.key === 'village' ? folk(world, group) : null; if (bf) { group.add(bf.g, sf.g); sf.g.visible = false; }
+  const bf = title ? null : boardFront(world, K, T, { L1, PL }), sf = title ? null : stageFrame(world, K, T, PL), fk = !title && T.key === 'village' ? folk(world, group) : null; if (bf) { group.add(bf.g, sf.g); sf.g.visible = false; }
   group.add(icons); const root = new THREE.Group(); root.add(group, shopG); world.scene.add(root);
   world.theme = T.look || null; world.setMood(null, { instant: true }); world.setLampSpots([...K.lamps, ...KS.lamps]);
 
   let earKey = '', boardOn = true, atMark = null;
   const cam = (o = {}) => ({ dist: 21.8, pitch: .2, yaw: 0, fov: 26, y: 1.75, foc: 3.4, fof: 4.4, fr: 11, dof: 1.2, ...o }), mark = (x, y, z, o = {}, x2 = {}) => ({ pos: [x, y, z], cam: cam(o), w: 7, ...x2 });
   const marks = { plaza: mark(-.6, 0, 1.6, {}, { mood: 'plaza' }), barn: mark(-29.4, 0, .6, { pitch: .185 }, { mood: 'barn' }), well: mark(4.3, 0, .8, {}, { mood: 'well', spot: [2.8, .85, -1.9] }), stall: mark(1.2, 0, .85), field: mark(-17.2, 0, 1.5), battle: mark(30.2, L1, .4, { pitch: .19, foc: 3.2, fof: 3.4, fr: 8.5, dof: 1.3 }, { mood: 'battle', roof: [[-2.5, 2.9, -5], [.3, 3.1, -5.6], [2.8, 2.8, -5.1], [-.9, 2.6, -4.8]] }), shop: mark(SHOP_X, 0, .4, { dist: 21, pitch: .13, y: 1.95, foc: 3.6, fof: 8, fr: 14, dof: .9 }, { mood: 'shop', cut: true, keeper: shop.keeper }) };
+  if (PL.marks) { for (const k in PL.marks) { const m = PL.marks[k]; marks[k] = { w: 7, ...m, cam: cam(m.cam) }; } }
   Object.assign(marks, T.marks || {});
   const place = {
     occupied: new Set(), // 有人站著的格子：立體圖示先收起來，不會從小人背後露出一半（棋盤每格更新）
-    group: root, squares: sq, bounds: { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: { dist: 31, pitch: .47, yaw: 0, fov: 26, foc: 4.6, fof: 7, fr: 13, dof: 1.15 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
+    group: root, squares: sq, bounds: PL.bounds || { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: PL.boardCam || { dist: 31, pitch: .47, yaw: 0, fov: 26, foc: 4.6, fof: 7, fr: 13, dof: 1.15 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
     paintSquares(ear, evOf) {
       const key = `${ear}|${!!world.iconTexture}`; if (key === earKey) return; earKey = key;
       path.forEach((q, i) => { const m = iconOf[i]; if (!m || q.type !== 'event') return; let mat = iconMat(m.userData.t); if (ear) { const ev = evOf?.(q), t = world.iconTexture?.(ev?.id || q.ev, ev); if (t) mat = iconMat(`ev:${q.ev}:${m.userData.t}`, badge(t, m.userData.t)); else mat = q.lucky ? mat : iconMat('mark'); } m.material = mat; m.scale.setScalar(ear ? 1.12 : 1); });
@@ -68,8 +80,8 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
     setBoardVisible(on) { boardOn = on; icons.visible = on; if (bf) bf.g.visible = on; if (fk) fk.g.visible = on; },
     titleSpot: { pos: [-15.5, 0, 1.7], cam: { x: -15.5, y: 1.15, z: 1.7, dist: 9.6, pitch: .1, yaw: 0, fov: 27, foc: 3, dof: 1 } },
     // 田野和風車 → 瀑布 → 旅店廣場 → 教堂 → 大門外的遠山城堡 → 拉遠看整個村子
-    titlePath: [{ x: -15.2, y: 4.1, z: -3, dist: 23, pitch: .075, yaw: .1, fov: 29, foc: 7, dof: 1 }, { x: -7.4, y: 3.3, z: -3.6, dist: 18, pitch: .1, yaw: .03, fov: 28, foc: 6, dof: 1 }, { x: 1.4, y: 3.5, z: -2.6, dist: 19, pitch: .11, yaw: -.1, fov: 28, foc: 6, dof: 1 }, { x: 10.6, y: 4.1, z: -2.6, dist: 21, pitch: .1, yaw: -.12, fov: 28, foc: 7, dof: 1 }, { x: 19, y: 4.4, z: -3, dist: 20, pitch: .07, yaw: .02, fov: 28, foc: 7, dof: 1 }, { x: 4, y: 4.8, z: -5, dist: 31, pitch: .13, yaw: .08, fov: 28, foc: 11, dof: 1 }],
-    dispose() { off(); world.stageSpot = null; root.removeFromParent(); K.dispose(); KS.dispose(); fk?.dispose(); if (bf) [bf.F, ...sf.F].forEach(f => f.dispose()); if (T.key !== 'village' || title) dropTex(gkey); own.forEach(o => o.dispose()); if (world.place === place) world.place = null; },
+    titlePath: PL.titlePath || [{ x: -15.2, y: 4.1, z: -3, dist: 23, pitch: .075, yaw: .1, fov: 29, foc: 7, dof: 1 }, { x: -7.4, y: 3.3, z: -3.6, dist: 18, pitch: .1, yaw: .03, fov: 28, foc: 6, dof: 1 }, { x: 1.4, y: 3.5, z: -2.6, dist: 19, pitch: .11, yaw: -.1, fov: 28, foc: 6, dof: 1 }, { x: 10.6, y: 4.1, z: -2.6, dist: 21, pitch: .1, yaw: -.12, fov: 28, foc: 7, dof: 1 }, { x: 19, y: 4.4, z: -3, dist: 20, pitch: .07, yaw: .02, fov: 28, foc: 7, dof: 1 }, { x: 4, y: 4.8, z: -5, dist: 31, pitch: .13, yaw: .08, fov: 28, foc: 11, dof: 1 }],
+    dispose() { off(); world.stageSpot = null; root.removeFromParent(); K.dispose(); KS.dispose(); fk?.dispose(); bf?.off?.(); if (bf) [bf.F, ...sf.F].forEach(f => f.dispose()); if (T.key !== 'village' || title) dropTex(gkey); own.forEach(o => o.dispose()); if (world.place === place) world.place = null; },
   };
   const tufts = K.tufts, tone = new THREE.Color();
   const off = world.addTicker((dt, t) => {
@@ -78,7 +90,7 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
     for (const m of icons.children) { m.visible = !place.occupied.has(m.userData.i); m.position.y = m.userData.y + Math.round(Math.sin(t * 2 + m.userData.ph) * 2) / 32; m.rotation.y = world.cam.yaw; }
     const L = world.look, b = Math.min(1, .16 + L.sunI * .24); tone.setRGB(b * (.8 + L.sun[0] * .2), b * (.8 + L.sun[1] * .2), b * (.8 + L.sun[2] * .2)); sky.tone.copy(tone); { const hs = L.hazeSun, hc = L.hazeC; sky.hz.setRGB(hc[0] * .5 + hs[0] * .5, hc[1] * .5 + hs[1] * .5, hc[2] * .5 + hs[2] * .5); } if (K.smokeMat) K.smokeMat.color.copy(tone);
     sh.userData.a.value = (T.shaft ?? .17) * Math.min(1.4, L.sunI / 3) * (world.Q?.shafts === false ? 0 : 1); sh.userData.c.value.setRGB(L.sun[0], L.sun[1], L.sun[2]);
-    fk?.tick(dt); if (sf) { const m = !boardOn && atMark && !marks[atMark].cut ? marks[atMark] : null; sf.g.visible = !!m; if (m) sf.place(m, world); world.stageSpot = m ? [m.pos[0], m.pos[2], 9.5] : null; }
+    fk?.tick(dt); if (bf?.follow) { bf.follow(world); bf.show(boardOn && !inShop); } if (sf) { const m = !boardOn && atMark && !marks[atMark].cut ? marks[atMark] : null; sf.g.visible = !!m; if (m) sf.place(m, world); world.stageSpot = m ? [m.pos[0], m.pos[2], 9.5] : null; }
     // 舞台的燈光：鏡頭要看的地方是哪個舞台，就換那個舞台的氣氛
     if (!title && !boardOn) { const g = world.camGoal; let near = null; for (const k in marks) { const p = marks[k].pos; if (Math.hypot(p[0] - g.x, p[2] - g.z) < 2.2) near = k; } if (near && near !== atMark) { atMark = near; const far = marks[near].cut; world.setMood(marks[near].mood || null, { instant: !!far }); } } else if (atMark) { const far = marks[atMark].cut; atMark = null; world.setMood(null, { instant: !!far }); }
   });
