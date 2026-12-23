@@ -1,6 +1,8 @@
 // 村民的長相：每個人一段。身材看 story-folk.js 的 BODY（關節位置），頭的零件用頭座標（臉中間 0,0、下巴約 190）。
 // 注意：這個檔案和 story-folk.js 互相引用，所以 tone() 這些只能在每個人的函式裡面呼叫。
 import { tone, mix } from './story-folk.js';
+import { MORE as B } from './story-folk-b.js';
+import { MORE as C } from './story-folk-c.js';
 const HAIRW = { m: '#dcd9e0', l: '#fbf7f0', d: '#a9a5bb', x: '#7f7b98', k: '#5b4a58' };
 
 // ---------- 村長：禿頭、白鬍子、駝背，眼神有點飄 ----------
@@ -118,6 +120,8 @@ function granny() {
       b.ln(['44,-128 10,-170 -40,-220', '20,-114 -40,-150 -90,-200', '-40,-80 -100,-120 -140,-160', '-96,-46 -150,-90 -180,-110', '-126,0 -170,-20 -196,-30', '70,-116 90,-170 80,-226', '110,-92 146,-130 150,-184', '146,-46 176,-76 188,-106'], 3, W.x, { alpha: .9 });
       b.shape('-140,60 -150,96 -138,112! -128,92 -128,70', W.m, { ink: 3, inkC: W.k }); }],
     torso: [['torso', [306, 750, 712, 1140], torso], ['shawl', [318, 740, 716, 1030], shawl]], skirt: [['skirt', [254, 1060, 776, 1480], skirt], ['apron', [334, 1036, 694, 1410], apron]], over: ['shoulder', [306, 756, 456, 926], shoulder],
+    // 端餅乾的事件（高興、遞東西）裡場景會放一大盤餅乾，籃子就收起來，之後也不再拿出來
+    after: ({ f, anim, actor }) => { if (actor && (anim === 'happy' || anim === 'give')) actor.plate = true; f.plate = !!actor?.plate; }, hide: (h, f) => { if (f.plate) h.held = 1; },
     held: { side: 'L', at: 'el', box: [-104, -50, 104, 204], draw: basket, tilt: 0 },
     cloth: { parts: ['skirt', 'apron'], y0: 1080, y1: 1462, cx: 515, sit: .42 }, spring: { held: { w: 9, z: .16, g: 0, v: .00016, max: .4, wind: .02 } },
   };
@@ -193,4 +197,4 @@ function kid1() {
   };
 }
 
-export const PEOPLE = { elder, granny, villager1, kid1 };
+export const PEOPLE = { elder, granny, villager1, kid1, ...B, ...C };

@@ -72,6 +72,8 @@ const MOUTH = {
   grin: ({ q = 1, gap }) => b => { b.shape(P2([[-30 * q, -7, 1], [-8, -2], [12, -3], [33 * q, -13, 1], [28 * q, 8], [12, 21], [-8, 21], [-24 * q, 9]]), RED, { ink: 3.6, inkC: '#6b2c20' }).sh(P2([[-31 * q, -10], [-8, -3], [12, -4], [34 * q, -15], [30 * q, 1], [12, 7], [-8, 7], [-28 * q, 1]]), TEETH, 1, 0); if (gap) b.sh('2,-5 14,-6 13,9 3,9', '#7a2a28', 1, 0); b.sh(P2([[-14, 18], [0, 12], [16, 14], [12, 24], [-8, 24]]), TON, 1, 0); },
   open: ({ q = 1, gap }) => b => { b.shape(P2([[-24 * q, -6, 1], [-6, -2], [10, -3], [26 * q, -11, 1], [24 * q, 10], [10, 24], [-8, 24], [-19 * q, 12]]), RED, { ink: 3.6, inkC: '#6b2c20' }).sh(P2([[-12, 20], [2, 10], [18, 12], [12, 28], [-8, 28]]), TON, 1, 0).sh(P2([[-25 * q, -9], [-6, -3], [10, -4], [27 * q, -13], [22 * q, -1], [10, 4], [-6, 4], [-20 * q, 0]]), TEETH, 1, 0); if (gap) b.sh('0,-5 11,-6 10,6 1,6', '#7a2a28', 1, 0); },
   shout: ({ q = 1 }) => b => { b.shape(P2([[-22 * q, 2], [-14 * q, -16], [4, -20], [21 * q, -14], [26 * q, 6], [18 * q, 27], [2, 33], [-15 * q, 25]]), RED, { ink: 4, inkC: '#6b2c20' }).sh(P2([[-15, 24], [0, 12], [18, 13], [20, 28], [2, 36]]), TON, 1, 0).sh(P2([[-16 * q, -17], [4, -21], [22 * q, -15], [20 * q, -7], [4, -11], [-14 * q, -7]]), TEETH, 1, 0); },
+  // 咬牙用力（mouth.grit 才畫）
+  grit: ({ q = 1 }) => b => { b.shape(P2([[-30 * q, 2], [-22 * q, -12], [4, -15], [28 * q, -14], [35 * q, 0], [28 * q, 17], [4, 20], [-22 * q, 17]]), TEETH, { ink: 4.6, inkC: '#6b2c20' }).sh(P2([[-32 * q, 8], [4, 10], [36 * q, 6], [30 * q, 22], [-26 * q, 22]]), '#dcbfa6', .7, 0).ln([P2([[-29 * q, 2], [4, 3], [33 * q, 1]]), ...[-15, 1, 17].map(x => P2([[x * q, -14], [x * q + 1, 18]]))], 3, '#9a5a44', { taper: 0 }); },
   hurt: ({ q = 1 }) => b => { b.ln(P2([[-24 * q, 6], [-15 * q, -3], [-6 * q, 6], [4 * q, -3], [13 * q, 5], [24 * q, -4]]), 5.6, '#8a3f28', { free: true, taper: 0 }); },
   faint: ({ q = 1 }) => b => { b.shape(P2([[-13 * q, 0], [0, -8], [14 * q, -1], [12 * q, 14], [0, 19], [-11 * q, 13]]), RED, { ink: 3.4, inkC: '#6b2c20' }); },
 };
@@ -141,10 +143,12 @@ export function make(id) {
   // 遠的那隻手腳借用近的那隻的圖
   const twin = (name, use, dx, dy) => { const src = parts.find(p => p.name === use) || { box: [0, 0, 0, 0] }; parts.push({ name, use, box: src.box, dx, dy, tint: 0 }); }, late = [], dX = B.shR[0] - B.shL[0], dY = B.shR[1] - B.shL[1], gX = B.legR[0] - B.legL[0], gY = B.legR[1] - B.legL[1];
   late.push(['armR', 'armL', dX, dY]); parts.push({ name: 'armR' }); const mark = n => parts.push({ name: n });
-  mark('legR'); mark('footR'); add('legL', shift(legBox(leg), ...B.legL), moved(legDraw(leg, S), ...B.legL)); const an = [B.legL[0], B.legL[1] + B.t + B.s], fz = P.foot.z || 1; add('footL', shift(footBox(B.fh, fz), ...an), moved(FOOT[P.foot.kind](P.foot.c || S, 1500 - an[1], fz), ...an));
-  late.push(['legR', 'legL', gX, gY], ['footR', 'footL', gX, 0]);
+  // P.farLeg／P.farFoot（布的顏色）：遠的那隻腳自己畫一張，暗一點、補丁不一樣，才不會像影印的
+  const anR = [B.legR[0], B.legR[1] + B.t + B.s]; if (P.farLeg) add('legR', shift(legBox(leg), ...B.legR), moved(legDraw({ ...leg, paint: null, c: P.farLeg, ...P.farLegO }, S), ...B.legR)); else mark('legR'); if (P.farFoot) add('footR', shift(footBox(B.fh, P.foot.z || 1), ...anR), moved(FOOT[P.foot.kind](P.farFoot, 1500 - anR[1], P.foot.z || 1), ...anR)); else mark('footR');
+  add('legL', shift(legBox(leg), ...B.legL), moved(legDraw(leg, S), ...B.legL)); const an = [B.legL[0], B.legL[1] + B.t + B.s], fz = P.foot.z || 1; add('footL', shift(footBox(B.fh, fz), ...an), moved(FOOT[P.foot.kind](P.foot.c || S, 1500 - an[1], fz), ...an));
+  if (!P.farLeg) late.push(['legR', 'legL', gX, gY]); if (!P.farFoot) late.push(['footR', 'footL', gX, 0]);
   paint('torso'); paint('skirt'); mark('legF'); mark('footF'); late.push(['legF', 'legL', 0, 0], ['footF', 'footL', 0, 0]); paint('front');
-  const wL = [B.shL[0], B.shL[1] + T], wR = [B.shR[0], B.shR[1] + T], hands = ['rest', 'fist', 'point', 'open'];
+  const wL = [B.shL[0], B.shL[1] + T], wR = [B.shR[0], B.shR[1] + T], hands = ['rest', 'fist', 'point', 'open'], hk = P.handK || 1;
   if (P.held?.side === 'R') { const [x0, y0, x1, y1] = P.held.box; add('held', [wR[0] + x0, wR[1] + 34 + y0, wR[0] + x1, wR[1] + 34 + y1], moved(P.held.draw, wR[0], wR[1] + 34)); }
   for (const h of hands) { mark('hR' + h); late.push(['hR' + h, 'hL' + h, wR[0] - wL[0], wR[1] - wL[1]]); }
   // ---- 頭 ----
@@ -155,13 +159,13 @@ export function make(id) {
   const E = F.eyes, near = { ...E, ...E.n }, far = { ...E, ...E.f }, EE = [near, far], eb = e => [e.x - e.w * 1.5 - 6, e.y - e.h * 1.75 - 6, e.x + e.w * 1.5 + 6, e.y + e.h * 1.3 + 8];
   for (const [n, e, o] of [['L', near, -1], ['R', far, 1]]) { H('ew' + n, eb(e), moved(eyeWhite(e, o), e.x, e.y), 1.4); H('ei' + n, [e.x - e.rx - 4, e.y - e.ry - 4, e.x + e.rx + 4, e.y + e.ry + 4], moved(eyeIris(e), e.x, e.y + (e.iy || 0)), 1.4); H('et' + n, eb(e), moved(eyeTop(e, o, S), e.x, e.y), 1.4); H('es' + n, eb(e), moved(eyeFar(e, o, S), e.x, e.y), .8); }
   const x0 = near.x - near.w * 1.4 - 8, x1 = far.x + far.w * 1.4 + 8, y0 = Math.min(near.y - near.h, far.y - far.h) - 8, y1 = Math.max(near.y + near.h, far.y + far.h) + 14; for (const [n, f] of [['eShut', eyeShut], ['eHappy', eyeHappy], ['eHurt', eyeHurt], ['eDizzy', eyeDizzy]]) H(n, [x0, y0, x1, y1], f(EE), 1.1);
-  const m = F.mouth, mb = 34 * (m.q || 1) + 8; for (const n in MOUTH) { if (n === 'grin' && m.rest !== 'grin') continue; H('m' + n, [m.x - mb, m.y - 28, m.x + mb, m.y + 40], moved(MOUTH[n](m), m.x, m.y), 1.3); }
+  const m = F.mouth, mb = 34 * (m.q || 1) + 8; for (const n in MOUTH) { if ((n === 'grin' && m.rest !== 'grin') || (n === 'grit' && !m.grit)) continue; H('m' + n, [m.x - mb, m.y - 28, m.x + mb, m.y + 40], moved(MOUTH[n](m), m.x, m.y), 1.3); }
   if (F.over) H(...F.over);
   const br = F.brow, bb = br.w * 1.6 + 6; H('brL', [near.x + (br.dx || 0) - bb, near.y + br.y - 22, near.x + (br.dx || 0) + bb, near.y + br.y + 28], moved(BROW[br.kind](br.c, br.w, -1), near.x + (br.dx || 0), near.y + br.y), 1.2); H('brR', [far.x - bb, far.y + br.y - 22, far.x + bb, far.y + br.y + 28], moved(BROW[br.kind](br.c, br.w * (br.fk || .8), 1), far.x, far.y + br.y), 1.2);
   paint('hairF'); paint('headTop'); const sw = F.sweat || [150, -110]; H('sweat', [sw[0] - 20, sw[1] - 30, sw[0] + 20, sw[1] + 24], moved(sweat, ...sw));
   // ---- 近的手 ----
   paint('chest'); if (P.held?.side === 'L') { const q = P.held.at === 'el' ? [B.shL[0], B.shL[1] + B.u + B.f * .45] : [wL[0], wL[1] + 34], [a0, b0, a1, b1] = P.held.box; add('held', [q[0] + a0, q[1] + b0, q[0] + a1, q[1] + b1], moved(P.held.draw, ...q)); P.held.p = q; }
-  add('armL', shift(ab, ...B.shL), moved(armDraw(arm, S), ...B.shL)); for (const h of hands) add('hL' + h, [wL[0] - 48, wL[1] - 18, wL[0] + 70, wL[1] + 98], moved(b => { HAND[h](S)(b); b.b.clearRect(-20, -22, 40, 18); if (arm.cut) { b.cur = null; b.dot(0, -9, 21, S.m, { ry: 11, free: true }); } }, ...wL), .95); // 手腕的線擦掉，跟手臂連在一起
+  add('armL', shift(ab, ...B.shL), moved((arm.draw || armDraw)(arm, S), ...B.shL)); for (const h of hands) add('hL' + h, [wL[0] - 48 * hk, wL[1] - 18 * hk, wL[0] + 70 * hk, wL[1] + 98 * hk], moved(b => { HAND[h](P.glove || S)(b); b.b.clearRect(-20, -22, 40, 18); if (arm.cut) { b.cur = null; b.dot(0, -9, 21, (P.glove || S).m, { ry: 11, free: true }); } }, ...wL, hk), .95); // 手腕的線擦掉，跟手臂連在一起
   paint('over');
   for (const [n, use, dx, dy] of late) { const i = parts.findIndex(p => p.name === n), src = parts.find(p => p.name === use); parts[i] = { name: n, use, box: src.box, dx, dy, tint: 0 }; }
 
@@ -190,7 +194,7 @@ const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[
 
 // ---------- 動作（所有人共用） ----------
 // 角度：0 是垂下來，負的往前（右）抬，正的往後（左）抬。P.rest = { L:[肩,肘,腕], R:[…] } 是這個人平常的手勢；P.style 是個性（老人步子小、小孩跳得高）
-const mkPose = (P, B) => function pose(p, f, { anim, u, t, clock, small, blink }) {
+const mkPose = (P, B) => function pose(p, f, { anim, u, t, clock, small, blink, actor }) {
   const st = { step: 1, bob: 1, zip: 1, lean: 0, ...P.style }, br = Math.sin(clock * 2.1 * st.zip), R = P.rest, w = (n, v) => { p[n] = (p[n] || 0) + v; };
   Object.assign(p, { 'torso.sy': 1 + br * .007, 'torso.r': st.lean, 'head.y': -br * 2, 'head.r': Math.sin(clock * 1.05) * .014 - st.lean * .6, wave: .5, wph: clock * 1.6 });
   const arm = (s, sh, el, ha = 0, k = 1) => { const q = R[s], n = ['sh', 'el', 'ha'], v = [sh, el, ha]; n.forEach((a, i) => { p[a + s + '.r'] = L(p[a + s + '.r'] ?? q[i] ?? 0, v[i], k); }); };
@@ -244,13 +248,13 @@ const mkPose = (P, B) => function pose(p, f, { anim, u, t, clock, small, blink }
   for (const s of ['L', 'R']) { const [a, k, ft] = G[s]; p['leg' + s + '.r'] = a; p['kn' + s + '.r'] = k; const flat = -(a + k), lifted = cl((dy - (full - low(s))) / -40, 0, 1); p['ft' + s + '.r'] = ft != null ? flat + ft : flat * (1 - .62 * lifted); }
   // 手上的東西不跟著手轉：拐杖、籃子保持直立，tilt 是要歪多少；up：往上拿的東西（木劍），平常的角度是 held.tilt
   if (P.held) { const s = P.held.side, sum = (p['torso.r'] || 0) + (p['hip.r'] || 0) + p['sh' + s + '.r'] + p['el' + s + '.r'] + (P.held.at === 'el' ? 0 : p['ha' + s + '.r']); p['held.r'] = -sum + (P.held.up && !held ? P.held.tilt + tilt * .4 : tilt); }
-  P.after?.({ p, f, w, anim, clock, t, u });
+  P.after?.({ p, f, w, anim, clock, t, u, actor, B, P });
   p['lookL.x'] = look[0]; p['lookR.x'] = look[0] * .8; p['lookL.y'] = p['lookR.y'] = look[1];
   w('browL.y', f.brow); w('browR.y', f.brow); w('browL.r', f.browA); w('browR.r', -f.browA);
 };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const mkShow = (P, has) => f => {
-  const h = {}, on = n => { h[n] = 0; }; for (const n of has) if (/^(e[wits][LR]|e[SHD][a-z]+|m(smile|grin|open|shout|hurt|faint)|h[LR](rest|fist|point|open)|sweat|legF|footF)$/.test(n)) h[n] = 1;
+  const h = {}, on = n => { h[n] = 0; }; for (const n of has) if (/^(e[wits][LR]|e[SHD][a-z]+|m(smile|grin|grit|open|shout|hurt|faint)|h[LR](rest|fist|point|open)|sweat|legF|footF)$/.test(n)) h[n] = 1;
   if (f.eyes === 'open') for (const s of ['L', 'R']) { if (f.wide) { on('ew' + s); on('ei' + s); } else if (f.far) on('es' + s); else { on('ew' + s); on('ei' + s); on('et' + s); } } else on('e' + cap(f.eyes));
   on('m' + (has.has('m' + f.mouth) ? f.mouth : 'smile')); on('hL' + f.hL); on('hR' + f.hR); if (f.sweat) on('sweat');
   // 坐下時近的那隻腳畫在身體前面；穿長袍的人把腿收進袍子裡

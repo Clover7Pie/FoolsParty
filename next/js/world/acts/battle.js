@@ -93,7 +93,7 @@ const LOSE = {
     const ends = [], hitOne = h => { left = left.filter(q => q !== h); const i = hs.indexOf(h), q = tops?.[i % tops.length] || pile(S, i, hs.length); S.stop(.05); S.shake(.28); S.sfx('heavy'); if (bad) coinsPop(S, at(h.a, 1), 7, { vx: -2 });
       ends.push(launch(S, h, q.x, q.z, { hgt: 2.9, d: .95 + i * .08, spin: -2, y: q.y || 0 }).then(() => { h.a.rot = 0; if (tops) { h.a.play('prone'); h.a.noShadow = true; S.fx.burst(at(h.a), 'leaf', 14); S.loop((dt, t) => { h.a.hop = Math.sin(t * 2.2 + i) * .04; }); } h.dz = S.dizzy(h.a); })); };
     const off = S.loop(() => { const x = f[0].root.position.x; for (const h of left.slice()) if (x < h.a.root.position.x + .75) hitOne(h); });
-    if (bad) { const w = S.prop('wallet', 0, 0, 0); w.noShadow = true; S.carry(f[0], w, { up: -.62, dx: -.55 }); }
+    if (bad) { const w = S.prop('wallet', 0, 0, 0); w.noShadow = true; S.carry(f[0], w, f[0].story ? { up: -f[0].height * .58, dx: -f[0].width * .36 } : { up: -.62, dx: -.55 }); }
     await run; off(); left.slice().forEach(hitOne); await Promise.all(ends);
     { // 得意地跑回來（大失敗時亮一下錢包）
       const a = f[0]; a.root.position.set(S.offX(-5.6), 0, .55); a.face('right'); await S.go(a, 2.4, .4, { v: 14, end: null }); a.face('left').play('attack', { loop: false }); S.hop(a, .22, .2, 3); S.fx.burst(at(a, 1.2), 'note', 3); S.cam(tops ? RC : {}, 3); }
