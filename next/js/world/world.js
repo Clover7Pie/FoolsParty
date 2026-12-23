@@ -41,7 +41,7 @@ const DAP = { a: { value: { x: 0, y: .6, z: 1, w: 0 } }, b: { value: { x: -.68, 
     vec4 pxTex( sampler2D m, vec2 uv ){ vec2 ts = vec2( textureSize( m, 0 ) ), p = uv * ts, fw = clamp( fwidth( p ), 1e-4, 1e3 ), s = floor( p + .5 ); p = s + clamp( ( p - s ) / fw, -.5, .5 );
       vec4 c = textureGrad( m, p / ts, dFdx( uv ), dFdy( uv ) );
       #ifdef USE_ALPHATEST
-        c.a *= 1. + max( 0., log2( max( fw.x, fw.y ) ) ) * .3; // 縮小時葉子、草不會越遠越禿
+        c.a = min( 1., c.a * ( 1. + max( 0., log2( max( fw.x, fw.y ) ) ) * .3 ) ); // 縮小時葉子、草不會越遠越禿
       #endif
       return c; }
   #endif`;

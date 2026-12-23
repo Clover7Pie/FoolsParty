@@ -70,6 +70,20 @@ export const MOODS = {
   market_stall: { sun: '#ffe0c8', sunI: 2.5, sky: '#8e8af0', ground: '#7a4a50', skyI: 1.45, hazeC: '#33308c', hazeSun: '#c8688c', lamp: 1.9, bloom: .68, gain: [1.05, .99, .97] },
   // 死巷：只有一盞籠子燈，四周是冷的月光
   market_battle: { sun: '#a0b4ff', sunI: 2.6, sunDir: [-.42, .8, .42], sky: '#6a74d0', ground: '#4a3458', skyI: 1.3, hazeC: '#2a2766', hazeSun: '#6a5aa8', haze: .034, hazeNear: 18, skyLow: '#7a68b0', skySun: '#a8b0f0', lamp: 2.3, bloom: .74, lift: [.008, .010, .042], gain: [1.0, .99, 1.03] },
+  // ---------- 王都 ----------
+  // 噴水池廣場：最晴朗的上午，水花閃閃的
+  capital_plaza: { sun: '#fff8ea', sunI: 3.9, bloom: .46 },
+  // 稅務所的走廊：影子裡，只有金幣在發光
+  capital_stall: { sun: '#fff0d4', sunI: 3.3, sky: '#8cb0f4', skyI: 1.2, hazeC: '#8cb0dc', lamp: 1.7, gain: [1.02, 1, .98] },
+  // 大神殿：金色的光從上面照下來
+  capital_barn: { sun: '#ffeec4', sunI: 3.9, sunDir: [-.36, .86, .46], sky: '#a4b4fa', skyI: 1.25, hazeC: '#84b2f2', hazeSun: '#cfe0f8', skyTop: '#3a7cdc', skyMid: '#78b0f4', skyLow: '#b8dcff', lamp: 1.5, bloom: .6, gain: [1.03, 1, .97] },
+  // 運河碼頭：水的反光，偏藍綠、涼涼的
+  capital_well: { sun: '#fff8e4', sunI: 3.5, sky: '#86d0f4', skyI: 1.35, ground: '#5a98b0', hazeC: '#98d0ea', haze: .005, gain: [.98, 1.01, 1.03] },
+  // 比武場：旗子和草地，太陽最大
+  capital_field: { sun: '#fff0c4', sunI: 4.1, sky: '#94c4ff', ground: '#7c9a6c', hazeC: '#a4ccf0', sat: 1.2 },
+  // 後巷：高牆擋住太陽，藍紫的影子、一點點斜進來的光
+  capital_battle: { sun: '#ffe0b0', sunI: 2.5, sunDir: [-.5, .8, .3], sky: '#7488dc', ground: '#584a78', skyI: 1.35, hazeC: '#6076b4', hazeSun: '#c0b0d0', haze: .03, hazeNear: 18, skyTop: '#3a68b8', skyMid: '#7c9cd8', skyLow: '#e0d8ec', lamp: 1.9, bloom: .55, dap: .9, dapLo: .2, lift: [.006, .008, .034] },
+  // ---------- 王都完 ----------
   // 商店：室內，靠吊燈的暖光
   shop: { alone: true, sun: '#ffc890', sunI: 2.5, sunDir: [-.4, .62, .78], sky: '#b8a4bc', ground: '#5a3e4c', skyI: 1.0, haze: .0, hazeC: '#2a1a1a', hazeSun: '#2a1a1a', skyTop: '#140c10', skyMid: '#140c10', skyLow: '#140c10', skySun: '#000000', exp: 1, sat: 1.12, vig: 1, bloom: .5, lift: [.006, .004, .018], gain: [1.03, 1, .97], lamp: 1.7 },
 };

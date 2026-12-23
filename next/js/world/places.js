@@ -26,6 +26,7 @@ import { boardFront, stageFrame, folk } from './place-front.js';
 import * as FOREST from './place-forest.js';
 import * as VOLCANO from './place-volcano.js';
 import * as MARKET from './place-market.js';
+import * as CAPITAL from './place-capital.js';
 
 // 每個地點自己的一塊地（themes.js 的 place 指名用哪一個；沒寫的用新手村的地形）。一個地點的檔案可以給：
 //   SPOTS        19 格的 [x, z, 高度]（必要）
@@ -35,7 +36,7 @@ import * as MARKET from './place-market.js';
 //   bounds、boardCam、titlePath   鏡頭
 //   front(F, K, T)  走棋盤時靠鏡頭那側的前景；frame(F, i, T)  事件舞台左右兩邊的前景（i：0 左 1 右）；view(F)  貼在鏡頭四周的前景（只在走棋盤時）
 //   butterflies  蝴蝶的位置；FOLK  走棋盤時在旁邊走來走去的人（格式看 place-front.js）
-const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET };
+const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET, capital: CAPITAL };
 
 const TYPES = ['start', 'event', 'lucky', 'shop', 'goal'];
 const slabAtlas = () => { const p = new Px(256, 64); TYPES.forEach((t, i) => p.blit(C.slabPx(t), i * 48 + 2, 10)); return p.bleed(); };
