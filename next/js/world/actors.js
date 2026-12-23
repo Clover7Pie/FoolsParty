@@ -170,7 +170,7 @@ export class Actor {
 
 // 繪本風的角色（還在試做，預設關閉）：網址加 ?fig=story 或 localStorage「foolsparty.next.fig」設成 "story" 才會用
 let Story = null; const FIG = (() => { try { return new URLSearchParams(location.search).get('fig') || JSON.parse(localStorage.getItem('foolsparty.next.fig') || 'null'); } catch { return null; } })();
-if (FIG === 'story') { const m = await import('./story.js'); Story = { cls: m.storyActor(Actor), has: m.FIGS, preload: m.preloadStory }; Story.cls.time = stageTime; }
+if (FIG === 'story') { const [m, p, f] = await Promise.all([import('./story.js'), import('./story-props.js'), import('./story-props-face.js')]); Story = { cls: m.storyActor(Actor), has: m.FIGS, preload: l => Promise.all([m.preloadStory(l), l.includes('prop') && p.loadProps()]), prop: p.storyProp(Actor), face: f.storyFace }; Story.cls.time = stageTime; }
 const make = (world, id, o) => new (Story?.has[id] ? Story.cls : Actor)(world, id, o);
 
 export function makeHero(world, { job, color, alt }) { return make(world, heroSheet(job, alt), { color: color || '#c0504d' }); }
@@ -179,4 +179,6 @@ export function makeNpc(world, id) { return make(world, SHEETS[id] ? id : NPC[id
 const MON = { goblins: 'goblin1', thugs: 'thug1', pirates: 'pirate1', boss_str: 'boss', boss_int: 'boss', boss_agi: 'boss' };
 export function makeMonster(world, id) { return make(world, SHEETS[id] ? id : MON[id] || 'scout'); }
 // 道具：一張不動的圖（名字看 sprites/data.js 的 prop）
-export function makeProp(world, name) { const a = new Actor(world, 'prop', { still: true }); a.auto = false; a.anim = name; const f = a.sheet.a[name]?.[1]; if (f) { a.height = f[3] * U; a.width = f[2] * U; a.shadow.scale.set(Math.min(3.4, a.width * .95), 1, Math.max(.2, Math.min(.8, a.width * .4))); } a.key = ''; a.apply(); return a; }
+export function makeProp(world, name) { const a = new (Story?.prop || Actor)(world, 'prop', { still: true }); a.auto = false; a.anim = name; const f = a.sheet.a[name]?.[1]; if (f) { a.height = f[3] * U; a.width = f[2] * U; a.shadow.scale.set(Math.min(3.4, a.width * .95), 1, Math.max(.2, Math.min(.8, a.width * .4))); } a.key = ''; a.apply(); return a; }
+// 對話框的大頭：繪本風的那個人（沒有繪本版就回傳 null，talk.js 改用像素特寫）
+export const storyHead = id => (Story?.has[id] ? Story.face(id, Story.cls) : null);

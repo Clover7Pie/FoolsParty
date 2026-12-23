@@ -130,9 +130,10 @@ export const BODY = {
 };
 
 const memo = new Map();
-export function make(id) {
+// who：別的檔案寫的長相（story-goblin.js）；沒給就找村民
+export function make(id, who = PEOPLE[id]) {
   if (memo.has(id)) return memo.get(id);
-  const P = PEOPLE[id](), B = { ...BODY[P.body], ...P.joints }, S = typeof P.skin === 'string' ? SKINS[P.skin] : P.skin, [hx, hy] = B.head, hs = B.hs, F = P.face, parts = [];
+  const P = who(), B = { ...BODY[P.body], ...P.joints }, S = typeof P.skin === 'string' ? SKINS[P.skin] : P.skin, [hx, hy] = B.head, hs = B.hs, F = P.face, parts = [];
   const add = (name, box, draw, s = 1, o = {}) => parts.push({ name, box, draw, tint: 0, s, ...o });
   const H = (name, [x0, y0, x1, y1], draw, s = 1) => add(name, [hx + x0 * hs, hy + y0 * hs, hx + x1 * hs, hy + y1 * hs], moved(draw, hx, hy, hs), s);
   const hp = (x, y) => [hx + x * hs, hy + y * hs], paint = n => { for (const [name, box, draw, s, o] of [].concat(P[n] ? (typeof P[n][0] === 'string' ? [P[n]] : P[n]) : [])) (o?.head || n === 'hairB' || n === 'hairF' || n === 'headTop' || n === 'beard' ? H(name, box, draw, s) : add(name, box, draw, s)); };
@@ -144,8 +145,8 @@ export function make(id) {
   const twin = (name, use, dx, dy) => { const src = parts.find(p => p.name === use) || { box: [0, 0, 0, 0] }; parts.push({ name, use, box: src.box, dx, dy, tint: 0 }); }, late = [], dX = B.shR[0] - B.shL[0], dY = B.shR[1] - B.shL[1], gX = B.legR[0] - B.legL[0], gY = B.legR[1] - B.legL[1];
   late.push(['armR', 'armL', dX, dY]); parts.push({ name: 'armR' }); const mark = n => parts.push({ name: n });
   // P.farLeg／P.farFoot（布的顏色）：遠的那隻腳自己畫一張，暗一點、補丁不一樣，才不會像影印的
-  const anR = [B.legR[0], B.legR[1] + B.t + B.s]; if (P.farLeg) add('legR', shift(legBox(leg), ...B.legR), moved(legDraw({ ...leg, paint: null, c: P.farLeg, ...P.farLegO }, S), ...B.legR)); else mark('legR'); if (P.farFoot) add('footR', shift(footBox(B.fh, P.foot.z || 1), ...anR), moved(FOOT[P.foot.kind](P.farFoot, 1500 - anR[1], P.foot.z || 1), ...anR)); else mark('footR');
-  add('legL', shift(legBox(leg), ...B.legL), moved(legDraw(leg, S), ...B.legL)); const an = [B.legL[0], B.legL[1] + B.t + B.s], fz = P.foot.z || 1; add('footL', shift(footBox(B.fh, fz), ...an), moved(FOOT[P.foot.kind](P.foot.c || S, 1500 - an[1], fz), ...an));
+  const anR = [B.legR[0], B.legR[1] + B.t + B.s]; if (P.farLeg) add('legR', shift(legBox(leg), ...B.legR), moved((leg.draw || legDraw)({ ...leg, paint: null, c: P.farLeg, ...P.farLegO }, S), ...B.legR)); else mark('legR'); if (P.farFoot) add('footR', shift(footBox(B.fh, P.foot.z || 1), ...anR), moved(FOOT[P.foot.kind](P.farFoot, 1500 - anR[1], P.foot.z || 1), ...anR)); else mark('footR');
+  add('legL', shift(legBox(leg), ...B.legL), moved((leg.draw || legDraw)(leg, S), ...B.legL)); const an = [B.legL[0], B.legL[1] + B.t + B.s], fz = P.foot.z || 1; add('footL', shift(footBox(B.fh, fz), ...an), moved(FOOT[P.foot.kind](P.foot.c || S, 1500 - an[1], fz), ...an));
   if (!P.farLeg) late.push(['legR', 'legL', gX, gY]); if (!P.farFoot) late.push(['footR', 'footL', gX, 0]);
   paint('torso'); paint('skirt'); mark('legF'); mark('footF'); late.push(['legF', 'legL', 0, 0], ['footF', 'footL', 0, 0]); paint('front');
   const wL = [B.shL[0], B.shL[1] + T], wR = [B.shR[0], B.shR[1] + T], hands = ['rest', 'fist', 'point', 'open'], hk = P.handK || 1;
@@ -159,7 +160,7 @@ export function make(id) {
   const E = F.eyes, near = { ...E, ...E.n }, far = { ...E, ...E.f }, EE = [near, far], eb = e => [e.x - e.w * 1.5 - 6, e.y - e.h * 1.75 - 6, e.x + e.w * 1.5 + 6, e.y + e.h * 1.3 + 8];
   for (const [n, e, o] of [['L', near, -1], ['R', far, 1]]) { H('ew' + n, eb(e), moved(eyeWhite(e, o), e.x, e.y), 1.4); H('ei' + n, [e.x - e.rx - 4, e.y - e.ry - 4, e.x + e.rx + 4, e.y + e.ry + 4], moved(eyeIris(e), e.x, e.y + (e.iy || 0)), 1.4); H('et' + n, eb(e), moved(eyeTop(e, o, S), e.x, e.y), 1.4); H('es' + n, eb(e), moved(eyeFar(e, o, S), e.x, e.y), .8); }
   const x0 = near.x - near.w * 1.4 - 8, x1 = far.x + far.w * 1.4 + 8, y0 = Math.min(near.y - near.h, far.y - far.h) - 8, y1 = Math.max(near.y + near.h, far.y + far.h) + 14; for (const [n, f] of [['eShut', eyeShut], ['eHappy', eyeHappy], ['eHurt', eyeHurt], ['eDizzy', eyeDizzy]]) H(n, [x0, y0, x1, y1], f(EE), 1.1);
-  const m = F.mouth, mb = 34 * (m.q || 1) + 8; for (const n in MOUTH) { if ((n === 'grin' && m.rest !== 'grin') || (n === 'grit' && !m.grit)) continue; H('m' + n, [m.x - mb, m.y - 28, m.x + mb, m.y + 40], moved(MOUTH[n](m), m.x, m.y), 1.3); }
+  const m = F.mouth, mb = 34 * (m.q || 1) + 8, MO = m.kinds ? { ...MOUTH, ...m.kinds } : MOUTH, mq = m.box || [-mb, -28, mb, 40]; /* m.kinds：自己的嘴；m.box：嘴的範圍 */ for (const n in MOUTH) { if ((n === 'grin' && m.rest !== 'grin') || (n === 'grit' && !m.grit)) continue; H('m' + n, [m.x + mq[0], m.y + mq[1], m.x + mq[2], m.y + mq[3]], moved(MO[n](m), m.x, m.y), 1.3); }
   if (F.over) H(...F.over);
   const br = F.brow, bb = br.w * 1.6 + 6; H('brL', [near.x + (br.dx || 0) - bb, near.y + br.y - 22, near.x + (br.dx || 0) + bb, near.y + br.y + 28], moved(BROW[br.kind](br.c, br.w, -1), near.x + (br.dx || 0), near.y + br.y), 1.2); H('brR', [far.x - bb, far.y + br.y - 22, far.x + bb, far.y + br.y + 28], moved(BROW[br.kind](br.c, br.w * (br.fk || .8), 1), far.x, far.y + br.y), 1.2);
   paint('hairF'); paint('headTop'); const sw = F.sweat || [150, -110]; H('sweat', [sw[0] - 20, sw[1] - 30, sw[0] + 20, sw[1] + 24], moved(sweat, ...sw));
@@ -240,7 +241,7 @@ const mkPose = (P, B) => function pose(p, f, { anim, u, t, clock, small, blink, 
     case 'down': case 'prone': case 'fall': { // 往後倒
       const k = sm(Math.min(1, t / .34)), z = t > .34 ? Math.exp(-(t - .34) * 9) * Math.sin((t - .34) * 26) * .05 : 0; w('root.r', -1.46 * k + z); w('root.x', P.H * .42 * k); w('root.y', -B.back * k - Math.sin(k * Math.PI) * 50); G.lift = 0; leg('L', -.12 * k, .3 * k, 0); leg('R', -.34 * k, .5 * k, 0); w('head.r', -.06 * k); w('head.x', -10 * k); arm('L', .5, .3, 0, k); arm('R', -1.5, -.4, 0, k); f.hL = f.hR = 'open'; if (P.held) { held = 1; tilt = L(P.held.tilt || 0, P.held.side === 'R' ? 1.2 : 1.4, k); if (P.held.side === 'R') f.hR = 'fist'; } p.wave = .2; f.eyes = 'dizzy'; f.mouth = 'faint'; f.browA = -.24; f.down = true; break; }
     default: { // 站著：每個人有自己的小動作
-      P.idle?.({ p, f, w, arm, clock, seg, look: v => { look = v; } });
+      P.idle?.({ p, f, w, arm, leg, clock, seg, look: v => { look = v; } });
       const c = (clock * .11) % 1, q = seg(c, 0, 0, .1, 0, .13, 1, .24, 1, .27, 0, .55, 0, .58, -1, .66, -1, .69, 0, 1, 0); if (!look[0]) look = [q * (P.look || 5), 0]; w('head.r', q * .015); }
   }
   // 骨盆高度：兩隻腳踝比較低的那隻踩到地

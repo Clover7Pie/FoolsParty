@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import { paintAtlas } from './story-paint.js';
 
 const folk = id => () => import('./story-folk.js').then(m => m.make(id));
-const DEFS = { mage: () => import('./story-mage.js'), boar: () => import('./story-boar.js'), scout: () => import('./story-scout.js'), rabbit: () => import('./story-rabbit.js'), cat: () => import('./story-cat.js'), ghost: () => import('./story-ghost.js'), soul: () => import('./story-soul.js') };
+const DEFS = { mage: () => import('./story-mage.js'), boar: () => import('./story-boar.js'), scout: () => import('./story-scout.js'), rabbit: () => import('./story-rabbit.js'), cat: () => import('./story-cat.js'), ghost: () => import('./story-ghost.js'), soul: () => import('./story-soul.js') }; for (const id of ['goblin1', 'goblin2', 'goblin3']) DEFS[id] = () => import('./story-goblin.js').then(m => m.make(id));
 // 做好的角色才列進來；沒列的還是用像素角色
-export const FIGS = { h_mage: 'mage', h_mage2: 'mage', boar: 'boar', scout: 'scout', rabbit: 'rabbit', elder: 'elder', granny: 'granny', villager1: 'villager1', kid1: 'kid1', shopkeeper: 'shopkeeper', bride: 'bride', groom: 'groom', guest1: 'guest1', guest2: 'guest2', guest3: 'guest3', elf: 'elf', merchant: 'merchant', strong1: 'strong1', strong2: 'strong2', strong3: 'strong3', ghost: 'ghost', soul: 'soul', cat: 'cat', villager2: 'villager2', villager3: 'villager3', kid2: 'kid2' };
+export const FIGS = { h_mage: 'mage', h_mage2: 'mage', boar: 'boar', scout: 'scout', rabbit: 'rabbit', elder: 'elder', granny: 'granny', villager1: 'villager1', kid1: 'kid1', shopkeeper: 'shopkeeper', bride: 'bride', groom: 'groom', guest1: 'guest1', guest2: 'guest2', guest3: 'guest3', elf: 'elf', merchant: 'merchant', strong1: 'strong1', strong2: 'strong2', strong3: 'strong3', ghost: 'ghost', soul: 'soul', cat: 'cat', villager2: 'villager2', villager3: 'villager3', kid2: 'kid2', goblin1: 'goblin1', goblin2: 'goblin2', goblin3: 'goblin3' };
 const FOLK = ['elder', 'granny', 'villager1', 'villager2', 'villager3', 'kid1', 'kid2', 'bride', 'groom', 'guest1', 'guest2', 'guest3', 'elf', 'merchant', 'shopkeeper', 'strong1', 'strong2', 'strong3'];
 for (const id of FOLK) DEFS[id] = folk(id);
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -148,3 +148,6 @@ export const storyActor = Actor => class StoryActor extends Actor {
   }
   dispose() { super.dispose(); this.rt?.dispose(); this.pg?.dispose(); this.pm?.dispose(); this.mesh.customDepthMaterial?.dispose(); if (host === this.part) { scene2.remove(host); host = null; } }
 };
+
+// 道具（story-props.js）、對話框大頭（story-props-face.js）共用
+export { boardMat };

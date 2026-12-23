@@ -4,7 +4,7 @@ import { h, esc } from '../util.js';
 import { play } from '../audio.js';
 import { icon } from './icons.js';
 import { SHEETS } from '../world/sprites/data.js';
-import { loadSheet } from '../world/actors.js';
+import { loadSheet, storyHead } from '../world/actors.js';
 
 const REST = { '，': 110, '、': 80, '。': 190, '！': 170, '？': 170, '…': 90, '：': 110 };
 
@@ -36,7 +36,7 @@ export class Talk {
     if (this.dead) return Promise.resolve('skip'); clearTimeout(this.timer);
     const d = this.q('.dlg'), n = this.q('.dlg-n'), t = this.q('.dlg-t'), key = who ? who.img || who.npc : '';
     d.classList.add('show'); d.classList.toggle('narr', !who); d.classList.toggle('npc', !!who?.npc); n.hidden = !who; if (who) { n.textContent = who.name; n.style.setProperty('--pc', who.color || 'transparent'); }
-    if (this.key !== key) { this.key = key; this.q('.ev-pt').innerHTML = who?.img ? `<img src="${who.img}" alt="" style="--bw2:250px;--by:-84px">` : ''; this.q('.dlg-f').replaceChildren(...(who?.npc ? [pixelFace(who.npc)] : [])); }
+    if (this.key !== key) { this.key = key; this.q('.ev-pt').innerHTML = who?.img ? `<img src="${who.img}" alt="" style="--bw2:250px;--by:-84px">` : ''; this.q('.dlg-f').replaceChildren(...(who?.npc ? [storyHead(who.npc) || pixelFace(who.npc)] : [])); }
     // 整句先排好版（還沒出來的字是透明的），字出來時才不會換行跳動
     t.innerHTML = breakLine(text).split('\n').map(l => `<span class="ln">${[...l].map(c => `<i>${esc(c)}</i>`).join('')}</span>`).join(''); this.is = [...t.querySelectorAll('i')]; this.at = 0; this.typing = true; this.el.classList.remove('ready');
     const step = () => { if (this.dead || !this.typing) return; const i = this.is[this.at++]; if (!i) { this.finish(); return; } i.className = 'on'; if (this.at % 3 === 1 && !REST[i.textContent]) play('type'); this.timer = setTimeout(step, 30 + (REST[i.textContent] || 0)); }; step();
