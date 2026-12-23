@@ -37,7 +37,7 @@ export const logFixes = { save: () => [...logFix].slice(-30), load: a => { logFi
 export const openLog = g => openDoc('旅途紀錄', 'log', g.log.slice(-60).reverse().map(l => ({ ...l, t: logFix.get(l.t) || l.t })).map(l => `<div class="log-l ${l.c === 'good' || l.c === 'bad' ? `l${l.c}` : esc(l.c || '')}">${rich(l.t)}</div>`));
 
 const CREDITS = [
-  ['角色與怪物立繪', ['ジュエルセイバーFREE<br>http://www.jewel-s.jp/']],
+  ['角色與怪物立繪', ['為本作設計，以 AI 繪圖工具（ChatGPT）繪製']],
   ['圖示', ['game-icons.net（CC BY 3.0）：Lorc、Delapouite、Skoll、sbed、DarkZaitzev、Caro Asercion、Guard13007']],
   ['道具像素圖', ['藥水、書、卷軸、金幣：Dungeon Crawl Stone Soup 美術團隊（CC0）。其他道具和旅途風景由本遊戲用程式繪製。']],
   ['字型', ['Noto Serif TC、Noto Sans TC（SIL Open Font License 1.1），Google／Adobe']],

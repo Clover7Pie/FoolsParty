@@ -1,12 +1,12 @@
 // 圖片清單：遊戲用到的每一張圖都寫在這裡。
 // 換圖的方法：把新圖放進 assets/art/，再把這裡對應的檔名改掉就好，版面和遊戲流程都不用動。
 // 某一項沒有圖（刪掉或寫 null）時，遊戲會改用預設圖。
-// 圖的來源和授權寫在 CREDITS.md。
+// 圖的來源寫在 CREDITS-ui.md。
 
-export const ART_DIR = '../assets/art/'; // 新版預覽放在 next/，圖先共用原本的
+export const ART_DIR = 'assets/art/'; // 新版自己的立繪（12-23 起不再用上一層的圖）
 
-// 遊戲裡一定要顯示的出處（ジュエルセイバーFREE 的規約要求寫出標題和網址）
-export const ART_CREDIT = '角色與怪物圖：ジュエルセイバーFREE（http://www.jewel-s.jp/）';
+// 標題畫面的出處
+export const ART_CREDIT = '角色與怪物立繪：為本作設計，以 AI 繪圖工具（ChatGPT）繪製';
 
 // 職業：face 是四角頭像（建議 300×340），body 是事件畫面裡的半身／全身圖（建議 450×600，透明背景）
 // face2／body2 是第二位同職業玩家用的另一個角色（v0.8.0），同一局兩個人選同職業時才不會長得一樣
@@ -21,7 +21,7 @@ export const JOB_ART = {
 
 // 戰鬥事件的怪物（鍵是 data.js 裡事件的 id；透明背景，建議 450×600）
 export const MONSTER_ART = {
-  boar: null, // 暴走野豬：素材包裡沒有野豬，對話框改放自己的立繪
+  boar: 'mon_boar.webp', // 暴走野豬
   scout: 'mon_scout.webp', // 魔王軍斥候
   wisp: 'mon_wisp.webp', // 精靈的幻影狼
   slime: 'mon_slime.webp', // 大史萊姆
@@ -31,7 +31,7 @@ export const MONSTER_ART = {
   pirates: 'mon_pirates.webp', // 海盜上岸
   whelp: 'mon_whelp.webp', // 守寶的幼龍
 };
-export const MONSTER_DEFAULT = 'mon_default.webp'; // 新的戰鬥事件還沒配圖時用這張
+export const MONSTER_DEFAULT = 'mon_scout.webp'; // 新的戰鬥事件還沒配圖時用這張
 export const BOSS_ART = 'mon_boss.webp'; // 最後一戰的魔王
 
 // 商店

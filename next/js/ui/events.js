@@ -98,9 +98,9 @@ export function decideHtml(v, g, ev, mine) {
   const sel = v.selectedPotion(ev, me), many = me.potions.length > 3;
   const pots = me.potions.map((id, i) => {
     const d = POTIONS[id], off = (d.stat && !potionPlus(g, ev, mine, id)) || (id === 'p_smoke' && ev.owner === mine.pid);
-    return `<button type="button" class="card pot ${off ? 'meh' : ''} ${many ? 's5' : ''} ${sel?.i === i ? 'on' : ''}" data-potsel="${id}" data-eid="${ev.id}" data-i="${i}" aria-pressed="${sel?.i === i}" title="${esc(d.name)}：${esc(d.desc)}">${item(id)}<span><span class="pn">${esc(d.name)}</span><span class="pd">${off ? '這次用不到' : d.short || `${STAT_NAME[d.stat]} +${RULES.POTION_BONUS + (hasSkill(me, 'r_brew') ? 1 : 0)}`}</span></span></button>`;
+    return `<button type="button" class="card pot ${off ? 'meh' : ''} ${many ? 's5' : ''} ${sel?.i === i ? 'on' : ''}" data-potsel="${id}" data-eid="${ev.id}" data-i="${i}" aria-pressed="${sel?.i === i}" title="${esc(d.name)}：${esc(d.desc)}">${item(id)}<span><span class="pn">${esc(d.name)}</span><span class="pd">${off ? '能喝，但這次沒效果' : d.short || `${STAT_NAME[d.stat]} +${RULES.POTION_BONUS + (hasSkill(me, 'r_brew') ? 1 : 0)}`}</span></span></button>`;
   }).join('');
-  const go = !me.potions.length ? '擲骰' : !sel ? '不喝，擲骰' : sel.id === 'p_smoke' && ev.owner !== mine.pid ? '丟煙霧彈溜走' : `用${POTIONS[sel.id].name}擲骰`;
+  const go = !me.potions.length ? '擲骰' : !sel ? '不喝，擲骰' : sel.id === 'p_smoke' && ev.owner !== mine.pid ? '丟煙霧彈溜走' : '用掉，擲骰';
   return `<div class="fx" data-eid="${ev.id}">${fxHtml(g, ev, mine, sel?.id)}</div>${decl}<div class="ev-act">${pots}<button type="button" class="btn go cta" ${sel || many ? 'style="font-size:18px;min-width:150px"' : ''} data-potion="${sel ? sel.id : ''}" data-eid="${ev.id}">${icon('die')}${go}</button></div>`;
 }
 

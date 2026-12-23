@@ -11,7 +11,7 @@
 | js/ui/placeart.js | 投票卡片上的風景 | 本遊戲用程式繪製 | 跟遊戲相同 | |
 | js/ui/icon-data.js | 單色圖示，改成金色或白色 | 見下表 | CC BY 3.0 | https://game-icons.net 、https://github.com/game-icons/icons |
 
-角色和怪物的立繪沿用上一層的 `assets/art/`，出處寫在上一層的 `CREDITS.md`（ジュエルセイバーFREE：http://www.jewel-s.jp/ ）。
+角色、怪物、商店老闆、魔王的立繪在 `assets/art/`，是為本作設計、用 ChatGPT 的繪圖功能畫的（2026-12-23）。上一層的舊版仍使用 ジュエルセイバーFREE（http://www.jewel-s.jp/ ），新版沒有用到。
 
 ## 單色圖示（Icons made by …，CC BY 3.0）
 
