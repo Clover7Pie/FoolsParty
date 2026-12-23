@@ -22,7 +22,7 @@ const ACTS = {
   dragon: { cheer: [8, 8], happy: [8, 8], cast: [6, 8, 1], guard: [2, 4], down: [2, 1] },
   door: { size: [58, 83], idle: [2, 2], talk: [8, 8, 1], sing: [8, 8], think: [4, 4, 1], guard: [4, 4], point: [4, 4], happy: [8, 8], cheer: [8, 8], laugh: [8, 8, 1], sad: [4, 4], angry: [8, 8, 1], cast: [8, 8], attack: [10, 9], spit: [10, 9], spitout: [10, 9], hurt: [6, 4], shock: [6, 4], knock: [8, 5], eat: [10, 6, 2], chew: [8, 8, 1], open: [10, 12, 2], shut: [10, 8] },
 };
-for (const id in ACTS) { const { size, ...A } = ACTS[id], s = SHEETS[id] || { file: 'boar', w: 1, h: 1, a: {} }, r = size ? [0, 0, size[0], size[1], -size[0] / 2, 0] : (s.a.idle_r || s.a.idle_d)[1]; SHEETS[id] = { ...s, a: { ...s.a } }; for (const n in A) SHEETS[id].a[`${n}_r`] ??= [A[n][0], ...Array(A[n][1]).fill(r)]; }
+for (const id in ACTS) { const { size, ...A } = ACTS[id], s = SHEETS[id] || { file: 'c_village', w: 1, h: 1, a: {} }, r = size ? [0, 0, size[0], size[1], -size[0] / 2, 0] : (s.a.idle_r || s.a.idle_d)[1]; SHEETS[id] = { ...s, a: { ...s.a } }; for (const n in A) SHEETS[id].a[`${n}_r`] ??= [A[n][0], ...Array(A[n][1]).fill(r)]; }
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); };
 
 // ---------- 圖集（同一種角色共用） ----------

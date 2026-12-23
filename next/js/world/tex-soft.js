@@ -25,7 +25,7 @@ void main(){
   c=mix(vec3(l),c,.93)*vec3(1.03,1.,.955)+vec3(.012,.008,.0); float l2=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(l2)+(c-l2),1.); c=mix(c,c/max(l2,.02)*mix(l2,.42,.16),.9); o=vec4(clamp(c,0.,1.),smoothstep(.18,.62,a));
 }`;
 export function softTex(px, { repeat, aniso, mip }) {
-  const k = Math.max(1, Math.min(4, Math.floor(1024 / Math.max(px.w, px.h)))), w = px.w * k, h = px.h * k, gl = glCtx(w, h); if (!gl) return null;
+  const lim = Math.min(screen.width, screen.height) < 500 ? 512 : 1024, k = Math.max(1, Math.min(4, Math.floor(lim / Math.max(px.w, px.h)))), /* 手機的圖小一半：載入快四倍，螢幕小看不出差別 */ w = px.w * k, h = px.h * k, gl = glCtx(w, h); if (!gl) return null;
   const src = new ImageData(new Uint8ClampedArray(px.d), px.w, px.h), p = glProg(FS), t = glTex(src, { mip: false, wrap: repeat, premul: false });
   gl.useProgram(p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(p.u('A'), 0); gl.uniform2f(p.u('sz'), px.w, px.h); gl.uniform1f(p.u('S'), k); gl.disable(gl.BLEND); gl.drawArrays(gl.TRIANGLES, 0, 3);
   const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.deleteTexture(t);

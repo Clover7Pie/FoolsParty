@@ -2,8 +2,8 @@
 // 每張圖都用一組「色階」（暗部偏藍紫、亮部偏黃），石頭、瓦片、木板都有自己的亮邊、暗邊和裂縫。
 import * as THREE from 'three';
 
-// 風景柔化的開關（試做，預設關閉）：網址加 ?scene=soft
-let soft = null; try { if (new URLSearchParams(location.search).get('scene') === 'soft') soft = (await import('./tex-soft.js')).softTex; } catch (e) { console.warn(e); }
+// 手繪風的風景（玩家選的 B）：預設開；網址加 ?scene=pixel 可以看原本的像素貼圖
+let soft = null; try { if ((new URLSearchParams(location.search).get('scene') || JSON.parse(localStorage.getItem('foolsparty.next.scene') || '"soft"')) === 'soft') soft = (await import('./tex-soft.js')).softTex; } catch (e) { console.warn(e); }
 export const softOn = !!soft;
 export const PPU = 32;
 export const hex = h => parseInt(h.slice(1), 16);
