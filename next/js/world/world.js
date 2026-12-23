@@ -204,6 +204,8 @@ export class World {
   // showTitle(true)：沒有棋盤的村子，鏡頭慢慢滑過去；showTitle(false) 收掉
   // 創角色時鏡頭停在 titleSpot（{pos, cam}）前面；titleFocus(false) 繼續滑
   titleFocus(on) { this.titleFoc = !!on; }
+  // 介面留下來的空白有多高，鏡頭就退多遠：小人（連跳起來的高度）從頭到腳都在空白裡，腳離下緣留一點
+  titleCam() { const c = this.titleSpot.cam, s = this.safe, eff = Math.max(.2, 1 - (s.top + s.bottom) * this.scale / this.h), tan = Math.tan(c.fov * Math.PI / 360), dist = Math.max(8.4, 2.25 / (2 * tan * eff)); return { ...c, dist, y: this.titleSpot.pos[1] + Math.min(1.25, dist * tan * eff - .24) }; }
   async showTitle(on) {
     this.titleWant = !!on;
     if (!on) { this.titleOff?.(); this.titleOff = null; return; }
@@ -213,7 +215,7 @@ export class World {
     const P = place.titlePath, n = P.length; let t = 0; const cr = (a, b, c, d, k) => .5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
     const at = u => { const i = Math.floor(u) % n, k = u - Math.floor(u), q = j => P[(i + j + n) % n], o = {}; for (const m in P[0]) o[m] = cr(q(-1)[m], q(0)[m], q(1)[m], q(2)[m], k); return o; };
     this.titleSpot = place.titleSpot; this.titleFoc = false;
-    this.setCam(at(0), { instant: true }); const off = this.addTicker(dt => { if (this.titleFoc) { this.setCam(this.titleSpot.cam, { k: 1.8 }); return; } t += dt / 15; this.setCam(at(t), { k: this.camK < 5.9 ? this.camK + dt * 1.2 : 6 }); });
+    this.setCam(at(0), { instant: true }); const off = this.addTicker(dt => { if (this.titleFoc) { this.setCam(this.titleCam(), { k: 4.5 }); return; } t += dt / 15; this.setCam(at(t), { k: this.camK < 5.9 ? this.camK + dt * 1.2 : 6 }); });
     this.titleOff = () => { off(); this.titleSpot = null; place.dispose(); this.setTime('day', { instant: true }); };
   }
 }

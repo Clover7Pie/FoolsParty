@@ -7,6 +7,7 @@ import { loadChar, bindInfo } from './ui/widgets.js';
 import { initIcons, iconTexture } from './ui/icons.js';
 import { titleView, createView, roomView } from './ui/lobby.js';
 import { GameView } from './ui/game.js';
+import { logFixes } from './ui/panels.js';
 import { bindNav } from './ui/nav.js';
 import { makeHero } from './world/actors.js';
 import { World } from './world/world.js';
@@ -121,11 +122,26 @@ const app = {
   saveMe, toggleFullscreen,
 
   startSolo() {
-    this.session?.leave?.();
-    this.session = new LocalSession({ ...me, pid: 'me' });
-    this.session.on('game', () => this.view?.update());
-    this.fromMulti = false;
-    this.showGame();
+    this.session?.leave?.(); this.dropSave(); logFixes.load([]); this.fromMulti = false;
+    this.playLocal(new LocalSession({ ...me, pid: 'me' })); this.saveSolo(true);
+  },
+  playLocal(s) { this.session = s; s.on('game', () => { this.view?.update(); this.saveSolo(); }); this.showGame(); },
+
+  // ---------------- 單人進度 ----------------
+  // 存在瀏覽器裡：遊戲狀態＋存檔時遊戲裡的時間（接著玩時用 offset 接上，計時不會亂）。結局或自己放棄才刪掉
+  saveSolo(now) {
+    const s = this.session; if (!(s instanceof LocalSession) || !s.game || this.fromMulti && this.keepOld) return;
+    if (!now) { this.saveT ||= setTimeout(() => { this.saveT = null; this.saveSolo(true); }, 700); return; }
+    if (s.game.phase === 'ending') { this.dropSave(); return; }
+    const v = this.view; store.set('solo', { v: VERSION, now: s.now(), pid: s.myPid, multi: this.fromMulti, game: s.game, ui: { lvSeen: v?.prev.lvSeen, introOk: v?.introOk }, log: logFixes.save() });
+  },
+  dropSave() { clearTimeout(this.saveT); this.saveT = null; store.del('solo'); },
+  // 有沒有可以接著玩的一局（版本不一樣就不能接）
+  saved() { const q = store.get('solo'); if (!q) return null; if (q.v !== VERSION || !q.game?.players?.length || q.game.phase === 'ending') { store.del('solo'); return null; } return q; },
+  resumeSolo() {
+    const q = this.saved(); if (!q) { this.showLobby('找不到上次的進度。'); return; }
+    logFixes.load(q.log); this.resumeUi = q.ui || {}; this.fromMulti = !!q.multi; this.keepOld = false;
+    this.playLocal(new LocalSession({ ...me, pid: q.pid }, { state: q.game, offset: q.now - Date.now() }));
   },
 
   async createRoom() {
@@ -189,10 +205,7 @@ const app = {
       if (g && s.room?.phase === 'game' && g.phase !== 'ending') {
         toast('房主斷線，其他玩家皆以AI代理', 4000);
         const local = new LocalSession({ ...me, pid: s.myPid }, { state: g, offset: s.offset });
-        local.on('game', () => this.view?.update());
-        this.session = local;
-        this.fromMulti = true;
-        this.showGame();
+        const old = this.saved(); this.keepOld = !!old && !old.multi; this.fromMulti = true; this.playLocal(local); // 自己原本有一局單人進度的話，留著那一局
       } else {
         this.session = null;
         this.showLobby('房主斷線，房間解散了。');
@@ -201,7 +214,7 @@ const app = {
   },
 
   leave() {
-    const s = this.session;
+    const s = this.session; if (s instanceof LocalSession && !(this.fromMulti && this.keepOld)) this.dropSave();
     this.session = null;
     s?.leave?.();
     this.showLobby();
@@ -246,6 +259,8 @@ const app = {
   },
 };
 
+// 關掉或切走網頁：馬上存一次
+for (const [t, e] of [[window, 'pagehide'], [document, 'visibilitychange']]) t.addEventListener(e, () => { if (e === 'pagehide' || document.hidden) app.saveSolo(true); });
 setInterval(() => { for (const c of [...cursorsEl.children]) if (Date.now() - +c.dataset.t > 6000) c.remove(); }, 2000);
 
 // 全螢幕（手機上可以多出瀏覽器網址列那一塊，字會更大）

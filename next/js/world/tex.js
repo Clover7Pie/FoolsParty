@@ -114,13 +114,14 @@ export function stonesPx({ R = RAMP.stone, N = 256, M = N, cw = 14, ch = 12, see
   return p;
 }
 // ---------- 牆 ----------
-export function plasterPx(R = RAMP.plaster, seed = 2, N = 128) {
+// bare：剝落露磚的塊數（大面積的牆用 0，不然會看到同一塊一直重複）
+export function plasterPx(R = RAMP.plaster, seed = 2, N = 128, bare = 1) {
   const p = new Px(N, N, true);
   p.each((x, y) => { const n = noise(x, y, 16, N / 16, seed) * .55 + noise(x, y * 2, 8, N / 8, seed + 1) * .45, e = n + (dith(x, y) - .5) * .1; return R[e > .66 ? 5 : e < .3 ? 3 : 4]; });
-  const r = rng(seed * 13); for (let i = 0; i < 26; i++) { const x = r() * N | 0, y = r() * N | 0, w = 3 + r() * 6 | 0; for (let k = 0; k < w; k++) p.set(x + k, y, R[r() < .5 ? 3 : 5]); }
+  const r = rng(seed * 13); for (let i = 0; i < 26 * (N / 128) ** 2; i++) { const x = r() * N | 0, y = r() * N | 0, w = 3 + r() * 6 | 0; for (let k = 0; k < w; k++) p.set(x + k, y, R[r() < .5 ? 3 : 5]); }
   for (let i = 0; i < 4; i++) { let x = r() * N, y = r() * N; for (let k = 0; k < 9 + r() * 8; k++) { p.set(x, y, R[1]); p.set(x + 1, y, R[5]); x += r() * 2.4 - 1.2; y += 1; } }
   // 灰泥剝落露出的磚
-  for (let i = 0; i < 1; i++) { const cx = r() * N | 0, cy = r() * N | 0; for (let y = -5; y < 6; y++) for (let x = -8; x < 9; x++) { const d = (x / 8) ** 2 + (y / 5) ** 2 + noise(x + cx, y + cy, 3, 0, seed) * .7; if (d < .85) { const b = (y + 8) % 4 === 0 || (x + 20 + ((y + 8) >> 2) % 2 * 4) % 8 === 0; p.set(cx + x, cy + y, b ? R[0] : hash(x >> 3, y >> 2, i) > .5 ? 0xa9705a : 0x96604f); } else if (d < 1.05) p.set(cx + x, cy + y, R[2]); } }
+  for (let i = 0; i < bare; i++) { const cx = r() * N | 0, cy = r() * N | 0; for (let y = -5; y < 6; y++) for (let x = -8; x < 9; x++) { const d = (x / 8) ** 2 + (y / 5) ** 2 + noise(x + cx, y + cy, 3, 0, seed) * .7; if (d < .85) { const b = (y + 8) % 4 === 0 || (x + 20 + ((y + 8) >> 2) % 2 * 4) % 8 === 0; p.set(cx + x, cy + y, b ? R[0] : hash(x >> 3, y >> 2, i) > .5 ? 0xa9705a : 0x96604f); } else if (d < 1.05) p.set(cx + x, cy + y, R[2]); } }
   return p;
 }
 export function planksPx({ R = RAMP.wood, N = 128, pw = 10, seed = 4, horiz = false, worn = .5 } = {}) {

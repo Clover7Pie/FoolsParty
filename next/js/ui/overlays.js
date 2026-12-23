@@ -15,7 +15,7 @@ export function gateBox(v, g, label) {
 
 export function introHtml(v, g) {
   const more = [`12 + 第 ${g.stopNo} 站`, tnLevelUp(g.stopNo) ? `大家等級變高 +${tnLevelUp(g.stopNo)}` : '', g.stop.diff ? `地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : '', g.factions.demon >= 50 ? `魔王軍 +${g.factions.demon >= 65 ? 2 : 1}` : ''].filter(Boolean).join('、');
-  return `<div class="intro">${icon(g.stop.locId, 'gold')}<div class="n">第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）<br>體力、魔力回滿，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
+  return `<div class="intro"><div class="n">${icon(g.stop.locId, 'gold')}第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）<br>體力、魔力回滿，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
 }
 
 const growBtn = (me, gr, k) => { const a = bonusOf(me.stats[k]), b = bonusOf(me.stats[k] + 1); return `<button type="button" class="card grow-btn" data-grow="${gr.id}" data-k="${k}">${icon(k)}<span><b>${STAT_NAME[k]}</b>${b > a ? `<small>判定 +${a} 變 +${b}</small>` : ''}</span><span class="v">${me.stats[k]} <em>→ ${me.stats[k] + 1}</em></span></button>`; };
@@ -39,13 +39,17 @@ export const finalLine = g => g.final.rounds.map(r => `${esc(EVENTS[r.defId].nam
 
 export function pauseHtml(v, g, pz) {
   const room = v.s.room, gone = pz.pids.map(pid => P(g, pid)).filter(Boolean), my = pz.votes[v.s.myPid], host = v.s.role === 'host';
-  if (pz.resumeAt) return `<h2>人到齊了，準備繼續</h2><div class="countdown" data-countdown="${pz.resumeAt}">3</div>`;
-  const b = (k, n, off) => `<button type="button" class="btn ${my === k ? 'on' : ''}" data-pz="${k}" ${off ? 'disabled' : ''}>${n}</button>`;
-  return `<h2>${gone.map(p => esc(p.name)).join('、')} 斷線了</h2><div class="rule"></div><p>遊戲先暫停。可以用邀請碼回來：<button type="button" class="btn" data-copy="${room.code}"><span class="code">${room.code}</span></button></p>
-    <div class="acts">${b('wait', '再等等')}${b('ai', '電腦代打')}${b('open', pz.opened ? '已開放' : '開放席位', pz.opened)}</div>
-    ${host ? `<div class="acts"><button type="button" class="btn red" data-pz="forceAI">直接讓電腦代打</button><button type="button" class="btn red" data-pz="forceOpen" ${pz.opened ? 'disabled' : ''}>直接開放席位</button></div>` : ''}
-    ${pz.opened ? '<p class="mut">席位已開放：任何人用邀請碼進來，就會接手這個位置。</p>' : ''}
-    <div class="rowz" style="margin-top:8px">${room.members.filter(m => m.connected).map(m => `<span>${v.app.nameOf(m.pid)} ${{ wait: '再等等', ai: '電腦代打', open: '開放席位' }[pz.votes[m.pid]] || '還沒選'}</span>`).join('')}</div><p class="mut">大家都選一樣的就會照做，隨時可以改。</p>`;
+  // 改由電腦代打的人還是不在：不能說「人到齊了」
+  const off = room.members.filter(m => !m.connected);
+  if (pz.resumeAt) return `<h2>${off.length ? `${off.map(m => esc(m.name)).join('、')} 交給電腦代打，準備繼續` : '人到齊了，準備繼續'}</h2><div class="countdown" data-countdown="${pz.resumeAt}">3</div>`;
+  // 一個建議的做法＋兩個其他做法。房主按了就照做；其他人是投票，大家都選一樣的才會照做
+  const b = (k, n, sub, off, cls = '') => `<button type="button" class="btn ${cls} ${my === k ? 'on' : ''}" data-pz="${k}" ${off ? 'disabled' : ''}>${n}<small>${sub}</small></button>`, names = gone.map(p => esc(p.name)).join('、');
+  const votes = room.members.filter(m => m.connected && pz.votes[m.pid]).map(m => `<span>${v.app.nameOf(m.pid)} 想${{ wait: '再等等', ai: '讓電腦代打', open: '開放位置' }[pz.votes[m.pid]]}</span>`).join('');
+  return `<h2>${names} 斷線了，先暫停</h2><div class="rule"></div>
+    <div class="pz-go">${b(host ? 'forceAI' : 'ai', '讓電腦代打，繼續玩', host ? '人回來了還是可以接回去' : '大家都同意就馬上繼續', false, 'go cta')}</div>
+    <div class="pz-or"><span>或是</span></div>
+    <div class="pz-two">${b('wait', '再等等', '等人用邀請碼回來')}${b(host ? 'forceOpen' : 'open', pz.opened ? '位置已開放' : '讓別人接手', pz.opened ? '有人加入就繼續' : '有邀請碼的人都能坐這個位置', pz.opened)}</div>
+    <p>邀請碼 <button type="button" class="btn" data-copy="${room.code}"><span class="code">${room.code}</span></button></p>${votes ? `<div class="rowz">${votes}</div>` : ''}`;
 }
 
 // 結局：世界 → 大家的稱號 → 轉生（可以翻頁）

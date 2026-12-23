@@ -6,9 +6,9 @@ import { at, seq } from './common.js';
 export const shop = {
   mark: 'shop', zoom: 1,
   async setup(S) {
-    const K = S.mark.keeper, k = S.keeper = S.npc('shopkeeper', K ? K[0] - S.mark.pos[0] : 2.2, K ? K[2] - S.mark.pos[2] : -.4, 'left'); k.root.position.y = K ? K[1] - S.mark.pos[1] + .44 : 0; k.noShadow = true; // 櫃台後面墊高一點，才看得到人
+    const K = S.mark.keeper, k = S.keeper = S.npc('shopkeeper', K ? K[0] - S.mark.pos[0] : 2.2, K ? K[2] - S.mark.pos[2] : -.4, 'left'); k.root.position.y = K ? K[1] - S.mark.pos[1] + .32 : 0; k.noShadow = true; // 櫃台後面墊高一點，才看得到人
    
-    k.face('down').play('cheer'); S.bubble(k, 'note', 1.3); S.hop(k, .1, .2, 3); const n = S.H.length; S.H.forEach((h, i) => { h.home = { x: -2.9 + i * .8 + (4 - n) * .3, z: .75 + (i % 2) * .3 }; }); await seq(S, S.H, .12, async h => { h.a.root.position.set(-6 - h.i * .5, 0, h.home.z); await S.go(h.a, h.home.x, h.home.z, { v: 3.6, anim: 'walk' }); }); k.face('down').play('happy'); S.wait(1).then(() => k.play('idle'));
+    k.face('down').play('cheer'); S.bubble(k, 'note', 1.3); S.hop(k, .1, .2, 3); const n = S.H.length; S.H.forEach((h, i) => { h.home = { x: -4.1 + i * .82 + (4 - n) * .4, z: -.05 + (i % 2) * .3 }; }); await seq(S, S.H, .12, async h => { h.a.root.position.set(-6 - h.i * .5, 0, h.home.z); await S.go(h.a, h.home.x, h.home.z, { v: 3.6, anim: 'walk' }); }); k.face('down').play('happy'); S.wait(1).then(() => k.play('idle'));
     // 逛：看架上的東西、點點頭、換個位置
     S.every(1, 2, async () => { const h = pick(S.H); if (h.busy || h.gone) return; h.busy = true; const r = Math.random(); if (r < .45) { await S.go(h.a, h.home.x + rand(-.35, .35), h.home.z + rand(-.15, .15), { v: 1.6, anim: 'walk' }); h.a.face('up').play('idle'); } else if (r < .75) { h.a.face('up'); S.bubble(h.a, pick(['dots', 'heart', 'q']), 1.1); await S.wait(.6); } else { h.a.face(pick(['down', 'right', 'up'])); await S.hop(h.a, .06, .18, 2); } h.busy = false; });
     S.every(3, 5, () => { k.play('happy', { loop: false }); S.hop(k, .07, .2, 2); });

@@ -70,7 +70,12 @@ export class Land {
   plateau(P, y0, y1, o = {}) { const Q = chaikin(P, o.smooth ?? 2); this.top(Q, y1, o.mat || 'ground', o.tint || 1); this.wall(Q, y0, y1, { mat: o.wall || 'stone', cap: o.cap ?? true, fringe: o.fringe ?? true, only: o.only }); return Q; }
   // 溪：沿著中心線的水面帶子（uv.x 橫向、uv.y 沿著水流）
   stream(C, y, w, mat = 'water') { const K = this.K; let L = 0; for (let i = 0; i < C.length - 1; i++) { const a = C[i], b = C[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = q => { const p = C[Math.max(0, q - 1)], r = C[Math.min(C.length - 1, q + 1)], x = r[0] - p[0], z = r[1] - p[1], k = Math.hypot(x, z); return [-z / k * w / 2, x / k * w / 2]; }, na = n(i), nb = n(i + 1); const ya = Array.isArray(y) ? y[i] : y, yb = Array.isArray(y) ? y[i + 1] : y; K.quad(mat, [a[0] - na[0], ya, a[1] - na[1]], [a[0] + na[0], ya, a[1] + na[1]], [b[0] + nb[0], yb, b[1] + nb[1]], [b[0] - nb[0], yb, b[1] - nb[1]], { uv: [0, L, w, L, w, L + l, 0, L + l], n: [0, 1, 0] }); L += l; } }
-  falls(x, z, y0, y1, w) { const K = this.K, n = 6; for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, P = t => [z + .42 * Math.sqrt(t) + .06, y1 - (y1 - y0) * t * t * .25 - (y1 - y0) * t * .75], [z0, a] = P(t0), [z1, b] = P(t1); K.quad('falls', [x - w / 2, b, z1], [x + w / 2, b, z1], [x + w / 2, a, z0], [x - w / 2, a, z0], { uv: [0, t1 * (y1 - y0), w, t1 * (y1 - y0), w, t0 * (y1 - y0), 0, t0 * (y1 - y0)], n: [0, .35, 1] }); }
-    for (let i = 0; i < 4; i++) K.smoke(x + (i / 3 - .5) * w * .8, y0 - .1, z + .62, .5, 1.1); K.glow(x, y0 + .3, z + .8, w * 1.3, '#dff0ff', .1); }
+  // 瀑布：微微往前鼓的水幕（中間厚、邊緣薄）、底下散開的泡沫、水霧、兩旁溼溼的石頭
+  falls(x, z, y0, y1, w) {
+    const K = this.K, n = 6, m = 8, H = y1 - y0, P = (u, t) => { const c = 1 - (u * 2 - 1) ** 2, rib = (hash(u * m | 0, 7, 3) - .5) * .09; return [x + (u - .5) * w * (1 + t * .05), y1 + .015 - H * t * t * .25 - H * t * .75, z + .06 + .44 * Math.sqrt(t) + (c * .2 + rib) * Math.min(1, t * 2.5)]; };
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const u0 = j / m, u1 = (j + 1) / m, t0 = i / n, t1 = (i + 1) / n; K.quad('falls', P(u0, t1), P(u1, t1), P(u1, t0), P(u0, t0), { uv: [u0 * w, t1 * H, u1 * w, t1 * H, u1 * w, t0 * H, u0 * w, t0 * H], cols: [[1, t1, 1], [1, t1, 1], [1, t0, 1], [1, t0, 1]], n: [(u0 + u1 - 1) * .5, .35, 1] }); }
+    const a = w / 2 + .12, zb = z + .48; K.quad('falls', [x - a, y0 + .025, zb + 1.25], [x + a, y0 + .025, zb + 1.25], [x + a, y0 + .025, zb - .05], [x - a, y0 + .025, zb - .05], { uv: [0, 1.3, w, 1.3, w, 0, 0, 0], cols: [[1, 2, 1], [1, 2, 1], [1, 1.01, 1], [1, 1.01, 1]], n: [0, 1, .2] });
+    for (let i = 0; i < 6; i++) K.smoke(x + (i / 5 - .5) * w * .92, y0 - .02, zb + .22 + (i & 1) * .16, .3, .62); K.glow(x, y0 + .35, zb + .35, w * 1.5, '#dff0ff', .13);
+  }
 }
 export { texOf };

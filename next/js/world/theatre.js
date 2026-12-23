@@ -1,7 +1,7 @@
 // 事件舞台：把一個事件演出來。介面每次更新都會呼叫 sync()，這裡自己比對 ev.stage 有沒有變。
 //   sync(g, ev, { heroOf(pid) → {job,color,alt,name}, myPid })；ev 是 null 就收掉舞台、回到棋盤
 //   ready(ev)：結果的演出播完了沒（介面等它是 true 才秀結果文字；最多等 4.5 秒）
-//   skip()：把正在演的結果一次演完
+//   skip()：不管演到哪裡（進場、蓄力、結果）都一次演完；回傳有沒有東西可以跳過（等大家選的時候是 false）
 //   headPos(pid)：這個人頭頂在畫面上的位置 { x, y }（介面的邏輯像素），沒有在台上就是 null
 //   setGoods([{id,kind,sold,sel}])：商店現在擺什麼；onGood(i)：點到貨架上第 i 樣商品
 // 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、shop.js（商店）、generic.js（其他地點、魔王）
@@ -33,11 +33,11 @@ export class Theatre {
     if (!ev) { if (this.cur) this.leave(); return; }
     if (this.cur?.id !== ev.id) this.enter(ev, this.ctx);
     const c = this.cur; c.ev = ev;
-    if (c.stage !== ev.stage) { c.stage = ev.stage; if (ev.stage === 'result') c.resultAt = performance.now(); c.wake?.(); }
+    if (c.stage !== ev.stage) { c.stage = ev.stage; if (ev.stage === 'result') { c.resultAt = performance.now(); if (c.phase === 'enter' || c.phase === 'roll') this.S?.setSkip(true); } c.wake?.(); }
     if (ev.kind === 'shop' && c.on) for (const pt of ev.parts) { const n = pt.bought?.length || 0; if (n > (c.bought[pt.pid] || 0)) { const h = this.S.H.find(x => x.pid === pt.pid), b = pt.bought[n - 1]; if (h && ev.stage === 'shop') shop.bought(this.S, h, typeof b === 'string' ? b : b?.id); } c.bought[pt.pid] = n; }
   }
   enter(ev, ctx) {
-    const from = this.cur; this.drop(); const act = actOf(ev), c = this.cur = { id: ev.id, stage: null, ev, act, done: false, on: false, bought: {} };
+    const from = this.cur; this.drop(); const act = actOf(ev), c = this.cur = { id: ev.id, stage: null, phase: 'load', ev, act, done: false, on: false, bought: {} };
     for (const pt of ev.parts) c.bought[pt.pid] = pt.bought?.length || 0;
     const heroes = ev.parts.map(pt => ({ pid: pt.pid, ...ctx.heroOf(pt.pid) })); this.board.setActive(false);
     const sheets = [...heroes.map(h => heroSheet(h.job, h.alt)), 'prop', ...(act === battle ? foeSheets(ev.defId) : act === generic ? genericSheets(ev.defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1'])];
@@ -49,21 +49,29 @@ export class Theatre {
     await Promise.all([W.fadeTo(1, 170), Promise.race([preloadSprites(sheets), new Promise(r => setTimeout(r, 1500))])]); if (!alive()) return;
     const S = this.S = new Stage(W, this.board, markOf(c.act, c.ev)), slots = S.slots(heroes.length); S.ev = c.ev; S.icon = id => this.icon(id, S);
     S.H = S.heroes = heroes.map((h, i) => ({ ...h, i, home: { x: slots[i][0], z: slots[i][1] }, a: S.add(makeHero(W, h), -9, 0, slots[i][1], 'right') }));
-    if (c.act.zoom) S.baseZoom = c.act.zoom; S.applyCam(true); c.on = true; if (this.wantGoods) this.setGoods(this.wantGoods); const ent = c.act.setup(S, c.ev); W.fadeTo(0, 300); if (late) S.setSkip(true); await ent; if (!alive()) return; S.setSkip(false);
+    if (c.act.zoom) S.baseZoom = c.act.zoom; S.applyCam(true); c.on = true; if (this.wantGoods) this.setGoods(this.wantGoods); c.phase = 'enter'; const ent = c.act.setup(S, c.ev); W.fadeTo(0, 300); if (late || c.skipNow || c.stage === 'result') S.setSkip(true); await ent; if (!alive()) return; this.settle(S); c.phase = 'idle'; if (c.stage !== 'result') c.skipNow = false;
     const stageIs = (...a) => a.includes(c.stage), until = f => new Promise(r => { const t = () => { if (f()) { c.wake = null; r(); } }; c.wake = t; t(); });
     await until(() => stageIs('jroll', 'adjust', 'result')); if (!alive()) return;
-    if (!stageIs('result')) { S.H.forEach(h => { const pt = c.ev.parts.find(p => p.pid === h.pid); h.leaving = pt?.slip || pt?.potion === 'p_smoke'; }); await c.act.roll?.(S, c.ev); await until(() => stageIs('result')); if (!alive()) return; }
+    if (!stageIs('result')) { S.H.forEach(h => { const pt = c.ev.parts.find(p => p.pid === h.pid); h.leaving = pt?.slip || pt?.potion === 'p_smoke'; }); c.phase = 'roll'; await c.act.roll?.(S, c.ev); if (!alive()) return; if (c.stage !== 'result') S.setSkip(false); await until(() => stageIs('result')); if (!alive()) return; }
     // 結果
-    const ev = c.ev; for (const h of S.H) h.tier = ev.results?.find(r => r.pid === h.pid)?.tier || 'success'; c.playing = true; if (c.skipNow) S.setSkip(true); const t0 = performance.now(); c.t0 = Math.max(t0 - 1500, c.resultAt || t0);
+    c.phase = 'play'; S.setSkip(false); const ev = c.ev; for (const h of S.H) h.tier = ev.results?.find(r => r.pid === h.pid)?.tier || 'success'; c.playing = true; if (c.skipNow) S.setSkip(true); const t0 = performance.now(); c.t0 = Math.max(t0 - 1500, c.resultAt || t0);
     const gone = S.H.filter(h => h.tier === 'escaped'); if (gone.length) await seq(S, gone, .1, h => vanish(S, h)); if (S.H.some(h => !h.gone)) await c.act.result(S, ev); else { const q = S.actors.find(a => !a.still && !a.dead && !S.H.some(h => h.a === a)); if (q) { S.bubble(q, 'q', 0); S.hop(q, .12, .2, 2); } await S.wait(.5); } if (!alive()) return;
-    S.setSkip(false); c.playing = false; c.done = true; this.lastMs = performance.now() - t0;
+    this.settle(S); c.phase = 'done'; c.playing = false; c.done = true; this.lastMs = performance.now() - t0;
   }
   ready(ev) { if (!ev || ev.stage !== 'result') return true; const c = this.cur; return !c || c.id !== ev.id || c.done || performance.now() - (c.resultAt || Infinity) > 4400; }
-  skip() { const c = this.cur; if (!c) return false; if (c.playing && this.S && !c.done) { this.S.setSkip(true); return true; } if (c.stage === 'result' && !c.done) { c.skipNow = true; this.S?.setSkip(true); return true; } return false; }
+  skip() {
+    const c = this.cur; if (!c || c.done) return false;
+    if (c.phase === 'load') { c.skipNow = true; return true; } // 還在暗場：進場直接站好
+    if (c.stage === 'result' && c.phase !== 'play') c.skipNow = true; // 結果已經出來了，但前面還沒演完：前面和結果都跳過
+    if (c.phase === 'idle' && c.stage !== 'result') return false;
+    this.S?.setSkip(true); return true;
+  }
+  // 快轉停下來：震動、慢動作都停掉，鏡頭直接就位
+  settle(S) { if (S.skipping) { this.world.shakeAmp = 0; S.applyCam(false); Object.assign(this.world.cam, this.world.camGoal); } S.setSkip(false); }
   headPos(pid) { const h = this.S?.H?.find(x => x.pid === pid); return h && !h.gone ? this.S.headPos(h.a) : null; }
   // ---------- 貨架 ----------
   icon(id, S) {
-    const t = this.world.iconTexture?.(id); let m; if (t) { const im = t.image, k = 1 / 32, w = Math.min(1.1, (im?.width || 24) * k), h = Math.min(1.1, (im?.height || 24) * k); m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, alphaTest: .4 })); m.userData.free = () => { m.geometry.dispose(); m.material.dispose(); }; if (S) { S.g.add(m); S.actors.push({ dispose: () => { m.removeFromParent(); m.userData.free(); }, root: m, dead: false }); } return m; }
+    const t = this.world.iconTexture?.(id); let m; if (t) { const im = t.image, k = 1 / 32, f = Math.min(1, 1.1 * 32 / Math.max(im?.width || 24, im?.height || 24)), w = (im?.width || 24) * k * f, h = (im?.height || 24) * k * f; m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, alphaTest: .4 })); m.userData.free = () => { m.geometry.dispose(); m.material.dispose(); }; if (S) { S.g.add(m); S.actors.push({ dispose: () => { m.removeFromParent(); m.userData.free(); }, root: m, dead: false }); } return m; }
     const p = makeProp(this.world, GOOD[id] || 'scroll'); p.noShadow = true; if (S) S.add(p); return p.root;
   }
   setGoods(list) {
@@ -71,11 +79,17 @@ export class Theatre {
     if (key !== this.goodsKey) { this.clearGoods(); this.goodsKey = key; this.goods = list.map((g, i) => { const t = this.world.iconTexture?.(g.id); let root, free; if (t) { root = this.icon(g.id); free = root.userData.free; root.material.color.setScalar(1.05); } else { const a = makeProp(this.world, GOOD[g.id] || 'scroll'); a.noShadow = true; root = a.root; free = () => a.dispose(); } this.world.scene.add(root); return { i, id: g.id, root, free, flat: !!t, y: 0, s: 1 }; }); }
     list.forEach((g, i) => { const q = this.goods[i]; if (!q) return; if (g.sold && !q.sold && this.S && !this.S.dead) { const p = this.goodPos(i), o = this.S.g.position; this.S.fx.burst({ x: p[0] - o.x, y: p[1] - o.y + .3, z: p[2] - o.z + .1 }, 'star', 12, { spread: .5 }); } q.sold = !!g.sold; q.sel = !!g.sel; });
   }
+  // 貨架上的圖：量出真正有畫東西的範圍，切掉空白邊，底邊貼著架子、大小剛好放得進一格
+  fitGood(q) {
+    const im = q.root.material.map.image, W = im?.width, H = im?.height; if (!W || !H || q.fit) return; let x0 = W, x1 = -1, y0 = H, y1 = -1;
+    const cv = this.scan ||= document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true }); try { cx.drawImage(im, 0, 0); const d = cx.getImageData(0, 0, W, H).data; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 100) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } catch { q.fit = true; return; } if (x1 < 0) return; // 圖還沒載好，下一格再看
+    q.fit = true; const w = x1 - x0 + 1, h = y1 - y0 + 1, s = Math.min(1 / 32, .92 / w, .88 / h), g = q.root.geometry, p = g.attributes.position, u = g.attributes.uv, X = w * s / 2, Y = h * s; [[-X, Y, x0, y0], [X, Y, x1 + 1, y0], [-X, 0, x0, y1 + 1], [X, 0, x1 + 1, y1 + 1]].forEach(([a, b, c, d2], i) => { p.setXYZ(i, a, b, 0); u.setXY(i, c / W, 1 - d2 / H); }); p.needsUpdate = u.needsUpdate = true; g.computeBoundingSphere();
+  }
   goodPos(i) { const L = this.board.place?.goods || []; return L[i % Math.max(1, L.length)] || [0, -50, 0]; }
-  hitGood(ray) { if (!this.goods.length || !this.cur?.on || this.cur.stage === 'result') return null; let best = null, bd = 1e9; const v = new THREE.Vector3(); for (const q of this.goods) { if (q.sold) continue; const p = this.goodPos(q.i); v.set(p[0], p[1] + .35, p[2]); const d = ray.ray.distanceToPoint(v); if (d < .5 && d < bd) { bd = d; best = q; } } return best; }
+  hitGood(ray) { if (!this.goods.length || !this.cur?.on || this.cur.stage === 'result') return null; let best = null, bd = 1e9; const v = new THREE.Vector3(); for (const q of this.goods) { if (q.sold) continue; const p = this.goodPos(q.i); v.set(p[0], p[1] + .42, p[2]); const d = ray.ray.distanceToPoint(v); if (d < .62 && d < bd) { bd = d; best = q; } } return best; }
   clearGoods() { this.goods.forEach(q => { q.root.removeFromParent(); q.free(); }); this.goods = []; this.goodsKey = ''; }
   tick(dt, t) { const c = this.cur; if (c?.playing && !c.done && !this.noLimit && performance.now() - c.t0 > LIMIT * 1000 && !this.S.skipping) this.S.setSkip(true);
-    for (const q of this.goods) { const p = this.goodPos(q.i), up = q.sel ? .16 + Math.sin(t * 5) * .04 : this.hov === q.i ? .1 : 0, sc = q.sold ? 0 : q.sel ? 1.18 : this.hov === q.i ? 1.1 : 1; q.y += (up - q.y) * Math.min(1, dt * 12); q.s += (sc - q.s) * Math.min(1, dt * 12); q.root.visible = q.s > .03; q.root.position.set(p[0], p[1] + q.y + (q.flat ? q.root.geometry.parameters.height / 2 * q.s : 0), p[2] + .02); q.root.scale.setScalar(Math.max(.01, q.s)); if (q.flat) { q.root.rotation.y = this.world.cam.yaw; q.root.material.color.setScalar(q.sel ? 1.35 + Math.sin(t * 6) * .15 : 1.05); } } }
+    for (const q of this.goods) { const p = this.goodPos(q.i), up = q.sel ? .04 + Math.sin(t * 5) * .02 : this.hov === q.i ? .04 : 0, sc = q.sold ? 0 : q.sel ? 1.13 : this.hov === q.i ? 1.08 : 1; if (q.flat && !q.fit) this.fitGood(q); q.y += (up - q.y) * Math.min(1, dt * 12); q.s += (sc - q.s) * Math.min(1, dt * 12); q.root.visible = q.s > .03; q.root.position.set(p[0], p[1] + q.y, p[2] + .02 + Math.max(0, q.s - 1) * 1.6); q.root.scale.setScalar(Math.max(.01, q.s)); if (q.flat) { q.root.rotation.y = this.world.cam.yaw; q.root.material.color.setScalar(q.sel ? 1.35 + Math.sin(t * 6) * .15 : 1.05); } } }
   // ---------- 收場 ----------
   drop() { this.S?.dispose(); this.S = null; this.cur = null; this.clearGoods(); }
   leave() { const W = this.world; this.wantGoods = null; this.cur.ended = true; const c = this.cur; this.cur = null; const S = this.S; this.S = null;

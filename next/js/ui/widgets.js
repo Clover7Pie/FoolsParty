@@ -124,9 +124,9 @@ export function showRule({ glyph, name, type, lines }) {
   m.el.firstElementChild.classList.add('info', 'rule');
 }
 // 要確認的事（取代瀏覽器的 confirm）
-export function ask(text, yes, no = '取消') {
+export function ask(text, yes, no = '取消', note = '') {
   return new Promise(res => {
-    openModal(`<h2>${esc(text)}</h2><div class="acts"><button type="button" class="btn" data-n>${no}</button><button type="button" class="btn go" data-y>${yes}</button></div>`, {
+    openModal(`<h2>${esc(text)}</h2>${note ? `<p class="ask-n">${esc(note)}</p>` : ''}<div class="acts"><button type="button" class="btn" data-n>${no}</button><button type="button" class="btn go" data-y>${yes}</button></div>`, {
       cls: 'ask', dismiss: false, onClick: (e, close) => { const y = e.target.closest('[data-y]'), n = e.target.closest('[data-n]'); if (y || n) { play('click'); close(); res(!!y); } },
     });
   });

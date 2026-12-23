@@ -22,7 +22,7 @@ export function sheetHtml(v, g, p) {
       ${p.dream ? `<div class="sh-x">${icon('c_dream', 'gold')} 預知夢 ${p.dream.map(x => die(x, 'ivory')).join(' ')}</div>` : ''}`; }
   return `<button type="button" class="xbtn" data-peek-close aria-label="關閉">${icon('close')}</button><div class="sh-art" style="--pc:${colorSolid(p.color)}"><img src="${jobBody(p.job, jobVariant(g.players, p.pid))}" alt=""></div>
     <div class="sh-m"><div class="sh-n">${esc(p.name)}<small>${JOBS[p.job].name}　Lv ${p.lv}${me ? '　你' : p.isAI ? '　電腦' : ''}${p.fainted ? '　昏倒' : ''}</small>${me && lvn && canLevelUp(g, p.pid) ? '<button type="button" class="btn go cta" data-lvup="1" style="min-height:40px;margin-left:auto">升級</button>' : ''}</div>
-    <div class="sh-g"><div><span>體力 <b>${p.hp} / ${hm}</b></span>${bar('hp', p.hp, hm)}</div><div><span>魔力 <b>${p.mp} / ${mm}</b></span>${bar('mp', p.mp, mm)}</div><div style="grid-column:span 2"><span>經驗 <b>${nx ? `${p.exp} / ${nx}` : '滿級'}</b></span>${bar('xp', nx ? p.exp - prev : 1, nx ? nx - prev : 1)}</div></div>
+    <div class="sh-g"><div><span>體力 <b>${p.hp} / ${hm}</b></span>${bar('hp', p.hp, hm)}</div><div><span>魔力 <b>${p.mp} / ${mm}</b></span>${bar('mp', p.mp, mm)}</div><div style="grid-column:span 2"><span>經驗 <b>${lvn ? `${p.exp}　夠升級了` : nx ? `${p.exp} / ${nx}` : '滿級'}</b></span>${bar('xp', nx ? p.exp - prev : 1, nx ? nx - prev : 1)}</div></div>
     <div class="tabs" role="tablist">${tabs}</div><div class="tb-b">${body}</div></div>`;
 }
 

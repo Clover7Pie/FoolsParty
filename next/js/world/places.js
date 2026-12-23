@@ -6,6 +6,7 @@
 //   boardCam: {dist,pitch,yaw,fov},
 //   paintSquares(ear, evOf),    // 有八卦耳朵時把事件圖示畫到格子上（world.iconTexture?.(事件id) 有給圖就用）
 //   setBoardVisible(on),        // 格子上的立體圖示要不要出現（舞台演出時收起來）
+//   barnDoor(k),                // 穀倉的門：1 半開、0 關緊
 //   heightAt(x, z),             // 地面高度（走路時踩在橋上、石階上）
 //   marks: { id: { pos:[x,y,z], cam:{dist,pitch,yaw,fov,y,foc}, w, mood, cut } }, // 事件舞台：plaza barn well stall field battle shop
 //        mood：舞台的燈光（鏡頭看過去時會自動換，也可以自己 world.setMood）；cut：很遠，請用 fadeThrough＋instant 切過去
@@ -51,16 +52,17 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
 
   let earKey = '', boardOn = true, atMark = null;
   const cam = (o = {}) => ({ dist: 13.4, pitch: .165, yaw: 0, fov: 26, y: 1.55, foc: 3.3, dof: 1, ...o }), mark = (x, y, z, o = {}, x2 = {}) => ({ pos: [x, y, z], cam: cam(o), w: 7, ...x2 });
-  const marks = { plaza: mark(-.6, 0, 1.6, {}, { mood: 'plaza' }), barn: mark(-29.4, 0, .6, { pitch: .15 }, { mood: 'barn' }), well: mark(4.3, 0, .8, {}, { mood: 'well', spot: [2.8, .85, -1.9] }), stall: mark(1.2, 0, .85), field: mark(-17.2, 0, 1.5), battle: mark(30.2, L1, .4, { pitch: .15, foc: 3 }, { mood: 'battle', roof: [[-2.5, 2.9, -5], [.3, 3.1, -5.6], [2.8, 2.8, -5.1], [-.9, 2.6, -4.8]] }), shop: mark(SHOP_X, 0, .4, { dist: 14.8, pitch: .13, y: 1.36, foc: 6, dof: .7 }, { mood: 'shop', cut: true, keeper: shop.keeper }) };
+  const marks = { plaza: mark(-.6, 0, 1.6, {}, { mood: 'plaza' }), barn: mark(-29.4, 0, .6, { pitch: .15 }, { mood: 'barn' }), well: mark(4.3, 0, .8, {}, { mood: 'well', spot: [2.8, .85, -1.9] }), stall: mark(1.2, 0, .85), field: mark(-17.2, 0, 1.5), battle: mark(30.2, L1, .4, { pitch: .15, foc: 3 }, { mood: 'battle', roof: [[-2.5, 2.9, -5], [.3, 3.1, -5.6], [2.8, 2.8, -5.1], [-.9, 2.6, -4.8]] }), shop: mark(SHOP_X, 0, .4, { dist: 16.8, pitch: .12, y: 1.6, foc: 6, dof: .7 }, { mood: 'shop', cut: true, keeper: shop.keeper }) };
   Object.assign(marks, T.marks || {});
   const place = {
     group: root, squares: sq, bounds: { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: { dist: 17.5, pitch: .43, yaw: 0, fov: 26, foc: 5, dof: 1 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
     paintSquares(ear, evOf) {
       const key = `${ear}|${!!world.iconTexture}`; if (key === earKey) return; earKey = key;
-      path.forEach((q, i) => { const m = iconOf[i]; if (!m || q.type !== 'event') return; let mat = iconMat(m.userData.t); if (ear) { const ev = evOf?.(q), t = world.iconTexture?.(ev?.id || q.ev, ev); if (t) mat = iconMat(`ev:${q.ev}`, asTex(t)); else mat = q.lucky ? mat : iconMat('mark'); } m.material = mat; });
+      path.forEach((q, i) => { const m = iconOf[i]; if (!m || q.type !== 'event') return; let mat = iconMat(m.userData.t); if (ear) { const ev = evOf?.(q), t = world.iconTexture?.(ev?.id || q.ev, ev); if (t) mat = iconMat(`ev:${q.ev}:${m.userData.t}`, badge(t, m.userData.t)); else mat = q.lucky ? mat : iconMat('mark'); } m.material = mat; m.scale.setScalar(ear ? 1.12 : 1); });
     },
+    barnDoor(k) { K.barnDoor?.(k); }, // 舊穀倉的門：1 半開（平常）、0 關緊
     setBoardVisible(on) { boardOn = on; icons.visible = on; },
-    titleSpot: { pos: [-13.6, 0, 1.7], cam: { x: -13.6, y: 1.15, z: 1.7, dist: 9.6, pitch: .1, yaw: 0, fov: 27, foc: 3, dof: 1 } },
+    titleSpot: { pos: [-15.5, 0, 1.7], cam: { x: -15.5, y: 1.15, z: 1.7, dist: 9.6, pitch: .1, yaw: 0, fov: 27, foc: 3, dof: 1 } },
     // 田野和風車 → 瀑布 → 旅店廣場 → 教堂 → 大門外的遠山城堡 → 拉遠看整個村子
     titlePath: [{ x: -15.2, y: 4.1, z: -3, dist: 23, pitch: .075, yaw: .1, fov: 29, foc: 7, dof: 1 }, { x: -7.4, y: 3.3, z: -3.6, dist: 18, pitch: .1, yaw: .03, fov: 28, foc: 6, dof: 1 }, { x: 1.4, y: 3.5, z: -2.6, dist: 19, pitch: .11, yaw: -.1, fov: 28, foc: 6, dof: 1 }, { x: 10.6, y: 4.1, z: -2.6, dist: 21, pitch: .1, yaw: -.12, fov: 28, foc: 7, dof: 1 }, { x: 19, y: 4.4, z: -3, dist: 20, pitch: .07, yaw: .02, fov: 28, foc: 7, dof: 1 }, { x: 4, y: 4.8, z: -5, dist: 31, pitch: .13, yaw: .08, fov: 28, foc: 11, dof: 1 }],
     dispose() { off(); root.removeFromParent(); K.dispose(); KS.dispose(); if (T.key !== 'village' || title) dropTex(gkey); own.forEach(o => o.dispose()); if (world.place === place) world.place = null; },
@@ -77,6 +79,11 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
   });
   world.place = place; return place;
 }
-const asTex = t => { if (t.isTexture) return t; const x = new THREE.CanvasTexture(t); x.colorSpace = THREE.SRGBColorSpace; x.magFilter = THREE.NearestFilter; return x; };
+// 八卦耳朵看到的事件：圖示放在深色的八角牌上（紅＝事件、綠＝幸運），站在麥田或光柱前面也看得清楚
+function badge(t, kind) {
+  const im = t.isTexture ? t.image : t, c = document.createElement('canvas'), W = c.width = 112, H = c.height = 120, x = c.getContext('2d'), oct = (r, f) => { const a = r * .42, X = W / 2, Y = H / 2; x.beginPath(); [[-a, -r], [a, -r], [r, -a], [r, a], [a, r], [-a, r], [-r, a], [-r, -a]].forEach(([p, q], i) => x[i ? 'lineTo' : 'moveTo'](X + p, Y + q * 1.05)); x.closePath(); x.fillStyle = f; x.fill(); };
+  oct(55, '#1c1026'); oct(51, '#ffd778'); oct(46, '#3a1c1a'); oct(43, kind === 'lucky' ? '#1d5a3a' : '#8a2230'); oct(36, kind === 'lucky' ? '#123c2a' : '#5a1424'); x.shadowColor = '#12081a'; x.shadowBlur = 5; if (im?.width) { x.imageSmoothingEnabled = im.width > 40; x.drawImage(im, W / 2 - 34, H / 2 - 34, 68, 68); }
+  const o = new THREE.CanvasTexture(c); o.colorSpace = THREE.SRGBColorSpace; return o;
+}
 const waveDef = c => [null, 2, 2, { wave: 1 }, c];
 function startFlag(K, s) { K.push(s.x - 1.15, s.y - .1, s.z - .75); B.foot(K, .3, .3, 0, 0); K.box('slate', 0, 0, 0, .34, .18, .34, { ao: .3 }); K.box('timber', 0, .18, 0, .1, 2.2, .1, { along: true, tint: 1.2 }); K.box('gold', 0, 2.38, 0, .15, .15, .15); for (let i = 0; i < 6; i++) K.quad('flag', [.05 + i * .25, 1.42, 0], [.3 + i * .25, 1.42, 0], [.3 + i * .25, 2.3, 0], [.05 + i * .25, 2.3, 0], { uv: [i / 6, 0, (i + 1) / 6, 0, (i + 1) / 6, 1, i / 6, 1], cols: [1 - i * .05, .95 - i * .05, .95 - i * .05, 1 - i * .05], n: [-.15, .2, 1] }); K.pop(); }

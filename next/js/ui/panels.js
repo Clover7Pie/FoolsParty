@@ -1,7 +1,9 @@
 // 選單和從選單打開的視窗：怎麼玩、紀錄、素材出處。大廳和遊戲中共用。
-import { RULES } from '../data.js';
+import { RULES, EVENTS, TIER_NAME } from '../data.js';
+import { P } from '../engine.js';
+import { gotTier } from './events.js';
 import { settings, applySettings, unlock, play } from '../audio.js';
-import { copyText, toast, esc } from '../util.js';
+import { copyText, toast, esc, store } from '../util.js';
 import { icon, rich, clean } from './icons.js';
 import { openModal } from './widgets.js';
 import { Pager } from './pager.js';
@@ -25,7 +27,14 @@ const HOWTO = [
 ];
 export const openHowto = () => openDoc('怎麼玩', 'howto', HOWTO.flatMap(([t, li]) => [`<div class="sec-t">${t}</div>`, ...li.map(x => `<div class="li">${x}</div>`)]));
 
-export const openLog = g => openDoc('旅途紀錄', 'log', g.log.slice(-60).reverse().map(l => `<div class="log-l ${l.c === 'good' || l.c === 'bad' ? `l${l.c}` : esc(l.c || '')}">${rich(l.t)}</div>`));
+// 遊戲記的是每個人「擲出」什麼；搶先事件要寫「拿到」什麼，才不會跟結果板說的不一樣
+const logFix = new Map();
+export function fixLog(g, ev) {
+  const def = EVENTS[ev.defId]; if (def?.mode !== 'race' || !ev.results?.some(r => r.reward === 'miss')) return;
+  const line = f => `${def.emoji} ${def.name}（${P(g, ev.owner).name}）：${ev.results.map(r => `${P(g, r.pid).name}${TIER_NAME[f(r)]}`).join('、')}`; logFix.set(line(r => r.tier), line(gotTier));
+}
+export const logFixes = { save: () => [...logFix].slice(-30), load: a => { logFix.clear(); for (const [k, v] of a || []) logFix.set(k, v); } };
+export const openLog = g => openDoc('旅途紀錄', 'log', g.log.slice(-60).reverse().map(l => ({ ...l, t: logFix.get(l.t) || l.t })).map(l => `<div class="log-l ${l.c === 'good' || l.c === 'bad' ? `l${l.c}` : esc(l.c || '')}">${rich(l.t)}</div>`));
 
 const CREDITS = [
   ['角色與怪物立繪', ['ジュエルセイバーFREE<br>http://www.jewel-s.jp/']],
@@ -56,16 +65,17 @@ const GFX = { auto: '自動', low: '低', mid: '中', high: '高' };
 // 選單：g 有給就是遊戲中（多了紀錄、離開）
 export function openMenu(app, { g, onLeave } = {}) {
   const row = (id, glyph, label, val = '') => `<button type="button" class="mi" data-m="${id}">${icon(glyph)}<span>${label}</span>${val === '' ? '' : `<em>${val}</em>`}</button>`;
-  const code = app.session?.room?.code;
+  const code = app.session?.room?.code, solo = !code; // 連線時大家要同步，不能調電腦的速度
   const html = () => `<h2>選單</h2><div class="rule"></div>
     ${code ? `<button type="button" class="mi" data-m="code">${icon('invite')}<span>邀請碼</span><em class="code">${esc(code)}</em></button>` : ''}
     ${row('music', settings.music ? 'music' : 'soundoff', '音樂', settings.music ? '開' : '關')}${row('sfx', settings.sfx ? 'sound' : 'soundoff', '音效', settings.sfx ? '開' : '關')}
-    ${row('gfx', 'gfx', '畫質', GFX[app.gfx])}${row('full', document.fullscreenElement ? 'shrink' : 'full', '全螢幕', document.fullscreenElement ? '開' : '關')}
+    ${solo ? row('ai', 'ai', '電腦隊友速度', store.get('aiSpeed') === 'fast' ? '快' : '一般') : ''}${row('gfx', 'gfx', '畫質', GFX[app.gfx])}${row('full', document.fullscreenElement ? 'shrink' : 'full', '全螢幕', document.fullscreenElement ? '開' : '關')}
     ${row('howto', 'howto', '怎麼玩')}${g ? row('log', 'log', '旅途紀錄') : ''}${row('credits', 'info', '素材出處')}${onLeave ? row('leave', 'exit', '離開遊戲') : ''}`;
   const m = openModal(`<div class="mm">${html()}</div>`, {
     onClick: (e, close) => {
       const b = e.target.closest('[data-m]'); if (!b) return; const k = b.dataset.m; play('click');
       if (k === 'music' || k === 'sfx') { settings[k] = !settings[k]; applySettings(); unlock(); }
+      if (k === 'ai') store.set('aiSpeed', store.get('aiSpeed') === 'fast' ? 'normal' : 'fast');
       if (k === 'gfx') { const o = Object.keys(GFX); app.setGfx(o[(o.indexOf(app.gfx) + 1) % o.length]); }
       if (k === 'full') { app.toggleFullscreen(); setTimeout(() => { const x = m.el.querySelector('.mm'); if (x) x.innerHTML = html(); }, 300); }
       if (k === 'code') copyText(code).then(ok => toast(ok ? '已複製邀請碼' : `邀請碼 ${code}`));

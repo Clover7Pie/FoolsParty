@@ -15,7 +15,7 @@ const NEVER = new Promise(() => {});
 export class Stage {
   constructor(world, board, markId) {
     this.world = world; this.board = board; this.markId = markId; this.g = new THREE.Group(); world.scene.add(this.g); this.fx = new FX(world, this.g);
-    this.actors = []; this.extra = []; this.loops = []; this.tasks = []; this.k = 1; this.t = 0; this.heroes = []; this.camOff = {}; this.camK = 5; this.dead = false; this.follow();
+    this.actors = []; this.extra = []; this.loops = []; this.tasks = []; this.k = 1; this.t = 0; this.heroes = []; this.camOff = {}; this.camK = 5; this.dead = false; this.ends = []; this.follow();
     this.off = world.addTicker(dt => this.tick(dt));
   }
   // 舞台記號每次都重新讀，因為地點可能整個重蓋
@@ -48,6 +48,7 @@ export class Stage {
   mon(id, x, z, face = 'left') { return this.add(makeMonster(this.world, id), x, 0, z, face); }
   prop(n, x = 0, y = 0, z = 0) { return this.add(makeProp(this.world, n), x, y, z); }
   drop(a) { a.dispose(); this.actors = this.actors.filter(x => x !== a); }
+  atEnd(f) { this.ends.push(f); } // 舞台收掉時要還原的東西（例如穀倉的門）
   own(o) { this.extra.push(o); this.g.add(o); return o; }
   slots(n) { return SLOTS[Math.max(1, Math.min(4, n))]; }
   // 走／跑到某個位置
@@ -74,14 +75,16 @@ export class Stage {
   carry(a, item, { up = .1, dx = 0 } = {}) { item.noShadow = true; const l = this.loop(() => { if (item.dead) { l(); return; } const p = a.root.position; item.root.position.set(p.x + dx, p.y + a.hop + a.height + up, p.z + .04); }); return l; }
   // ---------- 鏡頭 ----------
   cam(o = {}, k = 5) { this.camOff = o; this.camK = k; }
-  applyCam(instant) { const m = this.mark, c = m.cam || {}, o = this.camOff, yaw = c.yaw || 0, asp = this.world.w / this.world.h || 1.78, wide = Math.max(1, 1.62 / asp), zm = (o.zoom || 1) * (this.baseZoom ?? .84), cs = Math.cos(yaw), sn = Math.sin(yaw), dx = o.x || 0, dz = o.z || 0;
-    this.world.setCam({ ...c, x: m.pos[0] + dx * cs + dz * sn, z: m.pos[2] - dx * sn + dz * cs, y: m.pos[1] + (c.y ?? .9) * zm + (o.y || 0), dist: (c.dist || 11) * zm * wide, pitch: (c.pitch ?? .3) + (o.pitch || 0), yaw: yaw + (o.yaw || 0), foc: o.foc || c.foc || 5 }, { instant: !!instant, k: this.skipping ? 30 : this.camK }); }
+  // 介面的面板開著時（下面蓋掉四成），鏡頭退開一點、看低一點：空白的下緣剛好在最前面那個人的腳下，頭上也留得下符號
+  applyCam(instant) { const m = this.mark, c = m.cam || {}, o = this.camOff, W = this.world, yaw = c.yaw || 0, asp = W.w / W.h || 1.78, wide = Math.max(1, 1.62 / asp), cs = Math.cos(yaw), sn = Math.sin(yaw), dz = o.z || 0, s = W.safe, eff = Math.max(.3, 1 - (s.top + s.bottom) * W.scale / W.h), tan = Math.tan((c.fov || 26) * Math.PI / 360), up = eff < .62 && !m.cut; let dist = (c.dist || 11) * (this.baseZoom ?? .84) * wide, y = (c.y ?? .9) * (this.baseZoom ?? .84), dx = o.x || 0;
+    if (up) { dist = Math.max(dist, Math.min(17, 2.78 / (2 * tan * eff))); y = Math.min(y, dist * tan * eff - .4); dx -= .28; }
+    W.setCam({ ...c, x: m.pos[0] + dx * cs + dz * sn, z: m.pos[2] - dx * sn + dz * cs, y: m.pos[1] + y * (o.zoom || 1) + (o.y || 0), dist: dist * (o.zoom || 1), pitch: (c.pitch ?? .3) + (o.pitch || 0), yaw: yaw + (o.yaw || 0), foc: o.foc || c.foc || 5 }, { instant: !!instant, k: this.skipping ? 30 : this.camK }); }
   shake(a) { if (!this.skipping) this.world.shake(a); }
   flash(c, a) { if (!this.skipping) this.world.flash(c, a); }
   setSkip(on) { const was = this.skipping; this.skipping = on; this.fx.mute = on; if (on) { this.holdT = this.slowT = 0; if (!was) this.pump(); } }
   // 某個人頭頂在畫面上的位置（介面放「大成功！」用）
   headPos(a) { const v = a.head(); return this.world.project(v); }
-  dispose() { if (this.dead) return; this.dead = true; stageTime.k = 1; this.off(); this.actors.forEach(a => a.dispose()); this.actors = []; this.fx.dispose(); this.extra.forEach(o => { o.removeFromParent(); o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose(); m.dispose(); }); }); this.extra = []; this.g.removeFromParent(); this.tasks = []; this.loops = []; }
+  dispose() { if (this.dead) return; this.dead = true; stageTime.k = 1; this.off(); this.ends.forEach(f => f()); this.actors.forEach(a => a.dispose()); this.actors = []; this.fx.dispose(); this.extra.forEach(o => { o.removeFromParent(); o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose(); m.dispose(); }); }); this.extra = []; this.g.removeFromParent(); this.tasks = []; this.loops = []; }
 }
 // 地上的一灘（泥巴、水、陰影）：像素圓，貼著地面
 export function puddle(S, x, z, rx, rz, cols = ['#3a2620', '#5c4030', '#7a5840', '#a08060']) {

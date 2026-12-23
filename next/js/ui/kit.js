@@ -18,6 +18,9 @@ export function changeChip(t) {
   if ((m = t.match(/^([+\-−]?)(\d+) 金幣$/))) return `<span class="chip coin ${m[1] === '+' || !m[1] ? 'pos' : 'neg'}">${icon('coin')}${m[1] === '+' || !m[1] ? '+' : '−'}${m[2]}</span>`;
   if ((m = t.match(/^體力 ([+\-−])(\d+)$/))) return `<span class="chip hp ${m[1] === '+' ? 'pos' : 'neg'}">${icon('hp')}${m[1] === '+' ? '+' : '−'}${m[2]}</span>`;
   if ((m = t.match(/^魔力 ([+\-−])(\d+)$/))) return `<span class="chip mp ${m[1] === '+' ? 'pos' : 'neg'}">${icon('mp')}${m[1] === '+' ? '+' : '−'}${m[2]}</span>`;
+  if ((m = t.match(/(體力|魔力)回滿$/))) return `<span class="chip ${m[1] === '體力' ? 'hp' : 'mp'} pos">${icon(m[1] === '體力' ? 'hp' : 'mp')}${rich(t)}</span>`;
+  if ((m = t.match(/^魔力透支 (\d+)，體力 [−-](\d+)$/))) return `<span class="chip hp neg">${icon('hp')}−${m[2]}<small>魔力不夠</small></span>`;
+  if ((m = t.match(/(體力|魔力) \+\d+$/))) return `<span class="chip long ${m[1] === '體力' ? 'hp' : 'mp'} pos">${rich(t)}</span>`;
   if ((m = t.match(/^得到(藥水|遺物) (.+)$/))) return `<span class="chip pos" title="得到${m[1]}">${rich(m[2])}</span>`;
   if ((m = t.match(/可以升到 (\d+) 級/))) return `<span class="chip pos">${icon('levelup')}可以升到 ${m[1]} 級</span>`;
   return `<span class="chip long">${rich(t)}</span>`;
@@ -50,9 +53,10 @@ export function eventRules(def, ev) {
       ...(m.race ? [`${RACE_TRAITS[m.race]}。`] : []),
     ].map(clean);
   }
-  if (def.type === 'crisis') return [`躲過拿經驗，失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}`}。`, '被拉進來的人目標值 −2。'];
+  if (def.type === 'crisis') return [`躲過拿經驗，失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}`}。`, '被拉進來的人目標值 −2。', '達到目標值就成功；差 4 以內失敗，再低就大失敗，扣得更多。'];
+  const how = '達到目標值就成功，超過 4 以上大成功；差 4 以內失敗，再低就大失敗。';
   const out = [{ pool: '合力：最高的人當代表，其他人差 4 以內每人幫 +1（最多 +3）。', each: '各自判定，各拿各的結果。', race: '搶先：骰數多的先出手，失手換下一個。' }[def.mode]];
   if (def.nature === 'bad' && def.mode !== 'pool') out.push(`被拉進來的人改用${STAT_NAME[PAIR_OF[def.stat]]}躲開，目標值 −2。`);
-  return out;
+  return [...out, how];
 }
 export { esc, icon, clean, rich, RULES };

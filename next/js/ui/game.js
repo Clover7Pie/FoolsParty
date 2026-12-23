@@ -3,7 +3,7 @@
 //   擲骰：骰桌從下面滑上來，丟完自己收走；事件：上面演出、下面對話框；只有電腦隊友的事件用小字幕
 // 這個檔案管流程和操作；每一塊的 HTML 在 events / shop / sheet / overlays / vote / kit。
 import { RULES, EVENTS, LOCATIONS, LUCKY_EVENTS, colorSolid, JOBS, baseOf, CSKILLS, MAX_CSKILLS, TIER_NAME } from '../data.js';
-import { stepsFor, pullsFor, countFor, P, partTier, hpMax, mpMax, pendingLevels, canLevelUp, canFlip, canNudge, canCut, canScout } from '../engine.js';
+import { stepsFor, pullsFor, countFor, P, partTier, pendingFor, hpMax, mpMax, pendingLevels, canLevelUp, canFlip, canNudge, canCut, canScout } from '../engine.js';
 import { TABLE } from '../physics.js';
 import { esc, copyText, toast, h } from '../util.js';
 import { play, music, stinger, ambience } from '../audio.js';
@@ -12,18 +12,20 @@ import { Board } from '../world/board.js';
 import { Theatre } from '../world/theatre.js';
 import { chatBox, loadChar, saveChar, showRule, ask } from './widgets.js';
 import { icon, item, die, thing, evIcon } from './icons.js';
-import { face, faces, pct, squareInfo, eventTypeName, eventTypeIcon, eventRules } from './kit.js';
+import { clean, face, faces, pct, squareInfo, eventTypeName, eventTypeIcon, eventRules } from './kit.js';
 import { MiniMap } from './minimap.js';
-import { decideHtml, fxHtml, adjustParts, resultBlocks, headTier, headNote, portrait, odds } from './events.js';
+import { decideHtml, fxHtml, adjustParts, resultBlocks, headTier, gotTier, portrait, odds } from './events.js';
 import { shopHtml, shopTools } from './shop.js';
 import { sheetHtml, bookHtml } from './sheet.js';
 import { introHtml, stopEndHtml, bossHtml, pauseHtml, endingSections, levelHtml, gateBox, finalLine } from './overlays.js';
 import { voteHtml } from './vote.js';
-import { openMenu } from './panels.js';
+import { openMenu, fixLog } from './panels.js';
+import { Pace } from './pace.js';
 import { Pager } from './pager.js';
 import { Flow } from './flow.js';
 import { jobVariant } from '../art.js';
 
+const FF = `<button type="button" class="btn ff" data-ff="1">快轉${icon('next')}</button>`;
 const EDGE = '<svg class="pl-e" viewBox="0 0 66 60" preserveAspectRatio="none"><path d="M13.500 1H65L52.500 59H1Z"/></svg>';
 
 export class GameView {
@@ -34,7 +36,7 @@ export class GameView {
     this.hiddenEv = new Set(); this.shownEv = new Set(); // 玩家自己收起來／打開的事件
     this.pickedEv = null; // 同時模式有好幾個事件時，玩家點選要看的那個
     this.peek = null; this.bookFor = null; this.sheetTab = 'stat'; this.bookTab = 'lv';
-    this.evSeen = new Map(); this.popHold = null; this.resAt = new Map(); this.resOk = new Set(); // 演出播完了、可以秀結果的事件
+    this.evSeen = new Map(); this.popHold = null; this.resSt = new Map(); this.resOk = new Set(); // resSt：結果演到哪（演出 → 大標題 → 結果板）；resOk：結果板可以出來了
     this.holdT = 0; this.holdJ = 0; this.jDone = 0; this.chooser = null; this.hot = null; this.lastPtr = 'mouse';
     root.innerHTML = `<div class="b3-ov"></div><div class="game">
       <div class="lb"></div>
@@ -50,14 +52,14 @@ export class GameView {
           <div class="adj" hidden><div class="adj-d"></div><div class="adj-r"></div><div class="adj-s"><div class="adj-p"></div><div class="adj-go"></div></div></div>
           <div class="res" hidden><div class="res-p"></div><div class="xt"></div><div class="ack"></div></div></div></div>
       <div class="tray" data-t="j"><div class="tbox"></div><div class="tns"></div></div><div class="tray-t j" hidden></div>
-      <div class="cap"></div><div class="tier" aria-live="assertive"></div>
+      <div class="cap hit"></div><div class="tier" aria-live="assertive"></div><div class="sq-l" hidden></div>
       <div class="modal ov"></div><div class="modal vote"></div>
       <div class="modal ending-m"><div class="pan win endw"><div class="end-pg"></div></div></div>
       <div class="modal sheet-m"><div class="pan win sheet"></div></div><div class="modal book-m"><div class="pan win book"></div></div><div class="modal lv-m"></div>
     </div>`;
     this.el = sel => root.querySelector(sel); this.game = this.el('.game');
     const w = this.w = app.world;
-    this.board = new Board(w, this.el('.b3-ov'), { onPick: (sq, vals) => this.pickSquare(sq, vals), onHero: pid => { this.peek = pid; this.update(); }, onHoverTarget: sq => this.setHot(sq == null ? null : this.targets?.[sq]?.[0] ?? null, true) });
+    this.board = new Board(w, this.el('.b3-ov'), { onPick: (sq, vals) => this.pickSquare(sq, vals), onHero: pid => { if (this.modalOn || this.peek) return; play('click'); this.peek = pid; this.sheetTab = 'stat'; this.update(); }, onSquare: i => this.squareLabel(i), onHoverTarget: sq => this.setHot(sq == null ? null : this.targets?.[sq]?.[0] ?? null, true) });
     this.board.onFree = f => { this.el('.follow').hidden = !f; };
     this.theatre = new Theatre(w, this.board); this.theatre.onGood = i => this.selectGood(i);
     this.tray = new Dice3D(w); this.tray.anchor(this.el('.tray[data-t="t"] .tbox'));
@@ -71,15 +73,16 @@ export class GameView {
       this.chat = chatBox(session, (pid, name, color) => app.nameOf(pid, name, color));
       const dock = h('<div class="chat-dock pan"></div>'); dock.append(this.chat.el); this.game.append(h(`<button type="button" class="btn chat-btn" data-chat aria-label="聊天">${icon('chat', 'gold')}<b hidden></b></button>`), dock); this.unread = 0;
     }
+    this.pace = new Pace(this); if (app.resumeUi) { const u = app.resumeUi; app.resumeUi = null; if (u.lvSeen != null) this.prev.lvSeen = u.lvSeen; this.introOk = u.introOk; }
     this.flow = new Flow(this); this.onC = e => this.onClick(e); root.addEventListener('click', this.onC);
     this.onP = e => { this.lastPtr = e.pointerType; }; root.addEventListener('pointerdown', this.onP, true);
     // 藥水預覽、骰子對應的格子：滑鼠移上去就看得到
     this.onO = e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest?.('[data-potsel]'); if (b) this.previewPotion(b); const d = e.target.closest?.('.dbtn[data-pick]'); if (d) this.setHot(+d.dataset.pick); const vs = e.target.closest?.('[data-vsel]'); if (vs) this.mapPick(vs.dataset.vsel, true); };
     this.onU = e => { const b = e.target.closest?.('[data-potsel]'); if (b && !b.contains(e.relatedTarget)) this.previewPotion(null); const d = e.target.closest?.('.dbtn[data-pick]'); if (d && e.pointerType === 'mouse' && !d.contains(e.relatedTarget)) this.setHot(null); };
     root.addEventListener('pointerover', this.onO); root.addEventListener('pointerout', this.onU);
-    this.onK = e => { if (e.repeat || e.target.closest?.('input')) return; if (!document.querySelector('.info-modal') && this.flow.key(e)) { e.preventDefault(); return; } if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest?.('button')) return; if (this.g?.phase === 'vote') { const q = this.voteSel && root.querySelector(`[data-vote="${this.voteSel}"]`); if (q) { e.preventDefault(); q.click(); } return; } const b = [...root.querySelectorAll('.btn.go:not(:disabled)')].filter(x => x.offsetParent).pop(); if (b) { e.preventDefault(); b.click(); } } if (e.key === 'Escape') { if (this.peek || this.bookFor || this.chooser) { this.peek = this.bookFor = this.chooser = null; this.update(); } } };
+    this.onK = e => { if (e.repeat || e.target.closest?.('input')) return; if (!document.querySelector('.info-modal') && this.flow.key(e)) { e.preventDefault(); return; } if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest?.('button')) return; if (this.g?.phase === 'vote') { const q = this.voteSel && root.querySelector(`[data-vote="${this.voteSel}"]`); if (q) { e.preventDefault(); q.click(); } return; } const b = [...root.querySelectorAll('.btn.go:not(:disabled)')].filter(x => x.offsetParent).pop(); if (b) { e.preventDefault(); b.click(); } else if (this.waitingShow || this.pace.can(this.g)) { e.preventDefault(); this.pace.hurry(); } } if (e.key === 'Escape') { if (this.peek || this.bookFor || this.chooser) { this.peek = this.bookFor = this.chooser = null; this.update(); } } };
     document.addEventListener('keydown', this.onK);
-    w.onTapEmpty = () => { if (this.waitingShow) { this.theatre.skip?.(); this.skipAt = performance.now(); } else if (this.chooser) { this.chooser = null; this.update(); } };
+    w.onTapEmpty = () => { if (this.chooser) { this.chooser = null; this.update(); } else this.pace.hurry(); };
     this.onResize = () => { for (const p of [this.resPager, this.adjPager, this.endPager]) if (p.key != null) p.relayout(); this.cache.delete('tray'); this.cache.delete('jtray'); this.update(); };
     window.addEventListener('resize', this.onResize);
     document.fonts?.ready.then(() => { if (!this.dead) this.onResize(); });
@@ -110,11 +113,13 @@ export class GameView {
     if (this.popHold != null) { const ev = g.events.find(e => e.id === this.popHold); if (!ev || !this.popWaiting(ev)) { this.popHold = null; dirty = true; } }
     const up = !!(this.trayWant || now < this.holdT || this.tray.animating); if (up !== !!this.trayUp) dirty = true;
     const ju = !!(this.jWant || now < this.holdJ || this.jtray.animating); if (ju !== !!this.jUp) dirty = true;
-    if (this.waitingShow && this.showReady(this.waitingShow)) dirty = true;
+    if (this.waitingShow && this.resPhase(this.waitingShow) !== this.resShown) dirty = true;
+    this.pace.tick(now);
     if (dirty) this.update();
     if (this.trayUp) this.placeNames(this.tray, 't', g); if (this.jUp) this.placeNames(this.jtray, 'j', g);
     this.map.draw(g, this.me, this.targets || {}, now);
     if (this.chooser) this.placeChooser();
+    if (this.sqAt != null) this.placeSquareLabel(now);
     this.pinTargets();
     const cd = this.root.querySelector('[data-countdown]');
     if (cd) { const n = Math.max(1, Math.ceil((+cd.dataset.countdown - this.now()) / 1000)); if (cd.textContent !== String(n)) { cd.textContent = n; if (this.prev.countdownBeep !== n) { this.prev.countdownBeep = n; play('beep'); } } }
@@ -143,7 +148,7 @@ export class GameView {
   }
   look(g, p) { return { pid: p.pid, job: p.job, color: colorSolid(p.color), alt: jobVariant(g.players, p.pid) % 2 === 1, name: p.name }; }
   safeArea(g, mode) {
-    const s = this.flow.safe(g) || (mode === 'event' ? { top: 56, bottom: 234 } : mode === 'acting' ? { top: 56, bottom: 90 } : mode === 'cap' ? { bottom: 60, left: 120 } : this.trayUp ? { top: 40, bottom: 330 } : this.modalOn ? {} : { top: 50, left: 150, bottom: this.myTurn(g) ? 130 : 50 });
+    const s = this.flow.safe(g) || (mode === 'event' ? { top: 56, bottom: 234 } : mode === 'acting' ? { top: 60, bottom: 100 } : this.introOpen(g) ? { left: 500, bottom: 20 } : mode === 'cap' ? { top: 60, bottom: 80, left: 185 } : this.trayUp ? { top: 40, bottom: 330 } : this.modalOn ? {} : { top: 50, left: 150, bottom: this.myTurn(g) ? 130 : 50 });
     this.w.setSafeArea(s);
   }
 
@@ -167,7 +172,7 @@ export class GameView {
   }
   resultSound(ev) {
     if (this.prev.results.has(ev.id)) return; this.prev.results.add(ev.id);
-    const t = headTier(ev, this.s.myPid); if (t === 'miss' || t === 'escaped' || !t) play('pop'); else stinger(t);
+    const t = headTier(ev, this.s.myPid); if (t === 'miss') play('aww'); else if (t === 'escaped' || !t) play('pop'); else stinger(t);
   }
   saveRebirth(g) {
     this.prev.saved = true;
@@ -182,6 +187,8 @@ export class GameView {
     // 還沒擲過骰：桌上只有共用骰
     const dice = g.dice || { id: 0, pos: { shared: g.tableShared || [], own: {} } }, ids = g.players.map(p => p.pid);
     const look = { shared: { fill: '#fff3cf', pip: '#4a2d14', ring: '#c9962c' } }; for (const p of g.players) look[p.pid] = { fill: colorSolid(p.color), pip: '#fff' };
+    // 我丟了、別人還沒丟（連線時）：骰子在手邊轉著等，不會不見
+    const late = pre && !mineGate && this.me && !this.me.isAI ? g.players.filter(p => !p.isAI && !g.gate?.ok[p.pid]) : [];
     // 丟之前先把上一輪各自的骰子收回手上
     const shown = pre && !this.tray.animating ? { ...dice, pos: { shared: g.tableShared || dice.pos.shared, own: {} } } : dice;
     const key = JSON.stringify([shown.id, shown.pos, ids, this.w.w, this.w.h]);
@@ -190,11 +197,11 @@ export class GameView {
       this.tray.set({ dice: shown, look, players: g.players, rollId: pre ? `pre${g.stopNo}.${g.round}` : dice.id, animate: fresh && rolling });
     }
     this.trayWant = !paused && (pre || rolling);
-    const armed = pre && mineGate && !this.me.isAI; this.tray.arm(armed ? this.s.myPid : null, look[this.s.myPid], this.me?.seat || 0, this.me?.stuffed > 0 ? 1 : 2);
+    const armed = pre && mineGate && !this.me.isAI; if (late.length && this.tray.hand?.gone) { if (performance.now() - this.tray.hand.gone > 280) this.tray.arm(null); else setTimeout(() => this.update(), 320); } this.tray.arm(armed || late.length ? this.s.myPid : null, look[this.s.myPid], this.me?.seat || 0, this.me?.stuffed > 0 ? 1 : 2);
     const up = !!(this.trayWant || now < this.holdT || this.tray.animating); this.slide('t', this.tray, up); if (this.trayUp && !up) { this.tray.highlight(null); this.el('.drag-h').style.display = 'none'; } this.trayUp = up;
     const own = g.dice?.own?.[this.s.myPid], settled = up && !pre && !this.tray.animating && now < this.holdT;
     const t = this.el('.tray-t'); t.hidden = !up || (!pre && !settled);
-    if (up && pre) { const w = g.players.filter(p => !p.isAI && !g.gate?.ok[p.pid]); this.set('.tray-t', armed ? (g.phase === 'stopIntro' ? '第 1 回合，把骰子丟出去！' : `第 ${g.round} 回合，把骰子丟出去！`) : w.length ? `等 ${faces(g, w)} 擲骰…` : '骰子丟出去了！'); }
+    if (up && pre) { const w = g.players.filter(p => !p.isAI && !g.gate?.ok[p.pid]); this.set('.tray-t', armed ? (g.phase === 'stopIntro' ? '第 1 回合，把骰子丟出去！' : `第 ${g.round} 回合，把骰子丟出去！`) : w.length ? `你丟好了，等 ${faces(g, w)} 擲骰…` : '骰子丟出去了！'); }
     else if (settled) this.set('.tray-t', `你擲出 ${(own || []).map(x => die(x, '', look[this.s.myPid].fill)).join(' ')}`);
     const th = this.el('.throw'); th.hidden = !armed; if (armed) this.set('.throw', `<button type="button" class="btn go cta" data-ok="${g.gate.id}" data-throw="1">${icon('die')}擲骰</button>`);
     // 判定骰：我有份的事件才把骰桌拿出來
@@ -236,26 +243,34 @@ export class GameView {
     // 骰桌還沒收好：演出和文字都先停在擲骰那一步
     return this.jUp && ev.jroll && ev.stage !== 'jroll' && this.jtrayId === ev.jroll.id ? { ...ev, stage: 'jroll', results: null, groupTier: null } : ev;
   }
-  // 結果的演出播完了嗎（最多等 4.5 秒，點畫面可以跳過）
-  showReady(ev) { if (this.resOk.has(ev.id)) return true; const t0 = this.resAt.get(ev.id), now = performance.now(); if (t0 == null) return false; if (now - t0 > 4500 || this.skipAt > t0 || (now - t0 > 250 && this.theatre.ready(ev))) { this.resOk.add(ev.id); return true; } return false; }
+  // 結果分三步：act 先把演出看完（包括最後的笑點）→ ban 大標題從上面掉下來 → panel 縮成結果板上的小字。點一下就快一步
+  resPhase(ev) {
+    // brief：連線時別人的事件時間到就會收掉，大標題早一點出來
+    const now = performance.now(), brief = this.s.role !== 'solo' && !this.isMine(ev); let s = this.resSt.get(ev.id); if (!s) this.resSt.set(ev.id, s = { ph: 'act', t: now, end: 0 });
+    if (s.ph === 'act') {
+      const hurry = this.skipAt > s.t; if (hurry) s.hy ||= this.skipAt; const done = now - s.t > 250 && this.theatre.ready(ev); if (done && !s.end) s.end = now;
+      if ((s.end && now - s.end > (hurry ? 60 : 420)) || now - s.t > (brief ? 2300 : 8000) || (hurry && now - s.hy > 900)) { s.ph = headTier(ev, this.s.myPid) ? 'ban' : 'panel'; s.t = now; }
+    } else if (s.ph === 'ban' && (now - s.t > (brief ? 600 : 1250) || this.skipAt > s.t)) { s.ph = 'panel'; s.t = now; }
+    if (s.ph === 'panel') this.resOk.add(ev.id); return s.ph;
+  }
 
   renderEvent(g, ev) {
     const box = this.el('.ev'), cap = this.el('.cap'), hid = !ev && !this.trayUp && this.popHold == null ? this.featured(g) : null, mine = ev?.parts.find(pt => pt.pid === this.s.myPid && !this.me?.isAI);
     this.waitingShow = null; const full = !!mine, def = !ev || ev.kind === 'shop' ? null : EVENTS[ev.defId], res = def && ev.stage === 'result' && ev.results;
-    if (res && !this.resAt.has(ev.id)) this.resAt.set(ev.id, performance.now());
-    const ready = res && this.showReady(ev); if (res && !ready) this.waitingShow = ev;
+    const ph = res ? this.resPhase(ev) : null, ready = ph === 'panel'; this.resShown = ph; if (res && !ready) this.waitingShow = ev; if (res) fixLog(g, ev);
     // 小字幕：只有電腦隊友（或別人）的事件，不擋住我
     const c = ev && !full ? ev : hid;
     cap.classList.toggle('show', !!c); if (c) this.set('.cap', this.capHtml(g, c, !!hid));
     box.classList.toggle('show', full); box.classList.toggle('away', !!this.jUp); box.classList.toggle('shop', ev?.kind === 'shop');
-    if (!full) { this.showTier(g, ready ? ev : null, true); return c && ev ? 'cap' : 'board'; }
+    box.classList.toggle('slim', !!(res && !ready)); // 先決定框的大小再排版，分頁才量得準
+    if (!full) { this.showTier(ev, ph, true); return c && ev ? 'cap' : 'board'; }
     this.set('.ev-h', `<div class="ev-n fr">${icon(def ? evIcon(ev.defId) : 'shop', 'gold')}${def ? esc(def.name) : ev.passBy ? '商店（順路採買）' : '商店'}</div>${def ? `<button type="button" class="ev-type fr" data-rule="${ev.id}">${icon(eventTypeIcon(def))}${eventTypeName(def)}</button>` : ''}`);
     const others = g.events.filter(e => e.id !== ev.id);
     this.set('.ev-tabs', (g.turnMode === 'simul' || others.length ? `${others.map(e => `<button type="button" class="btn" data-evtab="${e.id}">${icon(e.kind === 'shop' ? 'shop' : evIcon(e.defId), 'gold')}${esc(P(g, e.owner).name)} 的事件</button>`).join('')}<button type="button" class="btn" data-scene="hide" data-sid="${ev.id}">${icon('map', 'gold')}看棋盤</button>` : '') + (def ? '' : shopTools(this, g, ev, mine)));
     const pt = portrait(g, res && !ready ? { ...ev, stage: 'jroll' } : ev, this.s.myPid); this.set('.ev-pt', pt.url ? `<img src="${pt.url}" alt="" style="--bw2:${pt.w}px;--by:${pt.by}px">` : '');
     const view = ev.kind === 'shop' ? 'vb' : ready ? 'res' : ev.stage === 'adjust' && mine.dice ? 'adj' : 'vb';
     this.el('.vb').hidden = view !== 'vb'; this.el('.adj').hidden = view !== 'adj'; this.el('.res').hidden = view !== 'res';
-    if (view === 'vb') this.set('.vb', ev.kind === 'shop' ? shopHtml(this, g, ev, mine) : res ? `<div class="ev-act1">${{ fight: '大家一起上！', crisis: '撐住！', free: '' }[def.type] ?? { pool: '大家一起用力！', race: '快，搶先出手！' }[def.mode] ?? '結果是……'}<small>點一下跳過</small></div>` : decideHtml(this, g, ev, mine));
+    if (view === 'vb') this.set('.vb', ev.kind === 'shop' ? shopHtml(this, g, ev, mine) : res ? `<div class="ev-act1 ${def.type === 'free' ? 'tx' : ''}"><span>${def.type === 'free' ? esc(clean(def.intro)) : { fight: '大家一起上！', crisis: '撐住！' }[def.type] ?? { pool: '大家一起用力！', race: '快，搶先出手！' }[def.mode] ?? '結果是……'}</span>${FF}</div>` : decideHtml(this, g, ev, mine));
     if (view === 'adj') { const a = adjustParts(g, ev, mine); this.set('.adj-d', a.dice); this.set('.adj-r', a.mid); this.set('.adj-go', a.go); this.adjPager.update(`a${ev.id}`, [{ id: 'a', blocks: a.skills }]); }
     if (view === 'res') {
       this.resultSound(ev); const t = headTier(ev, this.s.myPid); this.set('.res .xt', t ? `<span class="t-${t}">${TIER_NAME[t]}</span>` : '');
@@ -263,26 +278,31 @@ export class GameView {
       const left = ev.parts.filter(x => !P(g, x.pid).isAI && !x.ack).map(x => P(g, x.pid));
       this.set('.res .ack', mine.ack ? `<div class="aw">${left.length ? `等 ${faces(g, left)} 看完…` : ''}</div>` : `<button type="button" class="btn go cta" data-ack="${ev.id}">知道了</button>`);
     }
-    box.classList.toggle('slim', !!(res && !ready)); this.showTier(g, ready ? ev : null); return res && !ready ? 'acting' : 'event';
+    this.showTier(ev, ph); return res && !ready ? 'acting' : 'event';
   }
-  // 畫面中間的大標題：大成功！／成功／失敗／大失敗
-  showTier(g, ev, small) {
-    const el = this.el('.tier'), t = ev && headTier(ev, this.s.myPid);
-    if (!t || !TIER_NAME[t] || t === 'miss' && small) { if (!ev || !t) { el.className = 'tier'; el.dataset.id = ''; clearTimeout(this.tierT); } return; }
-    if (el.dataset.id === String(ev.id)) return; el.dataset.id = ev.id; const note = headNote(g, ev);
-    el.className = `tier show ${t} ${small ? 'small' : ''}`; el.innerHTML = `<div class="tt"><span>${TIER_NAME[t]}${t === 'bigSuccess' ? '！' : ''}</span>${note && !small ? `<em class="ts" style="font-style:normal">${note}</em>` : ''}</div>`; if (small) this.resultSound(ev);
+  // 大標題（大成功！／沒搶到…）：貼著畫面上緣、在大家頭頂上面，不擋臉；停一下就飛進結果板右上角
+  showTier(ev, ph, small) {
+    const el = this.el('.tier'), t = ph && headTier(ev, this.s.myPid), id = t ? String(ev.id) : '', hide = () => { el.className = 'tier'; el.dataset.id = ''; };
+    if (ph !== 'ban') {
+      if (!el.dataset.id || el.classList.contains('fly')) return; if (ph !== 'panel' || el.dataset.id !== id) { hide(); return; }
+      const a = el.firstElementChild, to = !small && this.el('.res .xt span')?.getBoundingClientRect(), r = a.querySelector('span').getBoundingClientRect(), s = window.__stageScale || 1; el.classList.add('fly');
+      const x = to?.width ? `translate(${((to.left + to.right - r.left - r.right) / 2 / s).toFixed(1)}px, ${((to.top + to.bottom - r.top - r.bottom) / 2 / s).toFixed(1)}px) scale(${(to.height / r.height).toFixed(3)})` : 'translateY(-24px)';
+      const an = a.animate([{ transform: 'none', opacity: 1 }, { transform: x, opacity: to?.width ? .9 : 0 }], { duration: 300, easing: 'cubic-bezier(.5,0,.7,.6)', fill: 'forwards' }); an.onfinish = hide; setTimeout(() => { if (el.classList.contains('fly')) hide(); }, 700); return;
+    }
+    if (el.dataset.id === id) return; el.dataset.id = id;
+    el.className = `tier show ${t} ${small ? 'small' : ''}`; el.innerHTML = `<div class="tt"><span>${TIER_NAME[t]}${t === 'bigSuccess' ? '！' : ''}</span></div>`; this.resultSound(ev);
     if (t === 'bigSuccess') this.w.flash?.('#fff2c0', .5); if (t === 'bigFail') this.w.shake?.(.35);
-    clearTimeout(this.tierT); this.tierT = setTimeout(() => el.classList.add('old'), note ? 2600 : 1900);
   }
   capHtml(g, ev, hidden) {
     const o = P(g, ev.owner), def = ev.kind === 'shop' ? null : EVENTS[ev.defId], ps = ev.parts.map(x => P(g, x.pid));
     const name = `${icon(def ? evIcon(ev.defId) : 'shop', 'gold')} <span class="se">${def ? esc(def.name) : '商店'}</span>`;
-    if (hidden) return `${face(g, o, 'mini')} ${name}<button type="button" class="btn" data-scene="show" data-sid="${ev.id}">${this.isMine(ev) ? '回到事件' : '去看看'}</button>`;
+    if (hidden) { const need = this.isMine(ev) && pendingFor(g, this.s.myPid).some(x => x.eid === ev.id); // 我的事件收起來了，還有事等我做：講清楚大家在等我
+      return `${need ? '<b class="need">大家在等你</b>　' : ''}${face(g, o, 'mini')} ${name}<button type="button" class="btn ${need ? 'go cta' : ''}" data-scene="show" data-sid="${ev.id}">${this.isMine(ev) ? '回到事件' : '去看看'}</button>`; }
     let t = ev.boss ? '' : esc(def ? def.intro : `${o.name} 正在逛商店`);
     if (ev.stage === 'adjust' && ev.parts.some(x => x.dice)) t = ev.parts.filter(x => x.dice).map(x => `${face(g, P(g, x.pid), 'mini')} ${x.dice.map(d => die(d, '', colorSolid(P(g, x.pid).color))).join('')}`).join('　');
-    if (ev.stage === 'result' && ev.results && !this.waitingShow) t = ev.results.map(r => `${face(g, P(g, r.pid), 'mini')} ${def.type === 'free' ? esc(r.text) : `<b class="t-${r.tier}">${TIER_NAME[r.tier]}</b>`}`).join('　');
+    if (ev.stage === 'result' && ev.results && !this.waitingShow) t = ev.results.map(r => `${face(g, P(g, r.pid), 'mini')} ${def.type === 'free' ? esc(r.text) : `<b class="t-${gotTier(r)}">${TIER_NAME[gotTier(r)]}</b>`}`).join('　');
     if (ev.stage === 'result' && !def) t = ps.map((p, i) => (ev.parts[i].bought.length ? `${face(g, p, 'mini')} 買了 ${ev.parts[i].bought.map(b => thing(b.kind, b.id)).join('')}` : '')).filter(Boolean).join('　') || '大家只是看看';
-    const q = g.queue[0]; return `${name}　${ps.map(p => face(g, p, 'mini')).join('')}<br>${t}${q ? `<br><small class="mut">接著是 ${esc(P(g, q.owner).name)} 的${q.kind === 'shop' ? '商店' : esc(EVENTS[q.defId].name)}</small>` : ''}`;
+    const q = g.queue[0]; return `${name}　${ps.map(p => face(g, p, 'mini')).join('')}${this.pace.can(g) ? FF : ''}<br>${t}${q ? `<br><small class="mut">接著是 ${esc(P(g, q.owner).name)} 的${q.kind === 'shop' ? '商店' : esc(EVENTS[q.defId].name)}</small>` : ''}`;
   }
 
   // ---------------- 棋盤 ----------------
@@ -307,6 +327,16 @@ export class GameView {
     const L = this.board.tgtLabels; if (!L || !Object.keys(this.targets || {}).length || !this.board.place) return; const W = this.root.clientWidth, H = this.root.clientHeight;
     for (const e of L) { if (e.hidden) continue; const s = this.board.place.squares[+e.dataset.i], p = this.w.project({ x: s.x, y: s.y + .1, z: s.z + .55 }), hw = e.offsetWidth / 2 || 60, x = Math.max(214 + hw, Math.min(W - hw - 10, p.x)), y = Math.max(96, Math.min(H - 246, p.y + 8)), pin = Math.abs(x - p.x) > 3 || Math.abs(y - p.y - 8) > 3;
       e.classList.toggle('pin', pin); e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,0)`; }
+  }
+  // 點還不能走的格子：旁邊跳出小標籤說這是什麼（有八卦耳朵就寫事件名），一下子就收掉
+  squareLabel(i) {
+    const g = this.g, n = g?.stop.path[i]; if (!n || this.modalOn || this.trayUp) return; play('click'); const q = squareInfo(g, this.me, i), el = this.el('.sq-l');
+    el.innerHTML = `${icon(q.icon, 'gold')}<b>${esc(q.name)}</b><small>${i ? `第 ${i} 格` : ''}</small>`; el.hidden = false; this.sqAt = i; this.sqEnd = performance.now() + 2600; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; this.placeSquareLabel(performance.now());
+  }
+  placeSquareLabel(now) {
+    const el = this.el('.sq-l'), s = this.board.place?.squares[this.sqAt]; if (!s || now > this.sqEnd || !this.board.active || this.trayUp || this.modalOn) { el.hidden = true; this.sqAt = null; return; }
+    const p = this.w.project({ x: s.x, y: s.y + .1, z: s.z + .5 }), hw = el.offsetWidth / 2, W = this.root.clientWidth, H = this.root.clientHeight;
+    el.style.transform = `translate(${Math.max(hw + 8, Math.min(W - hw - 8, p.x)).toFixed(1)}px,${Math.max(70, Math.min(H - 60, p.y)).toFixed(1)}px) translate(-50%,0)`;
   }
   setHot(v, quiet) {
     if (this.hot === v && !quiet) return; this.hot = v; if (v == null) this.armedPick = null;
@@ -369,7 +399,7 @@ export class GameView {
       put('.pl-t', esc(p.name)); put('.pl-l', `Lv ${p.lv}`); put('.pl-p', `${icon('potion')}${p.potions.length}`); q('.pl-p').classList.toggle('zero', !p.potions.length); const hb = q('.bar.hp'); hb.classList.toggle('low', p.hp <= hm * .34); hb.firstElementChild.style.width = `${pct(p.hp, hm)}%`; q('.bar.mp').firstElementChild.style.width = `${pct(p.mp, mpMax(p))}%`;
       put('.pl-x', `${p.fainted ? icon('faint', 'pl-f') : ''}${me ? '<span class="you">你</span>' : off ? '<span class="pl-off">斷線</span>' : ''}${me && n ? `<span class="lvb ${can ? '' : 'wait'}" ${can ? 'data-lvup="1"' : 'data-lvwait="1"'}>${can ? '升級！' : '可升級'}</span>` : ''}`);
       let st = ''; if (pt && ev.kind === 'shop') st = pt.bought.map(b => thing(b.kind, b.id)).join('') + (pt.done ? icon('success', 'gold') : '');
-      else if (pt && evOn) { const def = EVENTS[ev.defId]; if (pt.dice && ['adjust', 'result'].includes(ev.stage) && !this.waitingShow) { const t = ev.results?.find(r => r.pid === p.pid)?.tier || partTier(g, ev, pt); st = `${pt.dice.map(d => die(d, '', colorSolid(p.color))).join('')}<b class="t-${t}">${TIER_NAME[t]}</b>`; } else if (def.type !== 'free' && ['potion', 'jroll', 'reveal'].includes(ev.stage)) st = `骰數 ${pt.count}${ev.stage === 'potion' && pt.decided ? icon('success', 'gold') : ''}`; }
+      else if (pt && evOn) { const def = EVENTS[ev.defId]; if (pt.dice && ['adjust', 'result'].includes(ev.stage) && !this.waitingShow) { const r = ev.results?.find(r => r.pid === p.pid), t = (def.mode === 'race' ? gotTier(r) : r?.tier) || partTier(g, ev, pt); st = `${pt.dice.map(d => die(d, '', colorSolid(p.color))).join('')}<b class="t-${t}">${TIER_NAME[t]}</b>`; } else if (def.type !== 'free' && ['potion', 'jroll', 'reveal'].includes(ev.stage)) st = `骰數 ${pt.count}${ev.stage === 'potion' && pt.decided ? icon('success', 'gold') : ''}`; }
       put('.pl-s', st); q('.pl-s').style.display = st ? '' : 'none';
     });
   }
@@ -432,7 +462,7 @@ export class GameView {
     const bk = t('[data-book]'); if (bk) { play('click'); this.bookFor = bk.dataset.book; this.update(); return; }
     if (t('[data-book-close]') || (this.bookFor && e.target.classList.contains('book-m'))) { play('click'); this.bookFor = null; this.update(); return; }
     if (t('[data-peek-close]') || (this.peek && e.target.classList.contains('sheet-m'))) { play('click'); this.peek = null; this.update(); return; }
-    if (this.waitingShow && t('.ev.slim')) { this.theatre.skip?.(); this.skipAt = performance.now(); return; }
+    if (t('[data-ff]') || (this.waitingShow && t('.ev.slim')) || (t('.cap') && !t('button'))) { this.pace.hurry(); return; }
     if (t('[data-lvwait]')) { toast('你的事件還沒做完，做完才能升級'); return; }
     if (t('[data-lvup]')) { if (canLevelUp(g0, this.s.myPid)) { play('great'); this.peek = null; act({ type: 'levelUp' }); this.update(); } else toast('你的事件還沒做完，做完才能升級'); return; }
     const pk = t('[data-peek]'); if (pk) { play('click'); this.peek = pk.dataset.peek; this.sheetTab = 'stat'; this.update(); return; }
@@ -440,7 +470,7 @@ export class GameView {
     const b = t('button, [data-copy]'); if (!b || b.disabled) return; const d = b.dataset;
     if (d.tab) { play('click'); this.sheetTab = d.tab; this.update(); return; }
     if (d.booktab) { play('click'); this.bookTab = d.booktab; this.update(); return; }
-    if ('menu' in d) { play('click'); openMenu(this.app, { g: g0, onLeave: async () => { if (await ask('確定要離開遊戲嗎？', '離開')) this.app.leave(); } }); return; }
+    if ('menu' in d) { play('click'); openMenu(this.app, { g: g0, onLeave: async () => { const solo = this.s.role === 'solo'; if (await ask(solo ? '要放棄這一局嗎？' : '確定要離開遊戲嗎？', solo ? '放棄' : '離開', solo ? '繼續玩' : '取消', solo ? '放棄就不能接著玩了。只是想休息的話，直接關掉網頁就好，下次可以從標題「繼續冒險」。' : '')) this.app.leave(); } }); return; }
     if ('mini' in d) { play('click'); this.el('.mmap').classList.toggle('min'); return; }
     if ('follow' in d) { play('click'); this.board.setFree(false); return; }
     if ('chat' in d) { play('click'); this.el('.chat-dock').classList.toggle('show'); this.renderChat(); return; }
@@ -487,7 +517,8 @@ export class GameView {
     if (d.go) { play('click'); this.introOk = +d.go; this.update(); return; }
     if (d.throw) { if (this.tray.fling) this.tray.fling(); else this.throwDice(); return; }
     if (d.ok) { play('click'); act({ type: 'ok', gid: +d.ok }); return; }
-    if (d.ack) { play('click'); act({ type: 'ack', eid: +d.ack }); return; }
+    if (d.ack) { if (performance.now() - (this.resSt.get(+d.ack)?.t || 0) < 450) return; play('click'); // 剛才還在連點「快轉」：結果板一出來不會被順手按掉
+      act({ type: 'ack', eid: +d.ack }); return; }
     if (d.vote) { play('click'); act({ type: 'vote', locId: d.vote }); return; }
     if (d.pz) { play('click'); if (this.s.role === 'host') this.s.pauseVote('h', d.pz); else this.s.pauseVote(d.pz); return; }
     if (d.act === 'exit') { if (await ask('確定要離開遊戲嗎？', '離開')) this.app.leave(); return; }

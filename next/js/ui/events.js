@@ -121,26 +121,34 @@ export function adjustParts(g, ev, mine) {
 
 // ---------- 結果 ----------
 // 大標題要寫什麼：合力和戰鬥看全隊，其他看自己
+// 看「拿到什麼」（reward），不是擲出什麼：搶先事件擲得再好，被別人先搶走就是「沒搶到」
+export const gotTier = r => (r ? r.reward || r.tier : null);
 export function headTier(ev, me) {
   const def = EVENTS[ev.defId]; if (def.type === 'free' || !ev.results) return null;
-  const team = def.mode === 'pool' || def.type === 'fight', mine = ev.results.find(r => r.pid === me);
-  return (team && ev.groupTier) || mine?.tier || ev.groupTier || ev.results[0]?.tier;
+  return gotTier(ev.results.find(r => r.pid === me)) || ev.groupTier || gotTier(ev.results[0]);
 }
-export function headNote(g, ev) {
-  const def = EVENTS[ev.defId];
+const raceWinner = ev => ev.results.find(r => !['miss', 'fail', 'bigFail', 'escaped'].includes(gotTier(r)));
+export function headNote(g, ev, me) {
+  const def = EVENTS[ev.defId], mine = ev.results?.find(r => r.pid === me);
+  if (mine?.tier === 'escaped' || (mine?.role === 'crisis' && def.type !== 'crisis')) return '';
+  if (def.mode === 'race' && gotTier(mine) === 'miss') { const w = raceWinner(ev); return w ? `${esc(P(g, w.pid).name)} 先搶到了，你只拿到一點經驗` : ''; }
   if (def.mode === 'pool' && ev.pool) return `代表 ${esc(P(g, ev.pool.rep).name)}，加上 ${ev.pool.helpers} 個幫手，${ev.pool.val} / ${ev.tn}`;
   if (def.type === 'fight') return isFailTier(ev.groupTier) ? '全部失敗，各自照自己的結果' : '全隊最好的結果，大家都拿這個獎勵';
   return '';
 }
 export function resultBlocks(g, ev, me) {
-  const def = EVENTS[ev.defId], out = [], groups = [];
+  const def = EVENTS[ev.defId], groups = [], note = headNote(g, ev, me), out = [], race = def.mode === 'race';
   // 同一段故事的人排在一起（你那段先），故事和它的人放在同一塊
   for (const r of ev.results.slice().sort((a, b) => (b.pid === me) - (a.pid === me))) {
     let gp = groups.find(x => x.text === (r.text || '')); if (!gp) groups.push(gp = { text: r.text || '', rows: [] });
-    const p = P(g, r.pid), team = def.mode === 'pool' || def.type === 'fight';
-    gp.rows.push(`<div class="er-c-row ${r.pid === me ? 'me' : ''}">${face(g, p, 'mini')}<b class="nametag">${esc(p.name)}</b>${def.type === 'free' ? '' : `<span class="tb t-${r.tier}">${TIER_NAME[r.tier]}</span>`}${r.val != null && !(team && def.mode === 'pool') ? `<small class="mut">${r.val}/${r.tn}</small>` : ''}${r.reward && r.reward !== r.tier && !team ? `<small class="mut">拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}${r.changes.length ? r.changes.map(changeChip).join('') : '<small class="mut">沒有變化</small>'}</div>`);
+    const p = P(g, r.pid), team = def.mode === 'pool' || def.type === 'fight', show = race ? gotTier(r) : r.tier, ch = r.changes.slice();
+    // 回滿的只寫在故事裡，這裡補成看得到的標籤
+    const heal = r.role !== 'crisis' && def.outcomes?.[gotTier(r)]?.heal; if (heal) ch.unshift(heal === 'hp' ? '體力回滿' : '魔力回滿');
+    gp.rows.push(`<div class="er-c-row ${r.pid === me ? 'me' : ''}">${face(g, p, 'mini')}<b class="nametag">${esc(p.name)}</b>${def.type === 'free' ? '' : `<span class="tb t-${show}">${TIER_NAME[show]}</span>`}${r.val != null && !(team && def.mode === 'pool') ? `<small class="mut">${r.val}/${r.tn}</small>` : ''}${r.reward && r.reward !== r.tier && !team && !race ? `<small class="mut">拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}${ch.length ? ch.map(changeChip).join('') : '<small class="mut">沒有變化</small>'}</div>`);
   }
-  for (const gp of groups) out.push(`<div class="er-grp">${gp.text ? div('er-t', esc(clean(gp.text))) : ''}${gp.rows.join('')}</div>`);
+  // 每個人的故事都不一樣時排緊一點，一頁看得完大家
+  const cls = groups.length > 2 ? ' tight' : ev.results.length > 3 ? ' mid' : '';
+  groups.forEach((gp, i) => out.push(`<div class="er-grp${cls}">${gp.text ? div('er-t', esc(clean(gp.text))) : ''}${i ? '' : div('er-note', note)}${gp.rows.join('')}</div>`));
   return out;
 }
 

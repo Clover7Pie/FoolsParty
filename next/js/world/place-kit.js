@@ -11,7 +11,7 @@ export const dropTex = k => { const t = cache.get(`tex:${k}`); if (t) { t.dispos
 export const ramps2 = { cloth1: [ramp('#5a1f28', '#8a2f30', '#b5443c', '#cf6248'), ramp('#a08a78', '#c8b496', '#e6d6b4', '#f6ecd2')], cloth2: [ramp('#22365a', '#34557f', '#4a75a4', '#6e9ac0'), ramp('#a08a78', '#c8b496', '#e6d6b4', '#f6ecd2')], cloth3: [ramp('#234a3a', '#33694a', '#4b8a58', '#74ab6a'), ramp('#a8823a', '#cfa448', '#ecc860', '#fbe59a')], white: [ramp('#a7a3bd', '#cfcad8', '#ebe6e6', '#fffaf0'), ramp('#a7a3bd', '#cfcad8', '#ebe6e6', '#fffaf0')], navy: [ramp('#1c2648', '#2b3a68', '#3e528a', '#5f78ae'), ramp('#1c2648', '#2b3a68', '#3e528a', '#5f78ae')], red: [ramp('#4a1626', '#7a2230', '#a8343a', '#cc5548'), ramp('#4a1626', '#7a2230', '#a8343a', '#cc5548')] };
 const DEF = {
   timber: [() => timberPx(), 4, 1], wood: [() => planksPx(), 4, 4], woodH: [() => planksPx({ horiz: true, seed: 9, pw: 9 }), 4, 4], woodDark: [() => planksPx({ R: RAMP.timber, seed: 5 }), 4, 4], woodGray: [() => planksPx({ R: RAMP.woodGray, seed: 11 }), 4, 4], woodRed: [() => planksPx({ R: ramp('#3a1d24', '#572a2c', '#773a34', '#94503e', '#ad6a4c', '#c98a62'), seed: 13, pw: 9 }), 4, 4], floor: [() => planksPx({ R: ramp('#3e2c2c', '#584038', '#735648', '#8d6d58', '#a6866c', '#c0a284'), seed: 21, horiz: true, pw: 12, N: 256 }), 8, 8],
-  plaster: [() => plasterPx(), 4, 4], plasterB: [() => plasterPx(RAMP.plasterBlue, 5), 4, 4], plasterP: [() => plasterPx(RAMP.plasterPink, 7), 4, 4],
+  plaster: [() => plasterPx(), 4, 4], plasterShop: [() => plasterPx(RAMP.plaster, 9, 256, 0), 8, 8], plasterB: [() => plasterPx(RAMP.plasterBlue, 5), 4, 4], plasterP: [() => plasterPx(RAMP.plasterPink, 7), 4, 4],
   stone: [() => stonesPx({ R: RAMP.stoneWarm, M: 128, cw: 19, ch: 12, row: true, seed: 4, moss: .16 }), 8, 4], stoneG: [() => stonesPx({ R: RAMP.stone, M: 128, cw: 21, ch: 13, row: true, seed: 14, moss: .1 }), 8, 4], cliff: [() => cliffPx(), 8, 4], cliffD: [() => cliffPx(RAMP.ash, 13, 0), 8, 4], stoneD: [() => stonesPx({ R: ramp('#1e1a2c', '#2e2740', '#403754', '#554a68', '#70627e', '#94849a'), M: 128, cw: 21, ch: 13, row: true, seed: 24, moss: 0 }), 8, 4], brick: [() => brickPx(), 2, 2], slate: [() => stonesPx({ R: RAMP.stoneBlue, N: 128, cw: 21, ch: 16, row: true, seed: 6, jit: .3, moss: 0 }), 4, 4],
   roofRed: [() => tilesPx(RAMP.roofRed), 4, 4], roofBlue: [() => tilesPx(RAMP.roofBlue, { seed: 18, moss: .14 }), 4, 4], roofTeal: [() => tilesPx(RAMP.roofTeal, { seed: 28 }), 4, 4], roofBrown: [() => tilesPx(RAMP.roofBrown, { seed: 38, square: true, tw: 9.2 }), 4, 4], roofPurple: [() => tilesPx(RAMP.roofPurple, { seed: 48, moss: .1 }), 4, 4], thatch: [() => thatchPx(), 4, 4],
   barrel: [() => barrelPx(), 2, 1], crate: [() => cratePx(), 1, 1], grass: [() => grassPx(), 8, 8], straw: [() => thatchPx(RAMP.straw, 19), 4, 4],
@@ -40,7 +40,7 @@ export class Kit {
     const g = this.geo(k), D = this.def(k), base = g.p.length / 3, P = [a, b, c, d].map(q => this.pt(...q)), su = D?.[1] || 1, sv = D?.[2] || 1;
     const N = n ? new THREE.Vector3(...n).transformDirection(this.mx) : new THREE.Vector3().subVectors(P[1], P[0]).cross(new THREE.Vector3().subVectors(P[3], P[0])).normalize(); if (!n && N.lengthSq() < .5) N.subVectors(P[2], P[1]).cross(new THREE.Vector3().subVectors(P[3], P[1])).normalize();
     if (!uv) { const w = P[0].distanceTo(P[1]), h = P[0].distanceTo(P[3]); uv = [0, 0, w, 0, w, h, 0, h]; }
-    P.forEach((q, i) => { g.p.push(q.x, q.y, q.z); g.n.push(N.x, N.y, N.z); g.u.push(uv[i * 2] / su, uv[i * 2 + 1] / sv); const s = cols ? cols[i] : 1, t = Array.isArray(tint) ? tint : [tint, tint, tint]; g.c.push(s * t[0], s * t[1], s * t[2]); });
+    P.forEach((q, i) => { g.p.push(q.x, q.y, q.z); g.n.push(N.x, N.y, N.z); g.u.push(uv[i * 2] / su, uv[i * 2 + 1] / sv); const s = cols ? cols[i] : 1, S = Array.isArray(s) ? s : [s, s, s], t = Array.isArray(tint) ? tint : [tint, tint, tint]; g.c.push(S[0] * t[0], S[1] * t[1], S[2] * t[2]); });
     g.i.push(base, base + 1, base + 2, base, base + 2, base + 3); void tris; return this;
   }
   // 方塊：(x,y,z) 是底面中心；ao 讓靠地面的地方變暗
@@ -103,8 +103,14 @@ export class Kit {
       const lava = L === 'lava', fall = o.fall;
       s.fragmentShader = `uniform float uT; varying vec2 vW; ${P_SRC}\n` + s.fragmentShader.replace('#include <map_fragment>', `
         vec2 q=floor(vW*32.)/32.; float t=floor(uT*12.)/12.; float ed=min(q.x,${(o.wide || 2.6).toFixed(2)}-q.x);
-        ${fall ? `float a=vn(vec2(q.x*6.,q.y*.7-t*3.1)), b=vn(vec2(q.x*12.+9.,q.y*1.2-t*4.6)); float f=a*.6+b*.5; float lip=smoothstep(.45,0.,q.y); if(ed<.16*vn(vec2(q.y*3.-t*5.,q.x>1.?7.:2.))) discard;
-        vec3 wc=mix(${lava ? 'vec3(.55,.05,.01),vec3(1.,.35,.05)' : 'vec3(.22,.46,.62),vec3(.40,.66,.79)'},step(.44,f)); wc=mix(wc,${lava ? 'vec3(1.,.8,.25)' : 'vec3(.74,.88,.94)'},step(.60,f+lip*.4)); wc*=mix(.82,1.12,smoothstep(0.,1.4,q.y));`
+        ${fall ? `
+          // 瀑布：vColor.g 是從上緣 0 流到底 1，1～2 是底下水面的泡沫。很多條細的水線往下衝，上緣和底部是白的
+          float h=vColor.g, f=.5; vec3 wc, c0=${lava ? 'vec3(.45,.05,.01), c1=vec3(.85,.18,.03), c2=vec3(1.,.5,.08), c3=vec3(1.,.88,.4)' : 'vec3(.13,.34,.50), c1=vec3(.30,.58,.74), c2=vec3(.62,.83,.92), c3=vec3(.95,1.,1.)'};
+          if(h>1.001){ float k=h-1., n=vn(vec2(q.x*5.,q.y*6.-t*2.2))*.6+vn(vec2(q.x*12.,q.y*12.-t*4.))*.4; if(n<.12+k*.72+smoothstep(.45,0.,ed)*.5) discard; wc=mix(c2,c3,step(.42,n-k*.25)); }
+          else { if(ed<.2*vn(vec2(q.y*2.2-t*5.,q.x>1.?7.:2.))) discard;
+            float col=pn(vec2(floor(q.x*16.),3.)), wob=(vn(vec2(q.x*2.5,q.y*1.4-t*2.))-.5)*.16; float s1=vn(vec2((q.x+wob)*19.,q.y*.9-t*5.4)), s2=vn(vec2((q.x+wob)*7.5+4.,q.y*.55-t*3.6)), s3=vn(vec2(q.x*32.,q.y*1.8-t*7.)); f=s1*.40+s2*.26+col*.22+s3*.16;
+            wc=mix(c0,c1,step(.36,f)); wc=mix(wc,c2,step(.50,f)); wc=mix(wc,c3,step(.66,f));
+            float e=vn(vec2(q.x*9.,q.y*4.-t*5.)); wc=mix(wc,c3,step(h,.05+.10*e)); wc=mix(wc,c2,step(.70+.22*e,h)); wc=mix(wc,c3,step(.80+.24*vn(vec2(q.x*13.,q.y*6.-t*6.)),h)); wc*=mix(.86,1.06,smoothstep(.05,.7,h)); }`
         : `float fl=t*${lava ? '.18' : '.62'}; float a=vn(vec2(q.x*4.2+sin(q.y*1.3)*.5,q.y*1.9-fl*1.4)), b=vn(vec2(q.x*8.4+3.,q.y*3.6-fl*2.4)); float f=a*.62+b*.38;
         vec3 wc=mix(${lava ? 'vec3(.22,.03,.03),vec3(.75,.12,.03)' : 'vec3(.045,.155,.25),vec3(.075,.235,.33)'},step(.40,f)); wc=mix(wc,${lava ? 'vec3(1.,.42,.06)' : 'vec3(.13,.36,.45)'},step(.56,f)); wc=mix(wc,${lava ? 'vec3(1.,.85,.35)' : 'vec3(.55,.80,.84)'},step(.68,f)*step(.5,vn(vec2(q.x*9.,q.y*3.-fl*2.))));
         float foam=step(ed,.10+.16*vn(vec2(q.y*3.-fl*1.6,q.x*2.))); wc=mix(wc,${lava ? 'vec3(1.,.7,.2)' : 'vec3(.86,.95,.95)'},foam*.85);`}

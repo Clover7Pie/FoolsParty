@@ -39,6 +39,9 @@ export class Pager {
     this.body = el.querySelector('.pg-body');
     this.measure = el.querySelector('.pg-measure');
     this.nav = el.querySelector('.pg-nav');
+    // 框的大小一變（打開、變寬、轉向）就重新量；一開始還看不到的，看得到時也會在這裡重排
+    this.ro = window.ResizeObserver && new ResizeObserver(() => { const w = this.body.clientWidth, hh = this.body.clientHeight; if (this.key != null && w && (this.dirty || w !== this.mw || (this.fit === 'fixed' && hh !== this.mh))) this.relayout(); });
+    this.ro?.observe(this.body);
     this.key = null;
     this.sections = [];
     this.pages = [];
@@ -98,7 +101,7 @@ export class Pager {
   paginate(sections) {
     const w = this.body.clientWidth;
     const hgt = this.fit === 'fixed' ? this.body.clientHeight : this.maxH;
-    const pages = [];
+    const pages = []; this.mw = w; this.mh = this.body.clientHeight;
     // 還看不到（被藏起來）就先全部放一頁，等看得到再重排
     this.dirty = !w || !hgt;
     if (this.dirty) {
