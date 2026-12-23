@@ -6,18 +6,20 @@
 //   setGoods([{id,kind,sold,sel}])：商店現在擺什麼；onGood(i)：點到貨架上第 i 樣商品，onGoodHover(i|null)：指著哪一樣。
 //     只要商店在台上就能點，跟這個玩家在不在事件裡無關（旁觀的人也能看說明，能不能買由介面決定）
 //   onHurt(pid, delta)：這個人被打中的那個瞬間（delta 就是 ev.results[i].delta）；快轉時也會叫，每人每個事件一次
-// 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、shop.js（商店）、generic.js（其他地點、魔王）
+// 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、forest.js（迷霧森林）、shop.js（商店）、generic.js（其他地點、魔王）
 import * as THREE from 'three';
 import { EVENTS, POTIONS, RELICS, CSKILLS } from '../data.js';
 import { makeHero, makeProp, heroSheet, preloadSprites } from './actors.js';
+import { SHEETS } from './sprites/data.js';
 import { Stage } from './acts/stage.js';
 import { vanish, seq, hurt, faint, losing } from './acts/common.js';
 import { battle, foeSheets } from './acts/battle.js';
 import * as village from './acts/village.js';
+import * as forest from './acts/forest.js';
 import { shop } from './acts/shop.js';
 import { generic, boss, genericSheets } from './acts/generic.js';
 
-const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? boss : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || generic);
+const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? boss : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || forest[ev.defId] || generic);
 const markOf = (act, ev) => (typeof act.mark === 'function' ? act.mark(ev.defId) : act.mark);
 const BOX = new Map(); // 商品圖有畫東西的範圍（整個網頁只量一次）
 const LIMIT = 4.0; // 結果最多演這麼久，超過就快轉
@@ -48,7 +50,7 @@ export class Theatre {
     for (const pt of ev.parts) c.bought[pt.pid] = pt.bought?.length || 0;
     const heroes = ev.parts.map(pt => ({ pid: pt.pid, ...ctx.heroOf(pt.pid) }));
     c.downs = (ev.downs || []).map(pid => ({ pid, ...ctx.heroOf(pid) })); // 昏倒的人：不參加，躺在旁邊
-    const sheets = [...[...heroes, ...c.downs].map(h => heroSheet(h.job, h.alt)), 'prop', ...(act === battle ? foeSheets(ev.defId) : act === generic ? genericSheets(ev.defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1'])];
+    const sheets = [...[...heroes, ...c.downs].map(h => heroSheet(h.job, h.alt)), 'prop', ...(act.sheets ? act.sheets.map(id => (SHEETS[id] ? id : id === 'shroom' ? 'granny' : 'elf')) : act === battle ? foeSheets(ev.defId) : act === generic ? genericSheets(ev.defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1'])];
     this.run(c, heroes, sheets, from).catch(e => { console.error('舞台演出出錯', e); c.done = true; if (this.cur === c) this.world.fadeTo(0, 200); });
   }
   // 一個事件從頭到尾：暗場 → 進場 → 等大家選 → 蓄力 → 演結果 → 收尾的姿勢（一直動到事件結束）
