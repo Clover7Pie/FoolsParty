@@ -29,7 +29,7 @@ for (const id in ACTS) { const { size, ...A } = ACTS[id], s = SHEETS[id] || { fi
 // 魔王、鎮上的人（廚師、礦工、官員、祭司）
 // 主角（story-hero.js）；女法師 A 是最早畫的那張
 for (const id of ['warrior', 'warrior2', 'knight', 'knight2', 'mage2', 'monk', 'monk2', 'ranger', 'ranger2', 'rogue', 'rogue2']) DEFS[id] = () => import('./story-hero.js').then(m => m.make(id));
-DEFS.warrior = () => import('./story-warrior.js');
+for (const id of ['warrior', 'warrior2', 'knight']) DEFS[id] = () => import(`./story-${id}.js`);
 DEFS.boss = () => import('./story-boss.js'); for (const id of ['cook', 'miner', 'officer', 'priest']) DEFS[id] = () => import('./story-town.js').then(m => m.make(id));
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); };
 
