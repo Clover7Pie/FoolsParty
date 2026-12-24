@@ -1,11 +1,11 @@
 // 法師 B（金髮、橘色星星帽、魔法書）：關節和會晃的地方。外形在 story-mage2-art.js（照她自己的立繪）
 import { D } from './story-mage2-art.js';
-import { faces, parts, poser, shower, cloth, rig, mixS, SW, ss, palmFist, palmBox, skinOf, BLEND } from './story-ink.js';
+import { faces, parts, poser, shower, cloth, rig, mixS, SW, ss, palmFist, backFist, palmBox, skinOf, BLEND } from './story-ink.js';
 const S = 1.25, F = faces({ L: [494, 324, 38, 26, 0], R: [600, 318, 19, 24, 0], M: [572, 376, 30, 22, 0], lash: '#4a2c22', lid: '#c9805c' }), SK = skinOf(D.handR.f, '#6b3a28'), HL = [388, 792, .72];
 const pinky = b => b.shape('872,592 886,580 893,571 901,570 904,578 899,590 888,604 872,610', SK.m, { ink: 4.2, inkC: SK.k }).sh('878,598 892,594 906,576 904,594 886,612', SK.d, .6, 0); // 原圖托書的手少一根
 export const PARTS = parts(D, [
   ['hatU'], ['tailh'], ['capeI'], ['hairB'], ['skirtB'], ['bootW', { use: 'bootR' }], ['bootL'], ['bootR'], ['tails', { tint: 1 }], ['skirtF'], ['neck'], ['torso'], ['pepl'], ['belt'], ['pouch'],
-  ['foreR'], ['slR'], ['foreL'], ['handL', { s: 1.2 }], ['palmL', { box: palmBox(...HL, .92), draw: palmFist(...HL, .92, SK), s: 1.15 }], ['slL'], ['capel'], ['brooch'], ['ear'], ['face', { s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', { s: 1.4 }], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ['hairF', { s: 1.1 }], ['hatC'], ['book'], ['pinky', { box: [862, 560, 914, 618], draw: pinky, s: 1.3 }], ['handR', { s: 1.25 }],
+  ['foreR'], ['slR'], ['foreL'], ['handL', { s: 1.2 }], ['palmL', { box: palmBox(...HL, .92), draw: palmFist(...HL, .92, SK), s: 1.15 }], ['backL', { box: palmBox(...HL, .92), draw: backFist(...HL, .92, SK), s: 1.15 }], ['slL'], ['capel'], ['brooch'], ['ear'], ['face', { s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', { s: 1.4 }], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ['hairF', { s: 1.1 }], ['hatC'], ['book'], ['pinky', { box: [862, 560, 914, 618], draw: pinky, s: 1.3 }], ['handR', { s: 1.25 }],
 ], F);
 // 書由下面的裙撐蓋住的那一圈要先畫：荷葉邊在靴子前面
 { const i = PARTS.findIndex(p => p.name === 'skirtB'), [q] = PARTS.splice(i, 1); PARTS.splice(PARTS.findIndex(p => p.name === 'tails'), 0, q); }
@@ -21,4 +21,4 @@ export const { BONES, SKIN, SPRING } = rig({
   spring: { tip1: SW(.25, .15, .02), tip2: SW(.55, .3, .04), th1: { w: 10, z: .26, g: .7, v: .0002, vy: .0001, max: .45, wind: .02 }, th2: { w: 10, z: .22, g: .2, v: .0002, max: .45, wind: .03 }, hairr: SW(.22), lock: SW(.24, .3), t1: { w: 9, z: .26, g: .6, v: .0002, max: .4, wind: .03 }, cap: SW(.06, .2), pouch: { w: 12, z: .25, g: .7, v: .00014, max: .22 }, skirt: { w: 9.5, z: .3, g: .5, v: .00014, max: .34, wind: .01, shear: 1 } },
 });
 const sk = cloth(830, 1330, 500); export const WARP = { skirtF: sk, skirtB: sk };
-export const pose = poser({ legL, legR, armL, armR, carry: 1, armRk: .5, wristL: .85, hipCheer: 1, sit: 340, squash: .26, spread: .34, stride: .8 }), show = shower({ palm: ['handL', 'palmL'], dress: 1, L: ['bootL'], W: ['bootW'] }); export { BLEND };
+export const pose = poser({ legL, legR, armL, armR, carry: 1, armRk: .5, wristL: .85, hipCheer: 1, sit: 340, squash: .26, spread: .34, stride: .8 }), show = shower({ palm: ['handL', 'palmL', 'backL'], dress: 1, L: ['bootL'], W: ['bootW'] }); export { BLEND };
