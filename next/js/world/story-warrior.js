@@ -2,9 +2,13 @@
 import { D } from './story-warrior-art.js';
 import { faces, parts, poser, shower, cloth, ss, BLEND } from './story-ink.js';
 const S = 1.3, F = faces({ L: [469, 308, 44, 36, .1], R: [584, 332, 29, 31, .1], M: [519, 384, 38, 26, .16] });
+// 原圖的手少一根手指：補上小指；另一隻手插腰時看不到拇指，離開腰以後要看得到
+const SK = { m: '#ffd0a6', l: '#ffdcb8', d: '#f4a881', k: '#5c3024' };
+const pinky = b => b.shape('784,691 797,688 811,689 821,693 824,700 819,708 806,711 792,711 783,707 781,698', SK.m, { ink: 4.6, inkC: SK.k }).sh('782,690 797,688 800,712 784,712', SK.d, 1, 0).sh('806,690 822,693 822,704 808,706', SK.l, .8, 0);
+const thumbL = b => { b.shape('346,752 344,738 352,726 364,721 374,724 372,740 364,750', '#74452f', { ink: 5, inkC: '#452318' }).sh('348,750 350,734 362,728 366,746', '#8d5a40', .7, 0); b.shape('366,724 380,721 393,726 400,736 396,745 384,747 371,743 364,734', SK.m, { ink: 4.6, inkC: SK.k }).sh('368,738 384,743 396,740 396,748 372,747', SK.d, 1, 0).sh('372,726 384,725 392,731 378,732', SK.l, .8, 0); };
 export const PARTS = parts(D, [
   ['hairB'], ['skirtB'], ['pantsW', { use: 'pantsR' }], ['bootW', { use: 'bootR' }], ['pantsL'], ['bootL'], ['pantsR'], ['bootR'], ['skirtF'], ['belt'], ['neck'], ['torso'], ['sash', { tint: 1 }], ['tailB', { tint: 1 }], ['tailA', { tint: 1 }], ['knot', { tint: 1 }],
-  ['foreR'], ['slR'], ['strapR'], ['foreL'], ['gloveL'], ['slL'], ['paul'], ['braid'], ['tuft'], ['hairL'], ['ear'], ['face', { s: S }], ['blushL', { s: S }], ['blushR', { s: S }], ['eyeL', { s: 1.6 }], ['eyeR', { s: 1.6 }], ['mouth', { s: 1.5 }], ['FACES'], ['browL', { s: 1.5 }], ['browR', { s: 1.5 }], ['band'], ['hairF', { s: 1.1 }], ['feather'], ['gem'], ['sword'], ['handR'],
+  ['foreR'], ['slR'], ['strapR'], ['foreL'], ['gloveL', { s: 1.15 }], ['thumbL', { box: [336, 712, 408, 758], draw: thumbL, s: 1.15 }], ['slL'], ['paul'], ['braid'], ['tuft'], ['hairL'], ['ear'], ['face', { s: S }], ['blushL', { s: S }], ['blushR', { s: S }], ['eyeL', { s: 1.6 }], ['eyeR', { s: 1.6 }], ['mouth', { s: 1.5 }], ['FACES'], ['browL', { s: 1.5 }], ['browR', { s: 1.5 }], ['band'], ['hairF', { s: 1.1 }], ['feather'], ['gem'], ['sword'], ['handR', { s: 1.25 }], ['pinky', { box: [772, 680, 834, 720], draw: pinky, s: 1.25 }],
 ], F);
 export const K = .00113, FOOT = [500, 1508], H = 1450, W = 700, VIEW = [-620, -660, 1620, 1680];
 const legL = [[395, 900], [372, 1185], [330, 1440]], legR = [[610, 900], [628, 1185], [655, 1440]], armL = [[340, 535], [238, 655], [300, 745]], armR = [[600, 520], [648, 690], [735, 690]];
@@ -22,7 +26,7 @@ export const SKIN = {
   eyeL: 'eyeL', eyeR: 'eyeR', browL: 'browL', browR: 'browR', mouth: 'mouth', eyeShut: 'head', eyeHappy: 'head', eyeHurt: 'head', eyeDizzy: 'head', mSmile: 'mouth', mGrit: 'mouth', mShout: 'mouth', mTalk: 'mouth', mHurt: 'mouth', mFaint: 'mouth', sweat: 'head',
   neck: (x, y) => { const k = ss((490 - y) / 50); return [['head', k], ['torso', 1 - k]]; }, torso: 'torso', sash: 'torso', knot: 'torso', tailA: { b: ['ta1', 'ta2'], end: [440, 1020] }, tailB: 'tb', belt: 'hip', skirtF: 'skirt', skirtB: 'skirt',
   pantsL: { b: ['thL', 'knL'], end: legL[2] }, pantsR: { b: ['thR', 'knR'], end: legR[2] }, pantsW: { b: ['thW', 'knW'], end: legR[2] }, bootL: { b: ['knL', 'ftL'], end: [320, 1510], k: .9 }, bootR: { b: ['knR', 'ftR'], end: [665, 1510], k: .9 }, bootW: { b: ['knW', 'ftW'], end: [665, 1510], k: .9 },
-  slL: 'shL', paul: 'paul', foreL: 'elL', gloveL: 'elL', slR: 'shR', strapR: 'shR', foreR: 'elR', handR: (x) => { const k = ss((x - 700) / 60); return [['hand', k], ['elR', 1 - k]]; }, sword: 'weapon',
+  slL: 'shL', paul: 'paul', foreL: 'elL', gloveL: 'elL', slR: 'shR', strapR: 'shR', foreR: 'elR', handR: (x) => { const k = ss((x - 700) / 60); return [['hand', k], ['elR', 1 - k]]; }, sword: 'weapon', pinky: 'hand', thumbL: 'elL',
 };
 const sk = cloth(790, 1060, 500); export const WARP = { skirtF: sk, skirtB: sk };
 export const SPRING = {

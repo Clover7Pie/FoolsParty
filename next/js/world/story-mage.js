@@ -208,7 +208,7 @@ function sleeveRf(b) {
 }
 function handR(b) {
   b.shape('744,752 748,728 758,708 766,692 778,686 790,694 792,706 800,694 820,690 831,703 827,718 829,732 825,742 825,756 819,764 806,781 790,770 776,762 764,784 748,780', C.skin, { ink: 5, inkC: '#6b3524' }).sh('744,756 756,748 766,756 768,770 758,788 742,780', C.skinS, .45, 0).sh('812,700 826,712 824,756 806,778 812,752 816,726', C.skinS, .55, .1).sh('774,700 788,694 790,708 780,712', '#ffe9cc', .8, 0);
-  b.ln(['775,700 784,708 792,706', '792,710 782,716 776,728 772,744 776,760'], 3.4, '#7a3e2c').ln(['776,730 796,728 814,732', '774,748 792,746 810,750', '792,708 810,704 824,708'], 3, SKL);
+  b.ln(['775,700 784,708 792,706', '792,710 782,716 776,728 772,744 776,760'], 3.4, '#7a3e2c').ln(['784,713 804,709 827,714', '777,731 800,728 827,733', '776,750 797,747 823,753'], 3, SKL);
 }
 function staffP(b) {
   b.shape('804,566 803,542 786,488 764,462 766,426 793,390 806,362 850,340 886,321 908,320 942,342 948,376 975,398 981,426 980,454 954,478 934,485 920,477 922,466 938,446 930,418 910,394 886,388 854,398 830,422 824,450 834,482 850,504 866,514 882,518 898,521 906,537 895,560 874,569 856,582 840,630 824,680 808,740 796,790 788,870 776,940 772,1000 774,1045 762,1100 751,1220 744,1310 731,1420 721,1500 704,1509 687,1502 690,1420 705,1300 714,1210 722,1100 734,1050 732,1000 734,950 750,880 752,860 766,770 784,690 798,622', C.staff, { ink: 5.5, inkC: '#5e3525' });
@@ -349,7 +349,7 @@ export const SKIN = {
   hairM: { b: ['head', 'hairm'], end: [280, 560], k: .8 }, hairF: hairFw, ear: 'head', face: 'head', eyeL: 'eyeL', eyeR: 'eyeR', eyeLs: 'eyeL', eyeRs: 'eyeR', browL: 'browL', browR: 'browR', sweat: 'head',
   eyeShut: 'head', eyeHappy: 'head', eyeHurt: 'head', eyeDizzy: 'head', mSmile: 'mouth', mOpen: 'mouth', mShout: 'mouth', mHurt: 'mouth', mFaint: 'mouth',
   braidL: { b: ['bl1', 'bl2', 'bl3'], end: [470, 780] }, braidR: { b: ['br1', 'br2', 'br3'], end: [700, 750] }, neck: (x, y) => { const k = sm((560 - y) / 50); return [['head', k], ['torso', 1 - k]]; }, torso: 'torso', sash: 'torso', sashBow: 'torso', tails: { b: ['t1', 't2', 't3'], end: [650, 1240] },
-  sleeveLf: { b: ['shL', 'sl1', 'sl2'], end: [120, 960], k: .8 }, sleeveLb: { b: ['sl1', 'sl3', 'sl4'], end: [190, 1060], k: .8 }, foreL: 'elL', sleeveRb: { b: ['shR', 'sr1', 'sr2'], end: [700, 1010] }, sleeveRf: { b: ['shR', 'sr1'], end: [690, 880] }, foreR: 'elR', handR: 'hand', staff: 'staff', crystal: 'staff', glow: 'staff',
+  sleeveLf: { b: ['shL', 'sl1', 'sl2'], end: [120, 960], k: .8 }, sleeveLb: { b: ['sl1', 'sl3', 'sl4'], end: [190, 1060], k: .8 }, foreL: 'elL', sleeveRb: { b: ['shR', 'sr1', 'sr2'], end: [700, 1010] }, sleeveRf: { b: ['shR', 'sr1'], end: [690, 880] }, foreR: 'elR', handR: (x, y) => { const k = sm((x - 742 + (778 - y) * .7) / 34); return [['hand', k], ['elR', 1 - k]]; }, staff: 'staff', crystal: 'staff', glow: 'staff',
   skirtF: 'skirt', skirtB: 'skirt', strap: 'hip', bag: 'bag', legL: 'legL', legW: 'legL', legR: 'legR',
 };
 // 裙子：下襬跟著左右擺、有波浪；帽簷：兩端上下拍
@@ -397,6 +397,7 @@ export function pose(p, f, { anim, u, t, clock, small, blink }) {
     case 'down': case 'prone': case 'fall': { // 往後倒，帽子歪掉
       const k = sm(Math.min(1, t / .34)), z = t > .34 ? Math.exp(-(t - .34) * 9) * Math.sin((t - .34) * 26) * .05 : 0; w('root.r', -1.42 * k + z); w('root.x', 560 * k); w('root.y', -335 * k - Math.sin(k * Math.PI) * 60); w('head.r', -.12 * k); w('hat.r', -.16 * k); w('hat.x', -20 * k); w('shL.r', .7 * k); straightArm(.8 * k); w('shR.r', -.5 * k); w('elR.r', -.2 * k); w('staff.r', .72 * k); w('legL.r', .1 * k); w('legR.r', -.14 * k); p.wave = .2; p['skirt.sx'] = 1 - .12 * k; f.eyes = 'dizzy'; f.mouth = 'faint'; f.browA = -.2; p.glow = 0; break; }
   }
+  { const s = Math.max(-1.25, Math.min(1.25, p['staff.r'] || 0)); w('hand.r', s); w('staff.r', -s); } // 握著法杖的手跟著法杖轉，手指才會一直包住杖身
   w('browL.y', f.brow); w('browR.y', f.brow); w('browL.r', f.browA); w('browR.r', -f.browA);
 }
 export function show(f) { const h = { eyeShut: 1, eyeHappy: 1, eyeHurt: 1, eyeDizzy: 1, mSmile: 1, mOpen: 1, mShout: 1, mHurt: 1, mFaint: 1 }; h.eyeL = h.eyeR = h.eyeLs = h.eyeRs = 1; if (f.eyes === 'open') { if (f.far) h.eyeLs = h.eyeRs = 0; else h.eyeL = h.eyeR = 0; } else { h['eye' + f.eyes[0].toUpperCase() + f.eyes.slice(1)] = 0; } h['m' + f.mouth[0].toUpperCase() + f.mouth.slice(1)] = 0; h.sweat = f.sweat ? 0 : 1; h.legL = f.side || f.sit ? 1 : 0; h.legW = f.side && !f.sit ? 0 : 1; h.legR = f.sit ? 1 : 0; h.skirtB = f.sit ? 1 : 0; return h; }
