@@ -5,6 +5,7 @@ import { BIG, OK, BAD, good, at, mid, enterHeroes, all, seq, cheer, faceplant, l
 import { pic } from './forest.js';
 import { salam } from './volcano.js';
 import { gang } from './market.js';
+import { crooks } from './capital.js';
 
 // 每種敵人：ids 上場的是誰、怎麼進場、怎麼攻擊、贏了和輸了的演法
 const FOES = {
@@ -14,7 +15,7 @@ const FOES = {
   slime: { ids: ['slime'], enter: 'plop', win: 'splat', lose: 'swallow' },
   goblins: { ids: gang.ids, pos: gang.pos, enter: 'gang', win: 'gang', lose: 'gang' },
   salamander: { ids: ['salamander'], enter: 'lava', win: 'lava', lose: 'scorch' },
-  thugs: { ids: ['thug1', 'thug2'], enter: 'drop', win: 'ko', lose: 'steal' },
+  thugs: { ids: ['thug1', 'thug2'], pos: crooks.pos, pre: crooks.pre, enter: 'alley', win: 'alley', lose: 'alley' },
   pirates: { ids: ['pirate1', 'pirate2'], enter: 'charge', win: 'flee', lose: 'mob', chest: true },
   whelp: { ids: ['whelp'], enter: 'fly', win: 'flyaway', lose: 'breath' },
 };
@@ -25,7 +26,7 @@ export const battle = {
   mark: 'battle',
   async setup(S, ev) {
     const F = S.F = FOES[ev.defId] || FOES.scout; S.foes = F.ids.map((id, i) => { const [x, z] = F.ids.length === 1 ? [2.7, 0] : (F.pos || (F.ghost ? FW : FP))[i]; const a = S.mon(id, 7 + i, z, 'left'); a.home = { x, z }; if (F.ghost) a.opacity = F.ghost; if (F.scale) a.root.scale.setScalar(F.scale); return a; });
-    S.foe = S.foes[0]; S.cam({ zoom: 1.06 }); const inH = enterHeroes(S, { pose: 'guard' });
+    S.foe = S.foes[0]; F.pre?.(S); S.cam({ zoom: 1.06 }); const inH = enterHeroes(S, { pose: 'guard' });
     await S.wait(.32); await Promise.all(S.foes.map((a, i) => S.wait(i * .12).then(() => entrance(S, a, F.enter)))); await inH;
     S.H.forEach((h, i) => S.wait(i * .05).then(() => S.bubble(h.a, 'ex', .7))); S.cam({}, 3);
     // 等大家選藥水的時候：敵人挑釁、主角小跳步
@@ -48,6 +49,7 @@ async function entrance(S, a, how) {
   else if (how === 'mist') { S.sfx('ghost'); a.root.position.set(x, 0, z); const o = a.opacity; a.opacity = .02; S.fx.burst(at(a, .2), 'smoke', 14, { col: ['#b8d8ff', '#8cb0f0'], size: 1.3 }); await S.tween(.5, k => { a.opacity = .02 + (o - .02) * k; }); }
   else if (how === 'lava') await salam.enter(S, a);
   else if (how === 'gang') await gang.enter(S, a);
+  else if (how === 'alley') await crooks.enter(S, a);
   else if (how === 'plop') { a.root.position.set(x, 0, z); a.hop = 4; await S.tween(.36, k => { a.hop = 4 * (1 - k); }, ease.in); S.shake(.18); S.sfx('slime'); S.squash(a, .5, .35); S.fx.burst(at(a), 'mud', 16, { col: ['#5ccc6c', '#a4f088', '#2a9858'] }); await S.wait(.3); }
   else { const X = S.offX(6); a.root.position.set(X, 0, z); a.play('fly'); a.hop = 2.4; a.face('left'); await S.tween(.7, k => { a.root.position.x = X + (x - X) * k; a.hop = 2.4 * (1 - k * k); }, ease.out); a.play('idle'); S.fx.burst(at(a), 'dust', 10); }
 }
@@ -69,6 +71,7 @@ async function win(S, F, big) {
 }
 const fleeOne = async (S, a, i = 0, d = .8) => { S.bubble(a, 'sweat', .8); a.face('right'); S.hop(a, .3, .2); await S.wait(.16 + i * .06); S.go(a, 8 + i, a.root.position.z, { v: 7.5, anim: a.has('panic') ? 'panic' : 'run', end: null }); await S.wait(d); };
 const WIN = {
+  alley: crooks.win, // 流氓：頂著內褲逃跑；大成功疊成一堆，衛兵來發獎金
   gang: gang.win, // 哥布林：丟下棍子和贓物，一哄而散
   lava: salam.win, // 火蜥蜴：打回岩漿裡，或自己游走
   async flee(S, big, hs) { await Promise.all(S.foes.map((a, i) => fleeOne(S, a, i, .35))); if (big && S.F.chest) S.prop('chest_open', 2, 0, 0); coinsPop(S, { x: 1.9, y: .5, z: .2 }, big ? 20 : 10); if (big) S.fx.burst({ x: 1.9, y: .4, z: 0 }, 'star', 14); void hs; await S.wait(.35); },
@@ -103,6 +106,7 @@ const WIN = {
 };
 async function lose(S, F, bad) { const hs = S.H.filter(h => !h.gone); S.cam({ zoom: .92 }, 5); await (LOSE[bad && F.worst || F.lose] || LOSE.ram)(S, bad, hs); }
 const LOSE = {
+  alley: crooks.lose, // 流氓：來回亂劃；大失敗衣服被搶光，套著木桶
   gang: gang.lose, // 哥布林：圍毆；大失敗滿頭包，還被摸走一枚
   scorch: salam.lose, // 火蜥蜴：燙成捲捲頭；大失敗烤成番薯色
   // 野豬衝過來把大家頂上天；大失敗連錢包都掛在獠牙上帶走

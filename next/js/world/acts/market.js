@@ -15,7 +15,7 @@ const halo = (S, p, size, col, { dur = .8, a = .55 } = {}) => { if (S.skipping) 
 // 兩道噴泉一樣的眼淚；f() 給眼睛的位置
 const cry = (S, f) => S.every(.045, .07, () => { const p = f(); for (const s of [-1, 1]) S.fx.burst({ x: p.x + s * .16, y: p.y, z: p.z }, 'water', 2, { size: .95, each: () => ({ x: 0, y: 0, z: .05, vx: s * rand(.7, 1.9), vy: rand(1.2, 2.5), vz: rand(.1, .5), life: rand(.5, .8) }) }); });
 // 獎盃：從 from 飛到頭上，灑彩帶
-async function trophy(S, h, from, { size = .85, big = false } = {}) {
+export async function trophy(S, h, from, { size = .85, big = false } = {}) {
   const a = h.a, c = art(S, 'cup', size, from.x, from.y, from.z, { k: 1 }); S.sfx('whoosh'); await S.tween(.36, k => { const p = a.root.position; c.m.position.set(from.x + (p.x - from.x) * k, from.y + (p.y + a.height + .02 - from.y) * k + Math.sin(k * Math.PI) * .7, from.z + (p.z + .08 - from.z) * k); c.m.rotation.z = -k * TAU; }); c.m.rotation.z = 0;
   a.face('down').play('cheer'); follow(S, c, (p, t) => { const q = a.root.position; p.set(q.x + .03, q.y + a.hop + a.height - .13, q.z + .08); c.m.rotation.z = Math.sin(t * 7) * .07; }); S.sfx(['item', 'great']); halo(S, at(a, a.height + .4), 3.2, '#ffe28a', { dur: 1 }); S.fx.burst(at(a, a.height + .4), 'star', big ? 20 : 12, { spread: .8 }); confetti(S, big ? 60 : 34, a.root.position.x); S.every(.5, .9, () => S.fx.burst(at(a, a.height + rand(.2, .8), rand(-.3, .3)), 'star', 1, { spread: .2 })); return c;
 }

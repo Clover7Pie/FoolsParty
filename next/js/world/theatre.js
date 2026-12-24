@@ -6,7 +6,7 @@
 //   setGoods([{id,kind,sold,sel}])：商店現在擺什麼；onGood(i)：點到貨架上第 i 樣商品，onGoodHover(i|null)：指著哪一樣。
 //     只要商店在台上就能點，跟這個玩家在不在事件裡無關（旁觀的人也能看說明，能不能買由介面決定）
 //   onHurt(pid, delta)：這個人被打中的那個瞬間（delta 就是 ev.results[i].delta）；快轉時也會叫，每人每個事件一次
-// 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、forest.js（迷霧森林）、market.js（哥布林市集）、volcano.js（火山礦坑）、shop.js（商店）、generic.js（其他地點、魔王）
+// 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、forest.js（迷霧森林）、market.js（哥布林市集）、volcano.js（火山礦坑）、capital.js（王都）、shop.js（商店）、generic.js（其他地點、魔王）
 import * as THREE from 'three';
 import { EVENTS, POTIONS, RELICS, CSKILLS } from '../data.js';
 import { makeHero, makeProp, heroSheet, preloadSprites } from './actors.js';
@@ -18,10 +18,11 @@ import * as village from './acts/village.js';
 import * as forest from './acts/forest.js';
 import * as market from './acts/market.js';
 import * as volcano from './acts/volcano.js';
+import * as capital from './acts/capital.js';
 import { shop } from './acts/shop.js';
 import { generic, boss, genericSheets } from './acts/generic.js';
 
-const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? boss : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || forest[ev.defId] || market[ev.defId] || volcano[ev.defId] || generic);
+const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? boss : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || forest[ev.defId] || market[ev.defId] || volcano[ev.defId] || capital[ev.defId] || generic);
 const markOf = (act, ev) => (typeof act.mark === 'function' ? act.mark(ev.defId) : act.mark);
 const BOX = new Map(); // 商品圖有畫東西的範圍（整個網頁只量一次）
 const LIMIT = 4.0; // 結果最多演這麼久，超過就快轉

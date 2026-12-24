@@ -5,15 +5,14 @@ import { BIG, OK, NG, BAD, good, at, mid, enterHeroes, seq, cheer, sweat, facepl
 const live = S => S.H.filter(h => !h.gone);
 // npc：右邊的人（怪物寫 m:）；prop：前面的東西；ok／ng：反應；mark：在哪演
 const CFG = {
-  knight: { npc: ['officer'], prop: ['flag'], ng: 'kick' }, taxman: { npc: ['officer'], prop: ['scroll'], ng: 'rob' }, prayer: { npc: ['priest'], ng: 'sleep', item: 'pot_white', col: '#fff0a0' },
   fishing: { npc: ['pirate2'], prop: ['bucket'], ng: 'splash', water: true }, storm: { npc: [], ng: 'splash', water: true, mist: true }, repair: { npc: ['guest2'], prop: ['box', 'hammer'], ng: 'splash', water: true },
   trap: { npc: [], prop: ['tablet'], ng: 'hole', item: 'amulet2' }, lockbox: { npc: [], prop: ['chest', 'chest'], ng: 'bite', item: 'amulet' }, hoard: { npc: ['m:dragon'], prop: ['coins_l'], ng: 'kick', item: 'amulet3' },
 };
 export const genericSheets = id => (CFG[id]?.npc || []).map(n => n.replace('m:', ''));
 export const generic = {
-  mark: id => (CFG[id]?.water ? 'well' : id === 'taxman' ? 'stall' : ['trap', 'lockbox'].includes(id) ? 'barn' : 'field'),
+  mark: id => (CFG[id]?.water ? 'well' : ['trap', 'lockbox'].includes(id) ? 'barn' : 'field'),
   async setup(S, ev) {
-    const F = S.F = CFG[ev.defId] || { npc: ['villager1'], ng: 'dust' }; S.np = F.npc.map((n, i) => { const id = n.replace('m:', ''), a = n.startsWith('m:') ? S.mon(id, 6, 0) : S.npc(id, 6 + i, 0), t = [2.5 + i * .75, (i % 2) * .4 - (id === 'dragon' ? .8 : 0)]; if (id === 'dragon') { a.root.position.set(3.4, 0, -.9); a.play('idle'); } else S.go(a, t[0], t[1], { v: 4.5 }).then(() => { a.face('left').play('happy'); S.bubble(a, F.ng === 'rob' ? 'star' : 'note', 1.1); }); return a; });
+    const F = S.F = CFG[ev.defId] || { npc: ['villager1'], ng: 'dust' }; S.np = F.npc.map((n, i) => { const id = n.replace('m:', ''), a = n.startsWith('m:') ? S.mon(id, 6, 0) : S.npc(id, 6 + i, 0), t = [2.5 + i * .75, (i % 2) * .4 - (id === 'dragon' ? .8 : 0)]; if (id === 'dragon') { a.root.position.set(3.4, 0, -.9); a.play('idle'); } else S.go(a, t[0], t[1], { v: 4.5 }).then(() => { a.face('left').play('happy'); S.bubble(a, 'note', 1.1); }); return a; });
     S.pr = (F.prop || []).map((n, i) => S.prop(n, 1.2 + i * .85, 0, -.1 - i * .2)); if (F.water) puddle(S, 1.2, .5, 1.2, .5, ['#1c3448', '#2c5a78', '#3c7ca0', '#8cd0e8']); if (F.mist) S.every(.12, .25, () => S.fx.burst({ x: rand(-4, 4), y: rand(0, 1.4), z: rand(-.8, 1) }, 'smoke', 1, { size: 1.5, col: '#9fb0c8', pow: .3, each: () => ({ a: .5, life: rand(1, 1.8) }) }));
     await enterHeroes(S); live(S).forEach(h => S.bubble(h.a, pick(['ex', 'q']), .9)); S.every(1.2, 2.2, () => { if (S.phase) return; const a = pick([...S.np, ...live(S).map(h => h.a)]); if (a) { S.hop(a, .1, .2, 2); if (Math.random() < .4) S.bubble(a, pick(['q', 'dots', 'note']), 1); } });
   },
@@ -24,16 +23,14 @@ export const generic = {
       if (good(h.tier)) { await S.hop(h.a, .3, .24); S.fx.ring(at(h.a), 1.8, F.col || '#ffe08a'); if (h.tier === BIG) { S.sfx('sparkle'); if (F.item && i === 0) await getItem(S, h, F.item, { x: 1.2, y: .6, z: 0 }); coinsPop(S, { x: 1.2, y: .6, z: .1 }, 10); } else coinsTo(S, { x: 1.2, y: .6, z: 0 }, h, 4); cheer(S, h, { big: h.tier === BIG }); }
       else await (NGS[F.ng] || NGS.dust)(S, h, h.tier === BAD);
     });
-    S.np.forEach(a => { if (good(ev.groupTier) !== (F.ng === 'rob')) a.play(a.has('cheer') ? 'cheer' : 'idle'); }); S.cam({}, 2); await S.wait(.1);
+    S.np.forEach(a => { if (good(ev.groupTier)) a.play(a.has('cheer') ? 'cheer' : 'idle'); }); S.cam({}, 2); await S.wait(.1);
   },
 };
 const NGS = {
   async dust(S, h, bad) { S.fx.burst(at(h.a, 1), 'smoke', 16, { col: ['#ffe48a', '#ffd0e0'] }); h.a.play('shock'); await S.shakeA(h.a, .06, .3); bad ? await faceplant(S, h) : sit(S, h); },
   async splash(S, h, bad) { h.a.play('panic'); await S.arc(h.a, .7 - h.i * .35, .5, { h: .9, d: .34, spin: 1, anim: 'fly' }); h.a.play(bad ? 'shock' : 'sit'); if (bad) { h.a.face('down'); h.a.hop = -.7; h.a.noShadow = true; S.loop((dt, t) => { h.a.hop = -.72 + Math.sin(t * 4 + h.i) * .06; }); } S.fx.burst(at(h.a, .2), 'water', 24, { size: 1.2 }); hurt(S, h); S.shake(.12); S.sfx('splash'); h.a.setTint('#70b0ff', .4); S.every(.4, .8, () => S.fx.burst(at(h.a, .8), 'water', 2, { pow: .5 })); },
-  async rob(S, h, bad) { S.fx.burst(at(h.a, .4), 'smoke', 10); h.a.play('hurt'); hurt(S, h); await S.tween(.3, k => { h.a.sx = Math.cos(k * 13); }); h.a.sx = 1; bad ? await faceplant(S, h, { dx: -.2 }) : (h.a.play('sad'), sweat(S, h)); },
   async kick(S, h, bad) { const a = S.np[0]; if (a) { a.play('attack'); S.hop(a, .3, .2); } await S.wait(.12); await launch(S, h, h.home.x - (bad ? 1.4 : .6), h.home.z, { hgt: bad ? 2.4 : 1, d: bad ? .7 : .45, spin: bad ? -2 : -1 }); h.dz = S.dizzy(h.a); },
   async smoke(S, h, bad) { S.fx.hit({ x: 1.1, y: .7, z: .2 }, 2, '#ff9040'); S.fx.burst({ x: .9, y: .5, z: .2 }, 'smoke', 20, { col: ['#5a5460', '#8a8490'], size: 1.3 }); S.shake(.2); S.sfx(['burst', 'smoke']); h.a.setTint('#40363c', .85); hurt(S, h); bad ? await launch(S, h, h.home.x - .8, h.home.z, { hgt: 1, d: .4, spin: -1 }) : h.a.play('sad'); S.every(.4, .8, () => S.fx.burst(at(h.a, 1), 'smoke', 1, { size: .5, col: '#8a8490' })); },
-  async sleep(S, h) { h.a.play('sing'); await S.tween(.5, k => { h.a.rot = Math.sin(k * 9) * .15; }); h.a.rot = 0; h.a.play('down'); hurt(S, h); S.fx.burst(at(h.a), 'dust', 6); S.every(.7, 1, () => S.fx.burst(at(h.a, .4), 'note', 1, { col: '#a8c8ff', size: .8 })); },
   async hole(S, h, bad) { h.a.play('shock'); S.bubble(h.a, 'ex', .4); await S.wait(.2); puddle(S, h.a.root.position.x, h.a.root.position.z, .55, .24, ['#08060c', '#0c0a14', '#120e1c', '#120e1c']); h.a.noShadow = true; await S.tween(.3, k => { h.a.hop = -1.1 * k; }, ease.in); hurt(S, h); if (!bad) { await S.wait(.3); await S.arc(h.a, h.a.root.position.x + .7, h.a.root.position.z + .2, { h: .9, d: .35 }); sit(S, h); } else S.loop((dt, t) => { h.a.hop = -1 + Math.sin(t * 5) * .06; }); },
   async bite(S, h, bad) { const c = S.pr[0]; h.a.play('kneel'); await S.wait(.15); if (bad && c) { hurt(S, h); S.stop(.1); S.shake(.2); h.a.play('panic'); S.loop((dt, t) => { const x = h.home.x + Math.sin(t * 2.4) * .9; h.a.face(Math.cos(t * 2.4) > 0 ? 'right' : 'left'); h.a.root.position.x = x; h.a.hop = Math.abs(Math.sin(t * 9)) * .14; c.root.position.set(x - (Math.cos(t * 2.4) > 0 ? .5 : -.5), h.a.hop + .3, h.a.root.position.z - .02); }); } else { S.bubble(h.a, 'anger', 1); sit(S, h, false); S.fx.hit(at(h.a, .6, .3), .8, '#ff8060'); } },
 };

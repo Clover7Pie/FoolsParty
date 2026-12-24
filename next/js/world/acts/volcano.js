@@ -74,8 +74,8 @@ const ART = {
 const CV = new Map(), canvas = k => { let c = CV.get(k); if (!c) { const [w, h, f] = ART[k]; c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); CV.set(k, c); } return c; };
 // 一片道具：吃場景的光、有影子；介面跟演員一樣（root hop rot sx sy opacity height），所以 S.arc / S.hop / S.carry 都能用
 // mid0：以中心當原點（輪子、會轉的石頭）；lit:false 自己發亮；front 永遠畫在最前面；floor 平躺在地上
-function item(S, name, h, x = 0, y = 0, z = 0, { mid0 = false, lit = true, front = false, floor = false, shadow = lit } = {}) {
-  const c = canvas(name), T = S.vtx ||= new Map(); let t = T.get(name); if (!t) { t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; T.set(name, t); S.atEnd(() => t.dispose()); }
+export function item(S, name, h, x = 0, y = 0, z = 0, { mid0 = false, lit = true, front = false, floor = false, shadow = lit } = {}) {
+  const c = name.getContext ? name : canvas(name), T = S.vtx ||= new Map(); let t = T.get(name); if (!t) { t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; T.set(name, t); S.atEnd(() => t.dispose()); }
   const w = h * c.width / c.height, geo = new THREE.PlaneGeometry(w, h); if (floor) geo.rotateX(-Math.PI / 2); else if (!mid0) geo.translate(0, h / 2, 0);
   const o = { map: t, transparent: true, side: THREE.DoubleSide, depthTest: true }, mat = lit ? new THREE.MeshLambertMaterial({ ...o, alphaTest: .4, emissive: '#ffffff', emissiveIntensity: .3 }) : new THREE.MeshBasicMaterial({ ...o, fog: false, depthTest: true, depthFunc: front ? THREE.AlwaysDepth : THREE.LessEqualDepth, alphaTest: .3 }); // 要寫深度，不然會被當成遠景糊掉
   // 縮小時 pxTex 會把 alpha 加到超過 1（給樹葉用的），半透明材質疊上去背景會變成負的、透出怪顏色，所以夾住
