@@ -27,6 +27,7 @@ import * as FOREST from './place-forest.js';
 import * as VOLCANO from './place-volcano.js';
 import * as MARKET from './place-market.js';
 import * as CAPITAL from './place-capital.js';
+import * as PORT from './place-port.js';
 
 // 每個地點自己的一塊地（themes.js 的 place 指名用哪一個；沒寫的用新手村的地形）。一個地點的檔案可以給：
 //   SPOTS        19 格的 [x, z, 高度]（必要）
@@ -36,7 +37,7 @@ import * as CAPITAL from './place-capital.js';
 //   bounds、boardCam、titlePath   鏡頭
 //   front(F, K, T)  走棋盤時靠鏡頭那側的前景；frame(F, i, T)  事件舞台左右兩邊的前景（i：0 左 1 右）；view(F)  貼在鏡頭四周的前景（只在走棋盤時）
 //   butterflies  蝴蝶的位置；FOLK  走棋盤時在旁邊走來走去的人（格式看 place-front.js）
-const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET, capital: CAPITAL };
+const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET, capital: CAPITAL, port: PORT };
 
 const TYPES = ['start', 'event', 'lucky', 'shop', 'goal'];
 const slabAtlas = () => { const p = new Px(256, 64); TYPES.forEach((t, i) => p.blit(C.slabPx(t), i * 48 + 2, 10)); return p.bleed(); };
@@ -71,8 +72,9 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
   const cam = (o = {}) => ({ dist: 21.8, pitch: .2, yaw: 0, fov: 26, y: 1.75, foc: 3.4, fof: 4.4, fr: 11, dof: 1.2, ...o }), mark = (x, y, z, o = {}, x2 = {}) => ({ pos: [x, y, z], cam: cam(o), w: 7, ...x2 });
   const marks = { plaza: mark(-.6, 0, 1.6, {}, { mood: 'plaza' }), barn: mark(-29.4, 0, .6, { pitch: .185 }, { mood: 'barn' }), well: mark(4.3, 0, .8, {}, { mood: 'well', spot: [2.8, .85, -1.9] }), stall: mark(1.2, 0, .85), field: mark(-17.2, 0, 1.5), battle: mark(30.2, L1, .4, { pitch: .19, foc: 3.2, fof: 3.4, fr: 8.5, dof: 1.3 }, { mood: 'battle', roof: [[-2.5, 2.9, -5], [.3, 3.1, -5.6], [2.8, 2.8, -5.1], [-.9, 2.6, -4.8]] }), shop: mark(SHOP_X, 0, .4, { dist: 21, pitch: .13, y: 1.95, foc: 3.6, fof: 8, fr: 14, dof: .9 }, { mood: 'shop', cut: true, keeper: shop.keeper }) };
   if (PL.marks) { for (const k in PL.marks) { const m = PL.marks[k]; marks[k] = { w: 7, ...m, cam: cam(m.cam) }; } }
-  Object.assign(marks, T.marks || {});
+  Object.assign(marks, T.marks || {}); // stageOf：這一站有些事件要換到別的舞台演
   const place = {
+    stageOf: PL.stageOf || {},
     occupied: new Set(), // 有人站著的格子：立體圖示先收起來，不會從小人背後露出一半（棋盤每格更新）
     group: root, squares: sq, bounds: PL.bounds || { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: PL.boardCam || { dist: 31, pitch: .47, yaw: 0, fov: 26, foc: 4.6, fof: 7, fr: 13, dof: 1.15 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
     paintSquares(ear, evOf) {

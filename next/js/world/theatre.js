@@ -6,7 +6,7 @@
 //   setGoods([{id,kind,sold,sel}])：商店現在擺什麼；onGood(i)：點到貨架上第 i 樣商品，onGoodHover(i|null)：指著哪一樣。
 //     只要商店在台上就能點，跟這個玩家在不在事件裡無關（旁觀的人也能看說明，能不能買由介面決定）
 //   onHurt(pid, delta)：這個人被打中的那個瞬間（delta 就是 ev.results[i].delta）；快轉時也會叫，每人每個事件一次
-// 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、forest.js（迷霧森林）、market.js（哥布林市集）、volcano.js（火山礦坑）、capital.js（王都）、shop.js（商店）、generic.js（其他地點、魔王）
+// 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、forest.js（迷霧森林）、market.js（哥布林市集）、volcano.js（火山礦坑）、capital.js（王都）、port.js（港口小鎮）、shop.js（商店）、generic.js（其他地點、魔王）
 import * as THREE from 'three';
 import { EVENTS, POTIONS, RELICS, CSKILLS } from '../data.js';
 import { makeHero, makeProp, heroSheet, preloadSprites, trimFigures } from './actors.js';
@@ -19,10 +19,11 @@ import * as forest from './acts/forest.js';
 import * as market from './acts/market.js';
 import * as volcano from './acts/volcano.js';
 import * as capital from './acts/capital.js';
+import * as port from './acts/port.js';
 import { shop } from './acts/shop.js';
 import { generic, boss, genericSheets } from './acts/generic.js';
 
-const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? boss : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || forest[ev.defId] || market[ev.defId] || volcano[ev.defId] || capital[ev.defId] || generic);
+const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? boss : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || forest[ev.defId] || market[ev.defId] || volcano[ev.defId] || capital[ev.defId] || port[ev.defId] || generic);
 const markOf = (act, ev) => (typeof act.mark === 'function' ? act.mark(ev.defId) : act.mark);
 const BOX = new Map(); // 商品圖有畫東西的範圍（整個網頁只量一次）
 const LIMIT = 4.0; // 結果最多演這麼久，超過就快轉
@@ -67,7 +68,7 @@ export class Theatre {
     const W = this.world, alive = () => this.cur === c; const late = c.ev.stage === 'result';
     const load = Promise.race([preloadSprites(sheets), new Promise(r => setTimeout(r, 1500))]); await new Promise(r => setTimeout(r, 90)); if (!alive()) return; // 等一下下：同一瞬間又被收掉的事件不演
     c.fading = true; await W.fadeTo(1, 170); if (!alive()) return; c.black = true; this.clearStage(); this.board.setActive(false); await load; if (!alive()) return;
-    const S = this.S = new Stage(W, this.board, markOf(c.act, c.ev)), slots = S.slots(heroes.length); S.ev = c.ev; S.onHurt = (pid, d) => this.onHurt?.(pid, d); S.icon = id => this.icon(id, S);
+    const S = this.S = new Stage(W, this.board, this.board.place?.stageOf?.[c.ev.defId] || markOf(c.act, c.ev)), slots = S.slots(heroes.length); S.ev = c.ev; S.onHurt = (pid, d) => this.onHurt?.(pid, d); S.icon = id => this.icon(id, S);
     S.H = S.heroes = heroes.map((h, i) => ({ ...h, i, home: { x: slots[i][0], z: slots[i][1] }, a: S.add(makeHero(W, h), -9, 0, slots[i][1], 'right') }));
     c.downs.forEach((h, i) => { const a = S.add(makeHero(W, h), -3.9 - i * 1.3, 0, -1.35 + (i % 2) * .25, 'right'); a.play('down', { loop: true }); S.dizzy(a, 3); });
     S.share = c.act.share; S.applyCam(true); c.on = true; if (this.wantGoods) this.setGoods(this.wantGoods); c.phase = 'enter'; const ent = c.act.setup(S, c.ev); W.fadeTo(0, 300); if (late || c.skipNow || c.stage === 'result') S.setSkip(true); await ent; if (!alive()) return; this.settle(S); c.phase = 'idle'; if (c.stage !== 'result') c.skipNow = false;

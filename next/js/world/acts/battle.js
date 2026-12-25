@@ -6,6 +6,7 @@ import { pic } from './forest.js';
 import { salam } from './volcano.js';
 import { gang } from './market.js';
 import { crooks } from './capital.js';
+import { tied } from './port.js';
 
 // 每種敵人：ids 上場的是誰、怎麼進場、怎麼攻擊、贏了和輸了的演法
 const FOES = {
@@ -16,7 +17,7 @@ const FOES = {
   goblins: { ids: gang.ids, pos: gang.pos, enter: 'gang', win: 'gang', lose: 'gang' },
   salamander: { ids: ['salamander'], enter: 'lava', win: 'lava', lose: 'scorch' },
   thugs: { ids: ['thug1', 'thug2'], pos: crooks.pos, pre: crooks.pre, enter: 'alley', win: 'alley', lose: 'alley' },
-  pirates: { ids: ['pirate1', 'pirate2'], enter: 'charge', win: 'flee', lose: 'mob', chest: true },
+  pirates: { ids: ['pirate1', 'pirate2'], enter: 'charge', win: 'flee', lose: 'mob', worst: 'mast', chest: true },
   whelp: { ids: ['whelp'], enter: 'fly', win: 'flyaway', lose: 'breath' },
 };
 const FP = [[2.2, .05], [3.3, -.7], [3.65, .6]], FW = [[1.6, .5], [3.05, -1.15], [4.5, .15]]; // FW：身體寬的動物站開一點，三隻都要看得到臉
@@ -106,6 +107,8 @@ const WIN = {
 };
 async function lose(S, F, bad) { const hs = S.H.filter(h => !h.gone); S.cam({ zoom: .92 }, 5); await (LOSE[bad && F.worst || F.lose] || LOSE.ram)(S, bad, hs); }
 const LOSE = {
+  // 海盜的大失敗：先圍毆，再綁在桅杆上曬太陽
+  async mast(S, bad, hs) { await LOSE.mob(S, false, hs); await tied(S, hs); S.foes.forEach(a => a.face('left').play('cheer', { loop: true })); },
   alley: crooks.lose, // 流氓：來回亂劃；大失敗衣服被搶光，套著木桶
   gang: gang.lose, // 哥布林：圍毆；大失敗滿頭包，還被摸走一枚
   scorch: salam.lose, // 火蜥蜴：燙成捲捲頭；大失敗烤成番薯色

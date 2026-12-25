@@ -11,7 +11,7 @@ export function backdrop(K, group, T = {}) {
   const wrap = t => { t.wrapS = THREE.RepeatWrapping; return t; };
   const B = T.back || {}; if (!B.noMountains) { add(wrap(texOf('mount1', () => C.mountainsPx(3))), 0, -2, -118, 330, 15.5, B.mount || '#ffffff', 3, .62); add(wrap(texOf('mount2', () => C.mountainsPx(8, 768, 110, ramp('#4f5c88', '#5f6e9a', '#7482aa', '#8b98ba', '#a9b2ca', '#dcd6d6')))), 30, -2, -92, 300, 10, B.mount || '#ffffff', 3, .5); }
   if (B.castle !== false) add(texOf('castle', () => C.castlePx()), B.castleX ?? 26, 3.4, -74, 20, 16, B.castleTint || '#ffffff', 1, .42);
-  for (const [i, z, y, h] of [[1, -66, 1.5, 6.6], [2, -52, 2.4, 5.6], [3, -41, 2.8, 5]]) add(wrap(texOf(`hills${i}`, () => C.hillsPx(i))), i * 7, y, z, 230, h, B.hill || '#ffffff', 230 / h * 72 / 768, [0, .55, .42, .3][i]);
+  if (!B.noHills) for (const [i, z, y, h] of [[1, -66, 1.5, 6.6], [2, -52, 2.4, 5.6], [3, -41, 2.8, 5]]) add(wrap(texOf(`hills${i}`, () => C.hillsPx(i))), i * 7, y, z, 230, h, B.hill || '#ffffff', 230 / h * 72 / 768, [0, .55, .42, .3][i]);
   if (!B.noClouds) { const r = rng(5); for (let i = 0; i < 9; i++) { const t = texOf(`cloud${i % 3}`, () => C.cloudPx(i % 3 + 1)), w = 26 + r() * 22; const o = add(t, -110 + i * 28 + r() * 8, 11 + r() * 13, -135, w, w * .3, B.cloud || '#ffffff', 1, .25); K.anim.push({ g: new THREE.Group(), tick: (_, dt) => { o.position.x += dt * .25; if (o.position.x > 135) o.position.x = -135; } }); } }
   return { tone: tone.value, hz: hz.value };
 }

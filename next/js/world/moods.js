@@ -84,6 +84,20 @@ export const MOODS = {
   // 後巷：高牆擋住太陽，藍紫的影子、一點點斜進來的光
   capital_battle: { sun: '#ffe0b0', sunI: 2.5, sunDir: [-.5, .8, .3], sky: '#7488dc', ground: '#584a78', skyI: 1.35, hazeC: '#6076b4', hazeSun: '#c0b0d0', haze: .03, hazeNear: 18, skyTop: '#3a68b8', skyMid: '#7c9cd8', skyLow: '#e0d8ec', lamp: 1.9, bloom: .55, dap: .9, dapLo: .2, lift: [.006, .008, .034] },
   // ---------- 王都完 ----------
+  // ---------- 港口小鎮 ----------
+  // 魚市場：下午的太陽、暖暖的石板
+  port_plaza: { sun: '#ffe4ac', sunI: 4.6, bloom: .46 },
+  // 酒館門口：太陽低一點，船燈和窗戶是橘色的
+  port_stall: { sun: '#ffd49a', sunI: 4.0, sky: '#94a8ec', skyI: 1.25, hazeC: '#a4c4dc', hazeSun: '#ffd8a4', lamp: 1.5, bloom: .56, gain: [1.05, 1, .95] },
+  // 釣魚棧橋：海面閃閃的，最亮
+  port_well: { sun: '#fff0c8', sunI: 4.5, sky: '#84d4f4', skyI: 1.3, hazeC: '#a4e0e8', hazeSun: '#fff0d0' },
+  // 修船廠
+  port_field: { sun: '#ffe2aa', sunI: 4.6, ground: '#b8946c' },
+  // 燈塔岬角：暴風雨——深藍灰的天、冷光，只有燈塔是暖的
+  port_barn: { sun: '#b4c8ec', sunI: 1.9, sunDir: [-.42, .8, .42], sky: '#6c84c4', ground: '#3c4866', skyI: 1.15, hazeC: '#4a6488', hazeSun: '#7c94b0', haze: .03, hazeNear: 17, hazeMax: .86, skyTop: '#1c2c50', skyMid: '#3c5480', skyLow: '#7c94ac', skySun: '#a8bccc', lamp: 2.0, bloom: .7, sat: 1.02, vig: .8, dap: 0, lift: [.004, .008, .030], gain: [.97, 1, 1.05] },
+  // 海盜船：太陽快下山，黑帆前面一片橘紅
+  port_battle: { sun: '#ffb47c', sunI: 3.4, sunDir: [-.66, .52, .54], sky: '#8c88dc', ground: '#6c4464', skyI: 1.25, hazeC: '#a07ca8', hazeSun: '#ffb484', haze: .018, hazeNear: 20, skyTop: '#3c4c9c', skyMid: '#c07ca0', skyLow: '#ffb87c', skySun: '#ffd08c', lamp: 2.0, bloom: .64, lift: [.012, .008, .034], gain: [1.05, .99, .96] },
+  // ---------- 港口小鎮完 ----------
   // 商店：室內，靠吊燈的暖光
   shop: { alone: true, sun: '#ffc890', sunI: 2.5, sunDir: [-.4, .62, .78], sky: '#b8a4bc', ground: '#5a3e4c', skyI: 1.0, haze: .0, hazeC: '#2a1a1a', hazeSun: '#2a1a1a', skyTop: '#140c10', skyMid: '#140c10', skyLow: '#140c10', skySun: '#000000', exp: 1, sat: 1.12, vig: 1, bloom: .5, lift: [.006, .004, .018], gain: [1.03, 1, .97], lamp: 1.7 },
 };
