@@ -29,8 +29,8 @@ for (const id in ACTS) { const { size, ...A } = ACTS[id], s = SHEETS[id] || { fi
 // 魔王、鎮上的人（廚師、礦工、官員、祭司）
 // 主角：每一位照自己的立繪畫，各有一個檔（女法師 A 是最早畫的那張）
 for (const id of ['warrior', 'warrior2', 'knight', 'knight2', 'mage2', 'monk', 'monk2', 'ranger', 'ranger2', 'rogue', 'rogue2']) DEFS[id] = () => import(`./story-${id}.js`);
-for (const id of ['goblin1', 'goblin2', 'goblin3']) DEFS[id] = () => import('./story-gob.js').then(m => m.make(id));
-for (const id of ['thug1', 'thug2', 'villager1']) DEFS[id] = () => import(`./story-${id}.js`);
+DEFS.scout = () => import('./story-scout2.js'); for (const id of ['goblin1', 'goblin2', 'goblin3']) DEFS[id] = () => import('./story-gob.js').then(m => m.make(id));
+for (const id of ['thug1', 'thug2', 'villager1', 'shopkeeper']) DEFS[id] = () => import(`./story-${id}.js`);
 DEFS.boss = () => import('./story-boss.js'); for (const id of ['cook', 'miner', 'officer', 'priest']) DEFS[id] = () => import('./story-town.js').then(m => m.make(id));
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); };
 
