@@ -47,7 +47,7 @@ const CREDITS = [
 let extra = null;
 async function moreCredits() {
   if (extra) return extra; const out = [];
-  for (const [f, t] of [['CREDITS-actors.md', '像素角色與特效'], ['CREDITS-world.md', '場景'], ['CREDITS-audio.md', '音樂與音效']]) {
+  for (const [f, t] of [['CREDITS-actors.md', '角色與特效'], ['CREDITS-world.md', '場景'], ['CREDITS-audio.md', '音樂與音效']]) {
     try { const r = await fetch(new URL(`../../${f}`, import.meta.url)); if (!r.ok) continue;
       const li = (await r.text()).split('\n').map(x => x.trim()).filter(x => x && !/^#|^\|?[\s:|-]+$/.test(x)).map(x => x.replace(/^\||\|$/g, '').split('|').map(y => y.trim()).filter(Boolean).join('　')).map(x => x.replace(/[*`]/g, '').replace(/^- /, ''));
       if (li.length) out.push([t, li]); } catch { /* 讀不到就略過 */ }

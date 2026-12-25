@@ -1,5 +1,5 @@
 // 繪本風的道具和頭上的符號：全部畫在同一張圖集裡（畫法在 story-props-art.js），場景裡一樣是面向鏡頭的板子。
-// 介面、大小、腳底的位置都跟像素道具一樣（actors.js 的 makeProp），只有外觀不同；只在 ?fig=story 時載入。
+// 介面、大小、腳底的位置都跟像素道具一樣（actors.js 的 makeProp），只有外觀不同；?fig=pixel 時不載入。
 import * as THREE from 'three';
 import { SHEETS } from './sprites/data.js';
 import { paintAtlas } from './story-paint.js';

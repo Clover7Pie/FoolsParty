@@ -168,9 +168,9 @@ export class Actor {
   dispose() { this.off(); this.done?.(); this.root.removeFromParent(); this.geo.dispose(); this.mat.dispose(); this.dead = true; }
 }
 
-// 繪本風的角色（還在試做，預設關閉）：網址加 ?fig=story 或 localStorage「foolsparty.next.fig」設成 "story" 才會用
+// 繪本風的角色（v0.19.0 起預設）：網址加 ?fig=pixel 或 localStorage「foolsparty.next.fig」設成 "pixel" 才會用回像素小人；載入失敗時也用像素小人，遊戲照樣能玩
 let Story = null; const FIG = (() => { try { return new URLSearchParams(location.search).get('fig') || JSON.parse(localStorage.getItem('foolsparty.next.fig') || 'null'); } catch { return null; } })();
-if (FIG === 'story') { const [m, p, f] = await Promise.all([import('./story.js'), import('./story-props.js'), import('./story-props-face.js')]); Story = { cls: m.storyActor(Actor), has: m.FIGS, preload: l => Promise.all([m.preloadStory(l), l.includes('prop') && p.loadProps()]), prop: p.storyProp(Actor), face: f.storyFace }; Story.cls.time = stageTime; }
+if (FIG !== 'pixel') try { const [m, p, f] = await Promise.all([import('./story.js'), import('./story-props.js'), import('./story-props-face.js')]); Story = { trim: m.trimStory, cls: m.storyActor(Actor), has: m.FIGS, preload: l => Promise.all([m.preloadStory(l), l.includes('prop') && p.loadProps()]), prop: p.storyProp(Actor), face: f.storyFace }; Story.cls.time = stageTime; } catch (e) { console.warn('story figures', e); }
 const make = (world, id, o) => new (Story?.has[id] ? Story.cls : Actor)(world, id, o);
 
 export function makeHero(world, { job, color, alt }) { return make(world, heroSheet(job, alt), { color: color || '#c0504d' }); }
@@ -180,5 +180,7 @@ const MON = { goblins: 'goblin1', thugs: 'thug1', pirates: 'pirate1', boss_str: 
 export function makeMonster(world, id) { return make(world, SHEETS[id] ? id : MON[id] || 'scout'); }
 // 道具：一張不動的圖（名字看 sprites/data.js 的 prop）
 export function makeProp(world, name) { const a = new (Story?.prop || Actor)(world, 'prop', { still: true }); a.auto = false; a.anim = name; const f = a.sheet.a[name]?.[1]; if (f) { a.height = f[3] * U; a.width = f[2] * U; a.shadow.scale.set(Math.min(3.4, a.width * .95), 1, Math.max(.2, Math.min(.8, a.width * .4))); } a.key = ''; a.apply(); return a; }
+// 放掉名單以外的繪本風人物（下次要用再畫）
+export const trimFigures = keep => Story?.trim(keep);
 // 對話框的大頭：繪本風的那個人（沒有繪本版就回傳 null，talk.js 改用像素特寫）
 export const storyHead = id => (Story?.has[id] ? Story.face(id, Story.cls) : null);

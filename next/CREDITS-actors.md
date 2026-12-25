@@ -1,5 +1,8 @@
 # 角色、怪物、道具圖的來源（assets/sprites）
 
+## 繪本風角色（v0.19.0 起畫面上看到的主角、村民、怪物、道具：js/world/story*.js）
+外形、顏色、線條都由本遊戲用程式畫，沒有圖檔；12 位主角照為本作設計、以 AI 繪圖工具（ChatGPT）繪製的立繪描出來。下面的像素圖是備用的（網址加 ?fig=pixel）。
+
 ## LPC 角色圖層（heroes、villagers、scout、boss、goblins…：h_*.webp、n_*.webp）
 從 Universal LPC Spritesheet Character Generator 的圖層組合，重新上色、重畫臉、改成打包圖（改作依 CC-BY-SA 3.0／OGA-BY 3.0／GPL 3.0 釋出）。
 來源：https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator

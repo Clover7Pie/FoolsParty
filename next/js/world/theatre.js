@@ -9,7 +9,7 @@
 // 每個事件怎麼演寫在 acts/ 裡：battle.js（戰鬥）、village.js（新手村）、forest.js（迷霧森林）、market.js（哥布林市集）、volcano.js（火山礦坑）、capital.js（王都）、shop.js（商店）、generic.js（其他地點、魔王）
 import * as THREE from 'three';
 import { EVENTS, POTIONS, RELICS, CSKILLS } from '../data.js';
-import { makeHero, makeProp, heroSheet, preloadSprites } from './actors.js';
+import { makeHero, makeProp, heroSheet, preloadSprites, trimFigures } from './actors.js';
 import { SHEETS } from './sprites/data.js';
 import { Stage } from './acts/stage.js';
 import { vanish, seq, hurt, faint, losing } from './acts/common.js';
@@ -33,18 +33,24 @@ export class Theatre {
   constructor(world, board) {
     this.world = world; this.board = board; this.cur = null; this.S = null; this.goods = []; this.goodsKey = '';
     this.offs = [world.addTicker((dt, t) => this.tick(dt, t)), world.addPicker({ hit: ray => this.hitGood(ray), onTap: x => this.onGood?.(x.i), onHover: x => { this.hov = x ? x.i : -1; this.onGoodHover?.(x ? x.i : null); }, cursor: 'pointer' })];
-    // 新手村常用的圖先抓好
-    const pre = () => preloadSprites(['prop', 'elder', 'guest1', 'strong1', 'scout', 'boar', ...['warrior', 'knight', 'mage', 'monk', 'ranger', 'rogue'].flatMap(j => [heroSheet(j), heroSheet(j, true)])]); (window.requestIdleCallback || (f => setTimeout(f, 300)))(pre);
     // 商品圖的範圍趁有空的時候一張一張先量好（進商店那一刻顯示卡正忙，那時候才讀會卡住）
     const ids = [POTIONS, RELICS, CSKILLS].flatMap(o => Object.keys(o || {})), next = () => { if (this.dead || !ids.length) return; const id = ids.shift(), im = this.world.iconTexture?.(id)?.image; if (im?.width && BOX.get(id) === undefined) { BOX.set(id, null); this.scanBox(im, im.width, im.height).catch(() => [0, 0, im.width, im.height]).then(r => { if (r) BOX.set(id, r); else { BOX.delete(id); ids.push(id); } setTimeout(next, 60); }); } else setTimeout(next, 20); }; setTimeout(next, 1500);
   }
   sync(g, ev, ctx) {
-    this.ctx = ctx || this.ctx;
+    this.ctx = ctx || this.ctx; this.warm(g);
     if (!ev) { if (this.cur) this.leave(); return; }
     if (this.cur?.id !== ev.id) this.enter(ev, this.ctx);
     const c = this.cur; c.ev = ev; if (this.S && c.on) this.S.ev = ev;
     if (c.stage !== ev.stage) { c.stage = ev.stage; if (ev.stage === 'result') { c.resultAt = performance.now(); if (c.phase === 'enter' || c.phase === 'roll') this.S?.setSkip(true); } c.wake?.(); }
     if (ev.kind === 'shop' && c.on) for (const pt of ev.parts) { const n = pt.bought?.length || 0; if (n > (c.bought[pt.pid] || 0)) { const h = this.S.H.find(x => x.pid === pt.pid), b = pt.bought[n - 1]; if (h && ev.stage === 'shop') shop.bought(this.S, h, typeof b === 'string' ? b : b?.id); } c.bought[pt.pid] = n; }
+  }
+  sheetsOf(act, defId) { return (act.sheets ? act.sheets.map(id => (SHEETS[id] ? id : id === 'shroom' ? 'granny' : 'elf')) : act === battle ? foeSheets(defId) : act === generic ? genericSheets(defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1']); }
+  // 這一站會出場的人物，趁大家在擲骰子、走路的時候一位一位先畫好；離開這一站就把上一站的人物放掉（手機記憶體比較小）
+  warm(g) {
+    const key = `${g?.stopNo}|${g?.stop?.locId}`; if (!g?.stop?.path || key === this.warmKey) return; this.warmKey = key;
+    const list = [...new Set(['prop', ...g.stop.path.flatMap(q => q.type === 'shop' ? this.sheetsOf(shop) : q.type === 'event' && q.ev ? this.sheetsOf(actOf({ kind: 'event', defId: q.ev }), q.ev) : [])])];
+    trimFigures([...list, 'rabbit', 'goblin1', 'babydragon', ...g.players.map(p => { const h = this.ctx?.heroOf(p.pid) || p; return heroSheet(h.job, h.alt); })]);
+    (async () => { for (const id of list) { if (this.dead || this.warmKey !== key) return; await preloadSprites([id]); await new Promise(r => setTimeout(r, 250)); } })().catch(() => {});
   }
   // 舞台要等黑幕全黑才換上去：棋盤上的人不會先不見；黑幕還沒蓋好事件就又收掉（介面改變主意）的話，什麼都不會閃
   enter(ev, ctx) {
@@ -53,7 +59,7 @@ export class Theatre {
     for (const pt of ev.parts) c.bought[pt.pid] = pt.bought?.length || 0;
     const heroes = ev.parts.map(pt => ({ pid: pt.pid, ...ctx.heroOf(pt.pid) }));
     c.downs = (ev.downs || []).map(pid => ({ pid, ...ctx.heroOf(pid) })); // 昏倒的人：不參加，躺在旁邊
-    const sheets = [...[...heroes, ...c.downs].map(h => heroSheet(h.job, h.alt)), 'prop', ...(act.sheets ? act.sheets.map(id => (SHEETS[id] ? id : id === 'shroom' ? 'granny' : 'elf')) : act === battle ? foeSheets(ev.defId) : act === generic ? genericSheets(ev.defId) : act === boss ? ['boss'] : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1'])];
+    const sheets = [...[...heroes, ...c.downs].map(h => heroSheet(h.job, h.alt)), 'prop', ...this.sheetsOf(act, ev.defId)];
     this.run(c, heroes, sheets, from).catch(e => { console.error('舞台演出出錯', e); c.done = true; if (this.cur === c) this.world.fadeTo(0, 200); });
   }
   // 一個事件從頭到尾：暗場 → 進場 → 等大家選 → 蓄力 → 演結果 → 收尾的姿勢（一直動到事件結束）

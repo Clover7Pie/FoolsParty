@@ -1,6 +1,6 @@
 // 繪本風角色：手寫路徑畫成零件圖集（story-paint.js），再用骨架像紙偶一樣動起來。
 // 每一隻先畫到自己的小畫布（一次繪製），場景裡只多一片面向鏡頭的板子，所以整隻的外框、邊緣光、影子、淡出都是一體的。
-// 用法：makeHero／makeMonster 在 ?fig=story（或 localStorage foolsparty.next.fig = "story"）時改用這裡；介面和 Actor 一樣。
+// 用法：makeHero／makeMonster 預設用這裡（?fig=pixel 才用像素小人）；介面和 Actor 一樣。
 import * as THREE from 'three';
 import { paintAtlas } from './story-paint.js';
 import { SHEETS } from './sprites/data.js';
@@ -27,8 +27,7 @@ const ACTS = {
 };
 for (const id in ACTS) { const { size, ...A } = ACTS[id], s = SHEETS[id] || { file: 'c_village', w: 1, h: 1, a: {} }, r = size ? [0, 0, size[0], size[1], -size[0] / 2, 0] : (s.a.idle_r || s.a.idle_d)[1]; SHEETS[id] = { ...s, a: { ...s.a } }; for (const n in A) SHEETS[id].a[`${n}_r`] ??= [A[n][0], ...Array(A[n][1]).fill(r)]; }
 // 魔王、鎮上的人（廚師、礦工、官員、祭司）
-// 主角（story-hero.js）；女法師 A 是最早畫的那張
-for (const id of ['warrior', 'warrior2', 'knight', 'knight2', 'mage2', 'monk', 'monk2', 'ranger', 'ranger2', 'rogue', 'rogue2']) DEFS[id] = () => import('./story-hero.js').then(m => m.make(id));
+// 主角：每一位照自己的立繪畫，各有一個檔（女法師 A 是最早畫的那張）
 for (const id of ['warrior', 'warrior2', 'knight', 'knight2', 'mage2', 'monk', 'monk2', 'ranger', 'ranger2', 'rogue', 'rogue2']) DEFS[id] = () => import(`./story-${id}.js`);
 DEFS.boss = () => import('./story-boss.js'); for (const id of ['cook', 'miner', 'officer', 'priest']) DEFS[id] = () => import('./story-town.js').then(m => m.make(id));
 const cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -45,6 +44,8 @@ export function loadFigure(id) {
   });
   cache.set(id, p); return p;
 }
+// 不在名單上、現在也沒有人在用的：把畫好的圖放掉
+export const trimStory = keep => { const k = new Set(keep.map(x => FIGS[x])); for (const [id, p] of [...cache]) if (!k.has(id)) p.then(f => { if (f.used > 0 || cache.get(id) !== p) return; cache.delete(id); f.tex.dispose(); }); };
 export const preloadStory = list => Promise.all([...new Set(list.map(x => FIGS[x]).filter(Boolean))].map(loadFigure));
 
 // ---------- 骨架：把每個零件切成小格，算好每個頂點跟哪幾根骨頭 ----------
@@ -113,8 +114,8 @@ export const storyActor = Actor => class StoryActor extends Actor {
     this.mat = this.mesh.material = boardMat(u); this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: this.mat.map, alphaTest: .5, side: THREE.DoubleSide });
     this.mesh.onBeforeRender = () => {}; this.color = opt.color; this.ready = loadFigure(this.story).then(f => { if (!this.dead) this.setup(f); });
   }
-  setup({ def, tex, rig }) {
-    this.def = def; this.rig = rig; const K = this.K = def.K, [fx, fy] = def.FOOT; this.height = def.H * K; this.width = def.W * K; this.shadow.scale.set(cl(this.width * .8, .5, 2.4), 1, cl(this.width * .24, .26, .56)); this.shadow.position.z = -.05;
+  setup(f) {
+    const { def, tex, rig } = f; f.used = (f.used || 0) + 1; this.fig = f; this.def = def; this.rig = rig; const K = this.K = def.K, [fx, fy] = def.FOOT; this.height = def.H * K; this.width = def.W * K; this.shadow.scale.set(cl(this.width * .8, .5, 2.4), 1, cl(this.width * .24, .26, .56)); this.shadow.position.z = -.05;
     const [x0, y0, x1, y1] = def.VIEW, w = x1 - x0, h = y1 - y0, p = this.geo.attributes.position; this.vw = [x0, y0, w, h];
     p.setXYZ(0, (x0 - fx) * K, (fy - y1) * K, 0); p.setXYZ(1, (x1 - fx) * K, (fy - y1) * K, 0); p.setXYZ(2, (x0 - fx) * K, (fy - y0) * K, 0); p.setXYZ(3, (x1 - fx) * K, (fy - y0) * K, 0); this.quad = p.array.slice(); p.needsUpdate = true; this.geo.boundingSphere.set(new THREE.Vector3(0, .9, 0), 4);
     this.u.uPx.value.set(1 / w, 1 / h);
@@ -167,7 +168,7 @@ export const storyActor = Actor => class StoryActor extends Actor {
     const r = this.world.renderer, rt0 = r.getRenderTarget(), a0 = r.getClearAlpha(), ac = r.autoClear; if (host !== this.part) { if (host) scene2.remove(host); scene2.add(this.part); host = this.part; }
     r.setClearAlpha(0); r.autoClear = true; r.setRenderTarget(this.rt); r.render(scene2, cam2); r.setRenderTarget(rt0); r.setClearAlpha(a0); r.autoClear = ac;
   }
-  dispose() { super.dispose(); this.rt?.dispose(); this.pg?.dispose(); this.pm?.dispose(); this.mesh.customDepthMaterial?.dispose(); if (host === this.part) { scene2.remove(host); host = null; } }
+  dispose() { if (this.fig) { this.fig.used--; this.fig = null; } super.dispose(); this.rt?.dispose(); this.pg?.dispose(); this.pm?.dispose(); this.mesh.customDepthMaterial?.dispose(); if (host === this.part) { scene2.remove(host); host = null; } }
 };
 
 // 道具（story-props.js）、對話框大頭（story-props-face.js）共用
