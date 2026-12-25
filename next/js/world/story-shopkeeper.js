@@ -18,4 +18,4 @@ export const { BONES, SKIN, SPRING } = rig({
 });
 const sk = cloth(720, 1240, 540); export const WARP = { skirt: sk, apron: sk };
 const cl = (v, a) => Math.max(-a, Math.min(a, v)), after = (p, f, anim) => { const b = (p['hip.r'] || 0) + (p['torso.r'] || 0), dn = /down|fall|prone/.test(anim); if (dn) return; p['haL.r'] = cl(-(b + (p['shL.r'] || 0) + (p['elL.r'] || 0)), .6); p['hand.r'] = cl(-(b + (p['shR.r'] || 0) + (p['elR.r'] || 0)) * .8, .5); };
-export const pose = poser({ legL, legR, armL, armR, carry: 1, level: 0, armLk: .22, armRk: .4, downK: .5, wristL: 0, sit: 320, squash: .26, spread: .3, stride: .8, after }), show = shower({ dress: 1, L: ['bootL'], W: ['bootW'] }); export { BLEND };
+export const pose = poser({ legL, legR, armL, armR, carry: 1, level: 0, armLk: .07, armRk: .4, downK: 1, wristL: 0, sit: 320, squash: .26, spread: .3, stride: .8, after }), show = shower({ dress: 1, L: ['bootL'], W: ['bootW'] }); export { BLEND };
