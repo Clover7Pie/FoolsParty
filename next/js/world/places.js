@@ -30,6 +30,7 @@ import * as CAPITAL from './place-capital.js';
 import * as PORT from './place-port.js';
 import * as RUINS from './place-ruins.js';
 import * as NEST from './place-nest.js';
+import * as CASTLE from './place-castle.js';
 
 // 每個地點自己的一塊地（themes.js 的 place 指名用哪一個；沒寫的用新手村的地形）。一個地點的檔案可以給：
 //   SPOTS        19 格的 [x, z, 高度]（必要）
@@ -37,9 +38,10 @@ import * as NEST from './place-nest.js';
 //   paint(G)     畫地面大圖（沒有就用 place-land.js 的 paintGround）
 //   marks        { 舞台: { pos:[x,y,z], cam:{…只寫不一樣的}, mood, spot, roof } }，商店會自動加上去
 //   bounds、boardCam、titlePath   鏡頭
+//   bare         true：沒有格子（魔王城），不畫石板、圖示、起點的旗子
 //   front(F, K, T)  走棋盤時靠鏡頭那側的前景；frame(F, i, T)  事件舞台左右兩邊的前景（i：0 左 1 右）；view(F)  貼在鏡頭四周的前景（只在走棋盤時）
 //   butterflies  蝴蝶的位置；FOLK  走棋盤時在旁邊走來走去的人（格式看 place-front.js）
-const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET, capital: CAPITAL, port: PORT, ruins: RUINS, nest: NEST };
+const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET, capital: CAPITAL, port: PORT, ruins: RUINS, nest: NEST, castle: CASTLE };
 
 const TYPES = ['start', 'event', 'lucky', 'shop', 'goal'];
 const slabAtlas = () => { const p = new Px(256, 64); TYPES.forEach((t, i) => p.blit(C.slabPx(t), i * 48 + 2, 10)); return p.bleed(); };
@@ -53,10 +55,10 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
   for (const c of ['cloth1', 'cloth2', 'cloth3', 'white', 'navy', 'red']) K.defs[c + 'W'] = waveDef(c);
   // ---------- 格子：石板、立體圖示 ----------
   const sq = path.map((_, i) => { const s = PL.SPOTS[Math.min(PL.SPOTS.length - 1, i)]; return { x: s[0], y: s[2] + .1, z: s[1] }; });
-  path.forEach((q, i) => { const s = sq[i], u = TYPES.indexOf(typeOf(q)), r = .6875; K.cyl('slate', s.x, s.y - .16, s.z, .78, .745, .155, { seg: 8, ry: Math.PI / 8, tint: 1.05 }); K.quad('slab', [s.x - r, s.y, s.z + r], [s.x + r, s.y, s.z + r], [s.x + r, s.y, s.z - r], [s.x - r, s.y, s.z - r], { uv: [(u * 48 + 2) / 256, 10 / 64, (u * 48 + 46) / 256, 10 / 64, (u * 48 + 46) / 256, 54 / 64, (u * 48 + 2) / 256, 54 / 64] }); });
+  if (!PL.bare) path.forEach((q, i) => { const s = sq[i], u = TYPES.indexOf(typeOf(q)), r = .6875; K.cyl('slate', s.x, s.y - .16, s.z, .78, .745, .155, { seg: 8, ry: Math.PI / 8, tint: 1.05 }); K.quad('slab', [s.x - r, s.y, s.z + r], [s.x + r, s.y, s.z + r], [s.x + r, s.y, s.z - r], [s.x - r, s.y, s.z - r], { uv: [(u * 48 + 2) / 256, 10 / 64, (u * 48 + 46) / 256, 10 / 64, (u * 48 + 46) / 256, 54 / 64, (u * 48 + 2) / 256, 54 / 64] }); });
   const land = PL.land(K, world, T, { path, title });
   const gkey = `ground:${T.key}:${path.length ? 1 : 0}`; K.defs.ground[3].tex = texOf(gkey, () => (PL.paint || paintGround)(land.G), { repeat: false, aniso: 8 }); 
-  if (path.length) startFlag(K, sq[0]);
+  if (path.length && !PL.bare) startFlag(K, sq[0]);
   K.build(group); const sky = backdrop(K, group, T);
   for (const m of T.motes || []) group.add(motes(K, world, m)); const sh = shafts(K, K.shafts.length ? K.shafts : [[0, -50, 0, 1, 1]]); group.add(sh);
   if (!T.noButterfly) group.add(flutter(K, PL.butterflies || [[-13, .9, 4.4], [-3.4, 1, 4.6], [2.4, 1, 5.2], [11, 2.2, 3], [18, 2.2, 2.6], [28, 2.2, 2.5], [-19, 1, 3.4]])); if (!T.noBirds) group.add(birds(K));
@@ -64,7 +66,7 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
   const shopG = new THREE.Group(), KS = new Kit(world); Object.assign(KS.defs, K.defs); KS.uT = K.uT; KS.uLamp = K.uLamp; const shop = shopSet(KS, T); KS.build(shopG); const shS = shafts(KS, KS.shafts); shS.userData.a.value = .3; shopG.add(shS); shopG.visible = false;
   // 圖示
   const icons = new THREE.Group(), geoI = new THREE.PlaneGeometry(1.16, 1.24), matI = {}, own = [geoI]; const iconMat = (k, tex) => (matI[k] ||= (() => { const m = new THREE.MeshBasicMaterial({ map: tex || texOf(`icon:${k}`, () => C.iconPx(k), { repeat: false }), alphaTest: .5 }); m.color.setScalar(1.12); own.push(m); return m; })());
-  const iconOf = path.map((q, i) => { const t = typeOf(q); if (t === 'start' || t === 'goal') return null; const m = new THREE.Mesh(geoI, iconMat(t)); m.position.set(sq[i].x, sq[i].y + .86, sq[i].z - .56); m.userData = { i, y: sq[i].y + .86, ph: i * .9, t }; icons.add(m); return m; });
+  const iconOf = path.map((q, i) => { const t = typeOf(q); if (t === 'start' || t === 'goal' || PL.bare) return null; const m = new THREE.Mesh(geoI, iconMat(t)); m.position.set(sq[i].x, sq[i].y + .86, sq[i].z - .56); m.userData = { i, y: sq[i].y + .86, ph: i * .9, t }; icons.add(m); return m; });
   // 前景：走棋盤和事件舞台各一組，只畫用得到的那組
   const bf = title ? null : boardFront(world, K, T, { L1, PL }), sf = title ? null : stageFrame(world, K, T, PL), fk = !title && (T.key === 'village' || PL.FOLK) ? folk(world, group, PL.FOLK) : null; if (bf) { group.add(bf.g, sf.g); sf.g.visible = false; }
   group.add(icons); const root = new THREE.Group(); root.add(group, shopG); world.scene.add(root);

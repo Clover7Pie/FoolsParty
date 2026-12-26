@@ -34,17 +34,3 @@ const NGS = {
   async hole(S, h, bad) { h.a.play('shock'); S.bubble(h.a, 'ex', .4); await S.wait(.2); puddle(S, h.a.root.position.x, h.a.root.position.z, .55, .24, ['#08060c', '#0c0a14', '#120e1c', '#120e1c']); h.a.noShadow = true; await S.tween(.3, k => { h.a.hop = -1.1 * k; }, ease.in); hurt(S, h); if (!bad) { await S.wait(.3); await S.arc(h.a, h.a.root.position.x + .7, h.a.root.position.z + .2, { h: .9, d: .35 }); sit(S, h); } else S.loop((dt, t) => { h.a.hop = -1 + Math.sin(t * 5) * .06; }); },
   async bite(S, h, bad) { const c = S.pr[0]; h.a.play('kneel'); await S.wait(.15); if (bad && c) { hurt(S, h); S.stop(.1); S.shake(.2); h.a.play('panic'); S.loop((dt, t) => { const x = h.home.x + Math.sin(t * 2.4) * .9; h.a.face(Math.cos(t * 2.4) > 0 ? 'right' : 'left'); h.a.root.position.x = x; h.a.hop = Math.abs(Math.sin(t * 9)) * .14; c.root.position.set(x - (Math.cos(t * 2.4) > 0 ? .5 : -.5), h.a.hop + .3, h.a.root.position.z - .02); }); } else { S.bubble(h.a, 'anger', 1); sit(S, h, false); S.fx.hit(at(h.a, .6, .3), .8, '#ff8060'); } },
 };
-
-// 魔王戰：全隊一起上
-export const boss = {
-  mark: 'battle',
-  async setup(S) { const b = S.foe = S.mon('boss', 3.1, -.1); b.home = { x: 3.1, z: -.1 }; b.root.scale.setScalar(1.55); b.opacity = .02; S.fx.circle({ x: 3.1, y: 0, z: 0 }, 4.4, '#ff3a60', { loop: true, spin: .3 }); S.every(.1, .2, () => S.fx.burst(at(b), 'up', 2, { col: ['#ff3a60', '#8a40ff'], spread: 1.8 })); enterHeroes(S, { pose: 'guard' }); S.shake(.2); await S.tween(.7, k => { b.opacity = .02 + .98 * k; b.hop = .9 * (1 - k) + .12; }); b.opacity = 1; S.loop((dt, t) => { if (!S.phase) b.hop = .12 + Math.sin(t * 2) * .06; }); b.play('cheer', { loop: false }); S.fx.ring(at(b), 5, '#ff3a60'); },
-  async roll(S) { S.phase = 1; S.cam({ zoom: .93 }, 2); S.foe.play('cast', { loop: true, speed: .7 }); S.orb = S.fx.glow(at(S.foe, 3), 2.6, '#ff3a60', { loop: true, dur: 2, a: 1 }); live(S).forEach(h => { h.a.face('right').play('guard'); h.au = S.fx.circle(at(h.a), 1.5, jobCol(h)[0], { loop: true }); h.sw = S.every(.1, .2, () => S.fx.burst(at(h.a), 'up', 1, { col: jobCol(h)[0] })); }); },
-  async result(S, ev) {
-    S.phase = 2; const b = S.foe, hs = live(S), g = ev.groupTier; S.orb?.stop(); hs.forEach(h => { h.au?.stop(); h.sw?.(); }); b.play('attack', { hold: true }); S.sfx('burst'); S.shake(.2); await S.wait(.2);
-    if (good(g)) { S.cam({ zoom: .84, x: .4 }, 6); let push = 0; const hit = (p, c) => { b.flash(); b.play('hurt'); S.fx.hit(mid(b), p >= 1 ? 2.6 : 1, c); if (p >= 1) { S.shake(.24); S.stop(.07); push += .12; b.root.position.x = 3.1 + push; } }; await seq(S, hs, .34, (h, i) => strike(S, h, b, hit, { power: i === hs.length - 1 && g === BIG ? 2 : 1 })); if (g === BIG) { S.flash('#ffffff', .5); S.slow(.25, 350); S.fx.ring(mid(b), 6, '#ffe08a', { ground: false }); await S.arc(b, 5.2, -.3, { h: 1.2, d: .5, spin: -1, anim: 'fly' }); b.play('sit'); S.dizzy(b); S.shake(.4); } else b.play('kneel'); hs.forEach((h, i) => cheer(S, h, { big: g === BIG, d: i * .06 })); }
-    else { S.fx.burst(at(b, 1.4), 'spark', 24, { col: ['#ff3a60', '#ffa0b0'], vx: -7, size: 2 }); S.flash('#ff3a60', .4); S.shake(.4); await seq(S, hs, .08, async (h, i) => { await launch(S, h, h.home.x - .9 - i * .1, h.home.z, { hgt: 2, d: .7, spin: -2 }); h.dz = S.dizzy(h.a); if (g === BAD) h.a.sy = .55; }); b.play('cheer'); S.every(.6, 1, () => { S.fx.burst(at(b, 2.6), 'note', 1); }); }
-    S.cam({}, 2);
-  },
-};
-void OK; void NG;

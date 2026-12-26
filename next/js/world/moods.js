@@ -117,6 +117,8 @@ export const MOODS = {
   nest_field: { sun: '#ffc888', sunI: 2.6, sunDir: [-.3, .7, .65], sky: '#7478cc', ground: '#b07c48', skyI: 1.15, hazeC: '#584a78', hazeSun: '#c08a78', haze: .02, hazeNear: 20, skyTop: '#2c4a9c', skyMid: '#8c74bc', skyLow: '#f49a90', lamp: 2, bloom: .6, gain: [1.03, 1, .97] },
   // 機關大廳
   nest_barn: { sun: '#ffd2a4', sunI: 3.0, sunDir: [-.35, .8, .52], sky: '#7c80d4', ground: '#6a7850', skyI: 1.2, hazeC: '#5c5490', hazeSun: '#c89090', haze: .024, hazeNear: 20, skyTop: '#2c4088', skyMid: '#94709c', skyLow: '#f0a884', lamp: 2.3, bloom: .74 },
+  // ---------- 魔王城：大殿 ----------
+  castle_battle: { alone: true, sun: '#ffc4b4', sunI: 3.0, sunDir: [-.45, .72, .62], sky: '#8a78dc', ground: '#6a3a66', skyI: 1.35, hazeC: '#3a2660', hazeSun: '#b05a80', haze: .018, hazeNear: 21, hazeFall: .12, skyTop: '#140c28', skyMid: '#4a2458', skyLow: '#c04a60', skySun: '#ff8a7a', exp: 1.12, sat: 1.12, vig: .9, bloom: .74, lift: [.012, .006, .040], gain: [1.04, .99, 1.02], lamp: 2.4, dap: 0, dapLo: 1 },
   // 幼龍的洞口：太陽正要下去，影子很長
   nest_battle: { sun: '#ffb878', sunI: 4.4, sunDir: [-.76, .42, .5], sky: '#8890ec', ground: '#90607a', hazeC: '#a088b8', hazeSun: '#ffa880', skyTop: '#34509c', skyMid: '#c484a8', skyLow: '#ffb07c', lamp: 2.0, bloom: .66 },
   // ---------- 港口小鎮完 ----------
