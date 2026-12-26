@@ -28,6 +28,7 @@ import * as VOLCANO from './place-volcano.js';
 import * as MARKET from './place-market.js';
 import * as CAPITAL from './place-capital.js';
 import * as PORT from './place-port.js';
+import * as RUINS from './place-ruins.js';
 
 // 每個地點自己的一塊地（themes.js 的 place 指名用哪一個；沒寫的用新手村的地形）。一個地點的檔案可以給：
 //   SPOTS        19 格的 [x, z, 高度]（必要）
@@ -37,7 +38,7 @@ import * as PORT from './place-port.js';
 //   bounds、boardCam、titlePath   鏡頭
 //   front(F, K, T)  走棋盤時靠鏡頭那側的前景；frame(F, i, T)  事件舞台左右兩邊的前景（i：0 左 1 右）；view(F)  貼在鏡頭四周的前景（只在走棋盤時）
 //   butterflies  蝴蝶的位置；FOLK  走棋盤時在旁邊走來走去的人（格式看 place-front.js）
-const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET, capital: CAPITAL, port: PORT };
+const VILLAGE = { SPOTS, land: town, L1 }, PLACES = { forest: FOREST, volcano: VOLCANO, market: MARKET, capital: CAPITAL, port: PORT, ruins: RUINS };
 
 const TYPES = ['start', 'event', 'lucky', 'shop', 'goal'];
 const slabAtlas = () => { const p = new Px(256, 64); TYPES.forEach((t, i) => p.blit(C.slabPx(t), i * 48 + 2, 10)); return p.bleed(); };
@@ -76,7 +77,7 @@ export function buildPlace(world, { locId = 'village', path = [], seed = 1, titl
   const place = {
     stageOf: PL.stageOf || {},
     occupied: new Set(), // 有人站著的格子：立體圖示先收起來，不會從小人背後露出一半（棋盤每格更新）
-    group: root, squares: sq, bounds: PL.bounds || { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: PL.boardCam || { dist: 31, pitch: .47, yaw: 0, fov: 26, foc: 4.6, fof: 7, fr: 13, dof: 1.15 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
+    group: root, shopGroup: shopG, squares: sq, bounds: PL.bounds || { x0: -17.5, x1: 21, z0: -2.5, z1: 3.2 }, boardCam: PL.boardCam || { dist: 31, pitch: .47, yaw: 0, fov: 26, foc: 4.6, fof: 7, fr: 13, dof: 1.15 }, marks, goods: shop.goods, heightAt: land.h, theme: T, kit: K,
     paintSquares(ear, evOf) {
       const key = `${ear}|${!!world.iconTexture}`; if (key === earKey) return; earKey = key;
       path.forEach((q, i) => { const m = iconOf[i]; if (!m || q.type !== 'event') return; let mat = iconMat(m.userData.t); if (ear) { const ev = evOf?.(q), t = world.iconTexture?.(ev?.id || q.ev, ev); if (t) mat = iconMat(`ev:${q.ev}:${m.userData.t}`, badge(t, m.userData.t)); else mat = q.lucky ? mat : iconMat('mark'); } m.material = mat; m.scale.setScalar(ear ? 1.12 : 1); });

@@ -186,6 +186,17 @@ export class World {
   }
   // 黑幕開著的時候要做比較久的事（蓋地圖、載圖），先說一聲最多多久；超過還是黑的就自己淡入，不會卡在黑畫面
   fadeHold(ms) { this.fadeAt = performance.now() + ms; }
+  // 還沒顯示的東西（商店）先一件一件送進顯示卡：貼圖、著色器、模型都在這裡做完，鏡頭切過去時才不會黑著等。每一步只畫一個點，中間讓出時間給畫面
+  async prepare(root, alive = () => true) {
+    const R = this.renderer, nap = ms => new Promise(r => setTimeout(r, ms)), tex = new Set(), list = [], cam = this.camera.clone(), L = 30; cam.layers.set(L); cam.layers.enable(L);
+    root.traverse(o => { if (!o.isMesh && !o.isPoints) return; list.push(o); for (const m of [].concat(o.material)) { for (const k of ['map', 'emissiveMap']) if (m[k]) tex.add(m[k]); for (const k in m.uniforms || {}) if (m.uniforms[k]?.value?.isTexture) tex.add(m.uniforms[k].value); } });
+    for (const t of tex) { await nap(30); if (!alive()) return; R.initTexture(t); }
+    for (const o of list) {
+      await nap(40); if (!alive() || !o.parent) return; const lights = [], ups = [], rt = this.post.rt, auto = R.shadowMap.autoUpdate, info = R.info.autoReset, cull = o.frustumCulled, seen = o.visible;
+      this.scene.traverse(q => { if (q.isLight) { q.layers.enable(L); lights.push(q); } }); for (let q = o.parent; q; q = q.parent) { ups.push([q, q.visible]); q.visible = true; } o.visible = true; o.layers.enable(L); o.frustumCulled = false; R.shadowMap.autoUpdate = false;
+      try { R.setRenderTarget(rt); rt.scissorTest = true; rt.scissor.set(0, 0, 1, 1); R.setRenderTarget(rt); R.render(this.scene, cam); } finally { rt.scissorTest = false; rt.scissor.set(0, 0, rt.width, rt.height); R.setRenderTarget(null); R.shadowMap.autoUpdate = auto; R.info.autoReset = info; o.layers.disable(L); o.frustumCulled = cull; o.visible = seen; ups.forEach(([q, v]) => { q.visible = v; }); lights.forEach(q => q.layers.disable(L)); }
+    }
+  }
   // 3D 位置 → 介面邏輯像素（#app 左上角為原點）
   project(v) { const p = this.tmp.copy(v).project(this.camera), s = this.scale; return { x: (p.x + 1) / 2 * this.w / s, y: (1 - p.y) / 2 * this.h / s, behind: p.z > 1 }; }
   // 螢幕座標（clientX/Y）→ 打到哪個物件／地面

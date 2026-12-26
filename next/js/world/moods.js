@@ -97,6 +97,18 @@ export const MOODS = {
   port_barn: { sun: '#b4c8ec', sunI: 1.9, sunDir: [-.42, .8, .42], sky: '#6c84c4', ground: '#3c4866', skyI: 1.15, hazeC: '#4a6488', hazeSun: '#7c94b0', haze: .03, hazeNear: 17, hazeMax: .86, skyTop: '#1c2c50', skyMid: '#3c5480', skyLow: '#7c94ac', skySun: '#a8bccc', lamp: 2.0, bloom: .7, sat: 1.02, vig: .8, dap: 0, lift: [.004, .008, .030], gain: [.97, 1, 1.05] },
   // 海盜船：太陽快下山，黑帆前面一片橘紅
   port_battle: { sun: '#ffb47c', sunI: 3.4, sunDir: [-.66, .52, .54], sky: '#8c88dc', ground: '#6c4464', skyI: 1.25, hazeC: '#a07ca8', hazeSun: '#ffb484', haze: .018, hazeNear: 20, skyTop: '#3c4c9c', skyMid: '#c07ca0', skyLow: '#ffb87c', skySun: '#ffd08c', lamp: 2.0, bloom: .64, lift: [.012, .008, .034], gain: [1.05, .99, .96] },
+  // ---------- 古代遺跡 ----------
+  // 上層石台和石頭臉的水池：月亮剛升起來，天邊還有一點粉紅
+  ruins_plaza: { sunI: 3.8, bloom: .66 },
+  ruins_well: { sun: '#f0ecff', sunI: 3.7, sky: '#7cb0f0', ground: '#4a7088', skyI: 1.3, hazeC: '#6c86c4', hazeSun: '#c8a4d0', gain: [.99, 1.01, 1.04] },
+  // 寶物間：壁龕裡的金光
+  ruins_stall: { sun: '#ffd8b0', sunI: 3.1, sky: '#8480dc', ground: '#8a5c50', skyI: 1.2, hazeC: '#5c5498', hazeSun: '#c08aa0', lamp: 2.4, bloom: .76, gain: [1.04, 1, .97] },
+  // 石碑圓環：紫色的光，陰陰的
+  ruins_field: { sun: '#c0b4ff', sunI: 3.0, sky: '#7a70e0', ground: '#4c3c74', skyI: 1.25, hazeC: '#4c4494', hazeSun: '#8c64b4', haze: .034, hazeNear: 18, skyTop: '#1a1a50', skyMid: '#54448c', skyLow: '#b07cb0', lamp: 2.4, bloom: .8 },
+  // 機關大廳：屋裡，冷光和地板下面的綠光
+  ruins_barn: { sun: '#bcd4ff', sunI: 3.1, sunDir: [.3, .8, .56], sky: '#6c88d8', ground: '#3c7050', skyI: 1.2, hazeC: '#343a74', hazeSun: '#54649c', haze: .034, hazeNear: 19, skyTop: '#12143c', skyMid: '#2c3068', skyLow: '#5c5c94', lamp: 2.4, bloom: .8, gain: [.98, 1.01, 1.03] },
+  // 競技場：大月亮，紫色的火盆
+  ruins_battle: { sun: '#d4dcff', sunI: 3.7, sunDir: [.5, .7, .5], sky: '#7a80e4', ground: '#54447c', skyI: 1.2, hazeC: '#4a4890', hazeSun: '#a87cc0', haze: .026, hazeNear: 20, skyTop: '#161a4c', skyMid: '#4c4490', skyLow: '#c48cb8', lamp: 2.2, bloom: .76, sat: 1.12, lift: [.008, .008, .040] },
   // ---------- 港口小鎮完 ----------
   // 商店：室內，靠吊燈的暖光
   shop: { alone: true, sun: '#ffc890', sunI: 2.5, sunDir: [-.4, .62, .78], sky: '#b8a4bc', ground: '#5a3e4c', skyI: 1.0, haze: .0, hazeC: '#2a1a1a', hazeSun: '#2a1a1a', skyTop: '#140c10', skyMid: '#140c10', skyLow: '#140c10', skySun: '#000000', exp: 1, sat: 1.12, vig: 1, bloom: .5, lift: [.006, .004, .018], gain: [1.03, 1, .97], lamp: 1.7 },
