@@ -131,7 +131,7 @@ export class Theatre {
     if (this.S) { this.oldS?.dispose(); this.oldS = this.S; this.S = null; }
     if (!c.black && !this.oldS) { if (c.fading) W.fadeTo(0, 90); this.leaving = Promise.resolve(); return; } // 還沒真的上台：棋盤根本沒動過，黑幕收掉就好
     // 暗場後再收：中間如果又開了新的事件，就只收舊的舞台
-    this.leaving = W.fadeTo(1, 160).then(() => { if (this.cur || this.dead) return; this.clearStage(); this.board.setActive(true); this.board.jump = true; W.fadeTo(0, 260); });
+    this.going = true; /* 棋盤還沒回來 */ this.leaving = W.fadeTo(1, 160).then(() => { this.going = false; if (this.cur || this.dead) return; this.clearStage(); this.board.setActive(true); this.board.jump = true; W.fadeTo(0, 260); });
   }
   dispose() { this.dead = true; const had = !!this.cur; this.drop(); this.offs.forEach(f => f()); if (had) { this.board.setActive(true); this.world.fadeTo(0, 10); } }
 }

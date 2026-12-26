@@ -103,7 +103,7 @@ export class GameView {
   now() { return this.s.now(); }
   gateMine(g) { return !!(g.gate && this.me && !this.me.isAI && !g.gate.ok[this.s.myPid]); }
   busyEvents(g) { return g.turnMode !== 'simul' && (g.events.length || g.queue.length); }
-  myTurn(g) { return g.phase === 'pick' && g.pick?.order[g.pick.idx] === this.s.myPid && !this.busyEvents(g) && !this.trayUp; }
+  myTurn(g) { return g.phase === 'pick' && g.pick?.order[g.pick.idx] === this.s.myPid && !this.busyEvents(g) && !this.trayUp && !this.theatre.going; } // 舞台還沒收、棋盤還沒回來之前，先不要請人選格子
   introOpen(g) { return g.phase === 'stopIntro' && (this.introOk !== g.stopNo || this.flow.holds); }
 
   // ---------------- 每一格畫面 ----------------
@@ -117,6 +117,7 @@ export class GameView {
     const ju = !!(this.jWant || now < this.holdJ || this.jtray.animating); if (ju !== !!this.jUp) dirty = true;
     if (this.waitingShow && this.resPhase(this.waitingShow) !== this.resShown) dirty = true;
     if (this.adjHold && now >= this.adjHold.until) { this.adjHold = null; dirty = true; }
+    if (this.wasGoing !== !!this.theatre.going) { this.wasGoing = !!this.theatre.going; dirty = true; }
     this.pace.tick(now); this.feel.tick(now);
     if (dirty) this.update();
     if (this.trayUp) this.placeNames(this.tray, 't', g); if (this.jUp) this.placeNames(this.jtray, 'j', g);
