@@ -109,6 +109,16 @@ export const MOODS = {
   ruins_barn: { sun: '#bcd4ff', sunI: 3.1, sunDir: [.3, .8, .56], sky: '#6c88d8', ground: '#3c7050', skyI: 1.2, hazeC: '#343a74', hazeSun: '#54649c', haze: .034, hazeNear: 19, skyTop: '#12143c', skyMid: '#2c3068', skyLow: '#5c5c94', lamp: 2.4, bloom: .8, gain: [.98, 1.01, 1.03] },
   // 競技場：大月亮，紫色的火盆
   ruins_battle: { sun: '#d4dcff', sunI: 3.7, sunDir: [.5, .7, .5], sky: '#7a80e4', ground: '#54447c', skyI: 1.2, hazeC: '#4a4890', hazeSun: '#a87cc0', haze: .026, hazeNear: 20, skyTop: '#161a4c', skyMid: '#4c4490', skyLow: '#c48cb8', lamp: 2.2, bloom: .76, sat: 1.12, lift: [.008, .008, .040] },
+  // ---------- 龍之巢 ----------
+  nest_plaza: { sunI: 4.6 },
+  nest_well: { sun: '#ffe0b0', sunI: 4.3, sky: '#8cc4f4', skyI: 1.25 },
+  nest_stall: { sun: '#ffd090', sunI: 4.4, ground: '#a87c58', lamp: 1.9, bloom: .64 },
+  // 寶庫洞穴：外面的光照不太進來，金山自己發亮
+  nest_field: { sun: '#ffc888', sunI: 2.6, sunDir: [-.3, .7, .65], sky: '#7478cc', ground: '#b07c48', skyI: 1.15, hazeC: '#584a78', hazeSun: '#c08a78', haze: .02, hazeNear: 20, skyTop: '#2c4a9c', skyMid: '#8c74bc', skyLow: '#f49a90', lamp: 2, bloom: .6, gain: [1.03, 1, .97] },
+  // 機關大廳
+  nest_barn: { sun: '#ffd2a4', sunI: 3.0, sunDir: [-.35, .8, .52], sky: '#7c80d4', ground: '#6a7850', skyI: 1.2, hazeC: '#5c5490', hazeSun: '#c89090', haze: .024, hazeNear: 20, skyTop: '#2c4088', skyMid: '#94709c', skyLow: '#f0a884', lamp: 2.3, bloom: .74 },
+  // 幼龍的洞口：太陽正要下去，影子很長
+  nest_battle: { sun: '#ffb878', sunI: 4.4, sunDir: [-.76, .42, .5], sky: '#8890ec', ground: '#90607a', hazeC: '#a088b8', hazeSun: '#ffa880', skyTop: '#34509c', skyMid: '#c484a8', skyLow: '#ffb07c', lamp: 2.0, bloom: .66 },
   // ---------- 港口小鎮完 ----------
   // 商店：室內，靠吊燈的暖光
   shop: { alone: true, sun: '#ffc890', sunI: 2.5, sunDir: [-.4, .62, .78], sky: '#b8a4bc', ground: '#5a3e4c', skyI: 1.0, haze: .0, hazeC: '#2a1a1a', hazeSun: '#2a1a1a', skyTop: '#140c10', skyMid: '#140c10', skyLow: '#140c10', skySun: '#000000', exp: 1, sat: 1.12, vig: 1, bloom: .5, lift: [.006, .004, .018], gain: [1.03, 1, .97], lamp: 1.7 },

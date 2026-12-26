@@ -21,7 +21,7 @@ defMat('frieze', () => new Px(96, 32, true).each((x, y) => { const D = RU[1], L 
 
 // ---------- 路線和地形 ----------
 const R = [[-20.8, 1.5], [-18.5, 2.2], [-16.2, 2.3], [-13.95, 1.4], [-11.0, .8], [-8.8, 1.45], [-6.5, 1.75], [-4.25, 1.2], [-1.85, .55], [.5, .15], [2.85, .5], [5.2, 1.15], [7.5, 1.65], [9.75, 1.25], [12.95, .55], [15.0, 1.2], [17.1, 1.0], [18.9, -.25], [19.2, -2.4]];
-const TA = 1.2, TB = 1, TC = 2.4, DY = .3, GATE = [19.2, -5.6], PIT = [-48.4, .5, 6.5, 2.6];
+const TA = 1.2, TB = 1, TC = 2.4, DY = .3, GATE = [19.2, -5.6]; export const PIT = [-48.4, .5, 6.5, 2.6];
 const lin = (a, b, x) => Math.max(0, Math.min(1, (x - a) / (b - a)));
 const base = x => (x < -20 ? TA * lin(-27.6, -25.2, x) : x < 0 ? TA * (1 - lin(-13.05, -11.9, x)) : x < 11.8 ? TB + (TC - TB) * lin(10.6, 11.9, x) : TB + (TC - TB) * (1 - lin(24.4, 27.4, x)));
 const chX = z => .5 + .16 * z, chD = (x, z) => Math.abs(x - chX(z)) - 3.15 - Math.max(0, -z - 3) * .06 + (noise(x * 10 + 500, z * 10 + 500, 15, 0, 9) - .5) * .8; // 裂谷
@@ -57,16 +57,16 @@ export const FOLK = [
 
 // ---------- 小零件 ----------
 const E = [], FI = k => FLORA.indexOf(k), put = (k, x, z, s = 1, o = {}) => E.push([x, (o.y ?? H(x, z)) - .05 * s, z, s, FI(k), o.t ?? 1, o.w ?? (['vine', 'drape'].includes(k) ? -1 : ['caps', 'bigcap', 'moss', 'shelf', 'stag'].includes(k) ? 0 : .7)]);
-const TI = [1.03, 1, 1.03], CY = [.5, 1.9, 2.1];
+export const TI = [1.03, 1, 1.03], CY = [.5, 1.9, 2.1];
 // 石柱：直的溝、柱頭；broken 就從中間斷掉
-function pillar(K, x, z, { y = H(x, z), h = 3.4, r = .42, broken = false, tint = TI, lean = 0 } = {}) {
+export function pillar(K, x, z, { y = H(x, z), h = 3.4, r = .42, broken = false, tint = TI, lean = 0 } = {}) {
   K.push(x, y, z); B.foot(K, r * 3, r * 3, 0, 0); K.box('ruin', 0, -.4, 0, r * 3, .62, r * 3, { ao: .2, tint }); K.cyl('ruinS', 0, .22, 0, r * 1.32, r * 1.18, .2, { seg: 12, tint });
   const S = 12, n = broken && h < 1.8 ? 1 : 3; for (let j = 0; j < n; j++) K.cyl('ruinS', lean * j * .06, .42 + (h - .42) * j / n, 0, r * (1 - j * .05), r * (1 - (j + 1) * .05), (h - .42) / n - .025, { seg: S, tint: tint.map(v => v * (.92 + hash(j, x * 9 | 0) * .14)), ao: j ? .08 : .2, ry: j * .2 });
   if (broken) { K.cyl('ruinS', 0, h - .02, 0, r * .86, r * .8, r * .3, { seg: 7, tint, cap: 'ruin' }); K.box('ruinS', -r * .3, h + r * .2, -.05, r * .8, r * .55, r * .9, { tint, rz: .22, ry: .4 }); } else { K.cyl('ruinS', 0, h - .02, 0, r * .92, r * 1.4, .24, { seg: 12, tint: tint.map(v => v * 1.05) }); K.box('ruin', 0, h + .22, 0, r * 2.9, .24, r * 2.9, { tint: tint.map(v => v * 1.08) }); } K.pop();
 }
 const drum = (K, x, z, ry = 0, r = .42, l = .9, y = H(x, z)) => { K.push(x, y + r * .82, z, ry); K.cyl('ruinS', -l / 2, 0, 0, r, r * .97, l, { seg: 12, rz: -Math.PI / 2, tint: TI }); K.cyl('ruinS', -l / 2, 0, 0, r, r * .97, l, { seg: 12, rz: -Math.PI / 2, tint: TI }); K.pop(); };
 // 拱門：兩根方柱、一塊塊拼成的拱；cut：拱缺掉幾塊
-function arch(K, x, y, z, { w = 2.2, h = 2.2, d = .8, t = .62, top = .5, cut = 0, ry = 0, tint = TI, frieze = true, n = 9 } = {}) {
+export function arch(K, x, y, z, { w = 2.2, h = 2.2, d = .8, t = .62, top = .5, cut = 0, ry = 0, tint = TI, frieze = true, n = 9 } = {}) {
   K.push(x, y, z, ry); const R0 = w / 2; for (const s of [-1, 1]) { K.box('ruin', s * (R0 + t / 2), -.6, 0, t, h + .6, d, { tint, ao: .2 }); K.box('ruinS', s * (R0 + t / 2), h - .02, 0, t + .16, .18, d + .16, { tint: tint.map(v => v * 1.08) }); }
   for (let i = 0; i < n; i++) { if (cut && i >= n - cut) continue; const a = Math.PI * (i + .5) / n, c = Math.cos(a), s = Math.sin(a); K.box('ruinS', -c * R0, h + .16 + s * R0, 0, Math.PI * (R0 + t / 2) / n - .03, t, d + (i % 2 ? .06 : 0), { rz: Math.PI / 2 - a, bottom: true, tint: tint.map(v => v * (.9 + hash(i, x * 7 | 0) * .2)) }); }
   if (top && !cut) { K.box(frieze ? 'frieze' : 'ruin', 0, h + .2 + R0 + t, 0, w + t * 2 + .2, top, d + .1, { tint }); K.box('ruinS', 0, h + .2 + R0 + t + top, 0, w + t * 2 + .5, .16, d + .36, { tint: tint.map(v => v * 1.08) }); } K.pop();
@@ -190,7 +190,7 @@ const FL = []; // 火盆
 
 // 機關大廳：後牆和拱、天花板的橫樑、會掉下去的石板（acts/ruins.js 從 place.kit.tiles 拿去演）
 export const TILE = { nx: 10, nz: 4, w: 1.3, d: 1.3 };
-function hall(K) {
+export function hall(K) {
   const [px, pz, hw, hd] = PIT, y0 = -3.4, W = hw * 2, z1 = pz - hd - .1; const wall = (a, b, c, d, n) => K.quad('ruin', a, b, c, d, { n, cols: [[.35, .8, .5], [.35, .8, .5], .8, .8] });
   wall([px - hw, y0, pz - hd], [px + hw, y0, pz - hd], [px + hw, -.02, pz - hd], [px - hw, -.02, pz - hd], [0, 0, 1]); wall([px - hw, y0, pz + hd], [px - hw, y0, pz - hd], [px - hw, -.02, pz - hd], [px - hw, -.02, pz + hd], [1, 0, 0]); wall([px + hw, y0, pz - hd], [px + hw, y0, pz + hd], [px + hw, -.02, pz + hd], [px + hw, -.02, pz - hd], [-1, 0, 0]);
   pond(K, (x, z) => Math.max(Math.abs(x - px) - hw, Math.abs(z - pz) - hd), { x0: px - hw, x1: px + hw, z0: pz - hd, z1: pz + hd, y: -1.2, s: .65, deep: '#1c7a3c', mid: '#3fb04a', shal: '#94d85a', glow: .8, sheen: '#d8ff9a' }); for (const x of [-4.4, -1.4, 1.6, 4.6]) K.glow(px + x, -1.1, pz - 1.2, 2.6, '#7aff6a', .3);
