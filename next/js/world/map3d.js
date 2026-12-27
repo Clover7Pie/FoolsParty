@@ -103,7 +103,7 @@ const ringPx = () => { const p = new Px(64, 64); return p.each((x, y) => { const
 
 export class Map3D {
   constructor(world, host) {
-    this.w = world; this.g = new THREE.Group(); this.g.position.x = MX; this.g.visible = false; world.scene.add(this.g); this.own = []; this.on = false; this.heroes = []; this.sel = null; this.opts = []; this.tw = []; this.safe = { top: 92, bottom: 176 }; Object.assign(world.moods, MOOD);
+    this.w = world; this.g = new THREE.Group(); this.g.position.x = MX; this.g.visible = false; world.scene.add(this.g); this.own = []; this.on = false; this.heroes = []; this.sel = null; this.opts = []; this.tw = []; this.safe = { top: 92, bottom: 202 }; Object.assign(world.moods, MOOD);
     this.el = document.createElement('div'); this.el.className = 'mlay'; this.el.hidden = true; host.append(this.el);
     this.el.innerHTML = IDS.map(id => `<div class="mlb" data-id="${id}">${NAME(id)}</div>`).join(''); this.lbs = Object.fromEntries([...this.el.children].map(e => [e.dataset.id, e])); this.pins = {};
     this.el.addEventListener('click', e => { const b = e.target.closest('[data-pin]'); if (b) { e.stopPropagation(); this.onPick?.(b.dataset.pin); } });

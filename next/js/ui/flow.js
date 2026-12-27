@@ -8,7 +8,7 @@ import { Stage } from '../world/acts/stage.js';
 import { at } from '../world/acts/common.js';
 import { FX } from '../world/vfx.js';
 import { preloadSprites, heroSheet, storyHead } from '../world/actors.js';
-import { colorSolid } from '../data.js';
+import { colorSolid, FACTIONS } from '../data.js';
 import { P } from '../engine.js';
 import { jobVariant } from '../art.js';
 import { icon, clean } from './icons.js';
@@ -128,7 +128,7 @@ export class Flow {
     try {
       this.goal = 'map'; await limit(this.go(), 16000); if (this.dead || !this.map) return;
       const vt = g.lastVote, res = !boss && vt?.chosen === to ? vt.tally.filter(x => x.n).sort((a, b) => b.n - a.n).map(x => `${esc(clean(x.name))} ${x.n} 票`).join('、') + (vt.tie ? '，同票抽籤' : '') : '';
-      box.querySelector('.trip-cap').innerHTML = boss ? '<h2>天突然黑了</h2><p>魔王軍多到滿出來。這次不用投票，一陣怪風把大家捲去了魔王城。</p>' : `<h2>前往 ${esc(clean(g.stop.name))}</h2>${res ? `<p>投票結果：${res}</p>` : ''}`; box.classList.add('show');
+      box.querySelector('.trip-cap').innerHTML = boss ? '<h2>天突然黑了</h2><p>魔王軍多到滿出來。這次不用投票，一陣怪風把大家捲去了魔王城。</p>' : `<h2>前往 ${esc(clean(g.stop.name))}</h2>${res ? `<p>投票結果：${res}</p>` : ''}${!boss && vt?.chosen === to && vt.grew?.length ? `<p>沒去的地方，${vt.grew.map(k => `<b>${FACTIONS[k].name}</b>`).join('、')}變強了</p>` : ''}`; box.classList.add('show');
       this.w.setSafeArea({ top: 40, bottom: 110 }); const anim = boss ? this.map.boss(from) : this.map.walk(from, to); await limit(Promise.race([anim, skip]), window.__tripMax || 9000);
     } catch (e) { console.error('旅行演出出錯', e); } finally { this.tripSkip = null; }
   }
