@@ -14,6 +14,7 @@ import { jobVariant } from '../art.js';
 import { icon, clean } from './icons.js';
 import { Talk } from './talk.js';
 import { setOpening, runOpening, openingSheets } from './opening.js';
+import { playEnding, firstScene, endingLoc, endSheets } from './ending.js';
 import * as THREE from 'three';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -26,10 +27,11 @@ export class Flow {
     this.g3 = new THREE.Group(); this.w.scene.add(this.g3); this.fx = new FX(this.w, this.g3); this.off = this.w.addTicker(dt => this.fx.tick(dt));
   }
   get dead() { return this.v.dead; }
-  get holds() { return this.goal === 'open' || this.mode === 'open'; }
+  get holds() { return this.goal === 'open' || this.mode === 'open' || (this.goal === 'fin' && !this.finDone); }
   ready(m) { return this.mode === m && !this.running; }
   want(g) {
     if (g.phase === 'stopIntro' && g.stopNo === 1 && this.play && this.v.me) return 'open';
+    if (g.phase === 'ending' && g.ending) return 'fin';
     return g.phase === 'vote' && g.vote ? 'map' : g.phase === 'stopEnd' ? 'end' : null;
   }
   sync(g) {
@@ -40,7 +42,7 @@ export class Flow {
   go() { return this.running ||= (async () => {
     await null; // 先讓 running 記下來；不然沒事要做時會一路做完，running 反而永遠是舊的
     try { while (!this.dead && this.mode !== this.goal) { const to = this.goal; await this.leave(to); this.mode = null; if (this.dead) return; if (to) { this.mode = to; await this.enter(to); } } }
-    catch (e) { console.error('換場出錯', e); this.clean(); this.w.fadeTo(0, 200); }
+    catch (e) { console.error('換場出錯', e); if (this.goal === 'fin') this.finDone = true; this.clean(); this.w.fadeTo(0, 200); }
     finally { this.running = null; if (!this.dead) this.v.update(); }
   })(); }
   look(p) { const g = this.v.g; return { pid: p.pid, job: p.job, color: colorSolid(p.color), alt: jobVariant(g.players, p.pid) % 2 === 1, name: p.name }; }
@@ -56,18 +58,29 @@ export class Flow {
   async enter(m) {
     const g = this.v.g, W = this.w, B = this.v.board; if (this.v.theatre.leaving) await limit(this.v.theatre.leaving, 600);
     if (m === 'end') { await this.landed(); if (this.dead || this.goal !== m) return; }
-    const load = m === 'open' ? preloadSprites(openingSheets(g.players.map(p => this.look(p)))) : m === 'end' ? preloadSprites(['rabbit', ...g.players.map(p => heroSheet(p.job, this.look(p).alt))]) : null;
+    const load = m === 'fin' ? preloadSprites([...endSheets(g), ...g.players.map(p => heroSheet(p.job, this.look(p).alt))]) : m === 'open' ? preloadSprites(openingSheets(g.players.map(p => this.look(p)))) : m === 'end' ? preloadSprites(['rabbit', ...g.players.map(p => heroSheet(p.job, this.look(p).alt))]) : null;
     await this.dark(m === 'open' ? 60 : 240); if (load) await limit(load, 2500); if (this.dead) return;
-    B.setActive(false); if (m === 'open') this.opening(g); if (m === 'end') this.gather(g); if (m === 'map') await this.openMap(g);
+    B.setActive(false); if (m === 'open') this.opening(g); if (m === 'end') this.gather(g); if (m === 'map') await this.openMap(g); if (m === 'fin') this.fin(g);
     if (this.dead) return; if (this.goal !== m && !this.mode) { this.clean(); W.fadeTo(0, 200); return; } // 等太久，遊戲已經往前走了
     W.setSafeArea(this.safe(g) || {}); await wait(90); W.fadeTo(0, m === 'open' ? 900 : 420);
   }
-  safe() { return this.holds ? { top: 36, bottom: 196 } : this.goal === 'end' || this.mode === 'end' ? { top: 26, bottom: 322 } : this.goal === 'map' || this.mode === 'map' ? this.map?.safe || { top: 80, bottom: 170 } : null; }
+  safe() { return this.cred || this.credSafe ? { top: 36, bottom: 36, right: 600 } : this.finDone && this.mode === 'fin' ? {} : this.holds ? { top: 36, bottom: 196 } : this.goal === 'end' || this.mode === 'end' ? { top: 26, bottom: 322 } : this.goal === 'map' || this.mode === 'map' ? this.map?.safe || { top: 80, bottom: 170 } : null; }
 
   // ---------- 開場 ----------
   opening(g) {
     const o = setOpening(this.w, this.v.board, g, this.v.s.myPid); this.S = o.S; const talk = this.talk = new Talk(this.v.root, { skipLabel: '跳過開場' });
     runOpening(o, talk).catch(e => console.error('開場出錯', e)).then(() => { if (this.dead) return; store.set('opened', true); this.play = false; this.v.update(); });
+  }
+  // ---------- 結局、片尾 ----------
+  place(loc) { if (this.endLoc === loc) return; this.endLoc = loc; this.v.renderBoard(this.v.g); this.v.board.setActive(false); }
+  fin(g) {
+    this.place(endingLoc(g)); const o = firstScene(this, g); this.S = o.S; o.S.applyCam(true);
+    playEnding(this, g, o).catch(e => console.error('結局演出出錯', e)).then(() => { if (this.dead) return; this.talk?.remove(); this.talk = null; this.cred?.remove(); this.cred = null; this.finDone = true; this.v.update(); });
+  }
+  // 結局裡換一個地方：暗下來、換場景、再亮
+  async swap(loc, make, safe) {
+    await this.dark(260); if (this.dead || this.goal !== 'fin') return; this.S?.dispose(); this.S = null; this.credSafe = !!safe; this.place(loc);
+    this.S = make(); this.w.setSafeArea(safe || this.safe() || {}); this.S.applyCam(true); await wait(90); this.w.fadeTo(0, 420);
   }
   replay() { this.play = true; this.v.update(); }
 
@@ -121,6 +134,6 @@ export class Flow {
   }
   // 換到新的地點之前：黑幕已經蓋上，把大場面都收掉
   reset() { this.tripBox?.remove(); this.tripBox = null; this.v.game.classList.remove('trip'); this.clean(); this.w.setMood(null, { instant: true }); this.mode = this.goal = null; this.running = null; this.w.fadeTo(0, 10); }
-  key(e) { if (this.talk && !this.talk.dead) return this.talk.key_(e); if (this.tripSkip && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) { this.tripSkip(); return true; } return false; }
-  dispose() { this.talk?.remove(); this.tripBox?.remove(); this.S?.dispose(); this.map?.dispose(); this.off(); this.fx.dispose(); this.g3.removeFromParent(); this.w.setMood(null); this.w.fadeTo(0, 60); }
+  key(e) { if (this.cred && !this.cred.dead) return this.cred.key_(e); if (this.talk && !this.talk.dead) return this.talk.key_(e); if (this.tripSkip && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) { this.tripSkip(); return true; } return false; }
+  dispose() { this.talk?.remove(); this.cred?.remove(); this.tripBox?.remove(); this.S?.dispose(); this.map?.dispose(); this.off(); this.fx.dispose(); this.g3.removeFromParent(); this.w.setMood(null); this.w.fadeTo(0, 60); }
 }

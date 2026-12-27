@@ -118,6 +118,7 @@ export class GameView {
     if (this.waitingShow && this.resPhase(this.waitingShow) !== this.resShown) dirty = true;
     if (this.adjHold && now >= this.adjHold.until) { this.adjHold = null; dirty = true; }
     if (this.wasGoing !== !!this.theatre.going) { this.wasGoing = !!this.theatre.going; dirty = true; }
+    if (this.wasLoad !== this.theatre.loading) { this.wasLoad = this.theatre.loading; dirty = true; }
     this.pace.tick(now); this.feel.tick(now);
     if (dirty) this.update();
     if (this.trayUp) this.placeNames(this.tray, 't', g); if (this.jUp) this.placeNames(this.jtray, 'j', g);
@@ -169,7 +170,7 @@ export class GameView {
     }
     const lv = this.me?.lv; if (pv.lv && lv > pv.lv) stinger('levelup', { duck: .25 }); pv.lv = lv;
     // 打完了就換回地圖的音樂；撿錢包這種一下子就過去的小事不換歌
-    const m = scene === 'open' ? 'story' : scene === 'map' ? 'map' : g.phase === 'ending' ? 'title' : g.phase === 'final' ? 'battle' : ev?.kind === 'shop' ? 'shop' : !def || over || LUCKY_EVENTS.includes(ev.defId) ? home : def.type === 'fight' ? 'battle' : ['haunted', 'curse', 'trap', 'lost'].includes(ev.defId) ? 'spooky' : 'event';
+    const m = scene === 'open' ? 'story' : scene === 'map' ? 'map' : g.phase === 'ending' ? (this.flow.cred || this.flow.finDone ? 'title' : 'story') : g.phase === 'final' ? 'battle' : ev?.kind === 'shop' ? 'shop' : !def || over || LUCKY_EVENTS.includes(ev.defId) ? home : def.type === 'fight' ? 'battle' : ['haunted', 'curse', 'trap', 'lost'].includes(ev.defId) ? 'spooky' : 'event';
     music(m, { resume: m !== 'battle', fade: m === 'battle' ? .5 : 1.2, alive });
     ambience(ev?.kind === 'shop' ? 'shop' : scene === 'map' || g.phase === 'final' || home !== 'village' ? null : ev?.defId === 'haunted' ? 'night' : 'village');
     if (g.phase === 'ending' && !pv.saved) this.saveRebirth(g);
@@ -272,8 +273,8 @@ export class GameView {
     const ph = res ? this.resPhase(ev) : null, ready = ph === 'panel'; this.resShown = ph; if (res && !ready) this.waitingShow = ev; if (res) fixLog(g, ev);
     // 小字幕：只有電腦隊友（或別人）的事件，不擋住我
     const c = ev && !full ? ev : hid;
-    cap.classList.toggle('show', !!c); if (c) this.set('.cap', this.capHtml(g, c, !!hid));
-    box.classList.toggle('show', full); box.classList.toggle('away', !!this.jUp); box.classList.toggle('shop', ev?.kind === 'shop');
+    cap.classList.toggle('show', !!c && !(ev && this.theatre.loading)); if (c) this.set('.cap', this.capHtml(g, c, !!hid));
+    box.classList.toggle('show', full && !this.theatre.loading); box.classList.toggle('away', !!this.jUp); box.classList.toggle('shop', ev?.kind === 'shop');
     box.classList.toggle('slim', !!(res && !ready)); // 先決定框的大小再排版，分頁才量得準
     if (!full) { this.showTier(ev, ph, true); return c && ev ? 'cap' : 'board'; }
     this.set('.ev-h', `<div class="ev-n fr">${icon(def ? evIcon(ev.defId) : 'shop', 'gold')}${def ? esc(def.name) : watch ? `${esc(ev.parts.map(x => P(g, x.pid).name).join('、'))} 在逛商店` : ev.passBy ? '商店（順路採買）' : '商店'}</div>${watch ? `<div class="ev-type fr only">${icon('info')}只能看</div>` : ''}${def ? `<button type="button" class="ev-type fr" data-rule="${ev.id}">${icon(eventTypeIcon(def))}${eventTypeName(def)}</button>` : ''}${ev.boss ? roundsHtml(g, ev, ready) : ''}`);
@@ -331,7 +332,7 @@ export class GameView {
     this.targets = targets; const cur = g.phase === 'pick' && g.pick ? g.pick.order[g.pick.idx] : null, end = g.phase === 'final' || g.phase === 'ending';
     if (this.chooser && !targets[this.chooser.sq]) this.chooser = null;
     this.board.update({
-      stopKey: `${g.stopNo}|${end ? 'final' : g.stop.locId}`, locId: end ? 'final' : g.stop.locId, seed: g.stopNo, path: g.stop.path,
+      stopKey: `${g.stopNo}|${end ? this.flow.endLoc || 'final' : g.stop.locId}`, locId: end ? this.flow.endLoc || 'final' : g.stop.locId, seed: g.stopNo, path: g.stop.path,
       players: g.players.map(p => ({ ...this.look(g, p), pos: p.pos, fainted: !!p.fainted, glow: pendingLevels(p) > 0, me: p.pid === this.s.myPid, turn: cur === p.pid && !this.busyEvents(g) })),
       targets, ear: me?.relics.includes('r_ear'), evOf: sq => EVENTS[sq.ev],
       targetHtml: (sq, vals) => { const i = squareInfo(g, me, sq), col = colorSolid(me.color), who = [...new Map(vals.flatMap(v => this.pulls(g, v, sq)).map(p => [p.pid, p])).values()];
@@ -457,7 +458,7 @@ export class GameView {
     else if (this.introOpen(g)) { if (!this.flow.holds) o = ['', introHtml(this, g)]; this.stopLoc = g.stop.locId; }
     else if (g.phase === 'stopEnd') o = !this.flow.ready('end') ? null : ['win send', stopEndHtml(this, g)];
     else if (g.phase === 'final' && g.final?.sub === 'intro' && g.final.round === 0) o = ['win boss-w', bossHtml(this, g)];
-    else if (g.phase === 'vote' && g.vote) vote = this.flow.ready('map'); else if (g.phase === 'ending' && g.ending) end = true;
+    else if (g.phase === 'vote' && g.vote) vote = this.flow.ready('map'); else if (g.phase === 'ending' && g.ending) end = !!this.flow.finDone;
     const ov = this.el('.ov'); ov.classList.toggle('show', !!o); ov.classList.toggle('clear', !!o && !o[0]); ov.classList.toggle('low', g.phase === 'stopEnd' && !!o); this.set('.ov', o ? (o[0] ? `<div class="pan ${o[0]}">${o[1]}</div>` : o[1]) : '');
     const vo = this.el('.vote'); vo.classList.toggle('show', vote); if (!vote) this.voteSel = null; this.set('.vote', vote ? voteHtml(this, g) : '');
     this.el('.ending-m').classList.toggle('show', end); if (end) this.endPager.update('ending', endingSections(this, g));

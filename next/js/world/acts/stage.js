@@ -79,7 +79,7 @@ export class Stage {
     a.bub = o; return o;
   }
   // 頭上轉圈的星星（一直到舞台收掉或 end()）
-  dizzy(a, n = 3) { this.sfx('stars'); let t = 0; const st = Array.from({ length: n }, () => { const s = this.prop('b_star'); s.noShadow = true; s.sx = s.sy = .85; s.mat.emissiveIntensity = 1; return s; }); return this.loop(dt => { t += dt; const p = a.root.position, y = p.y + a.hop + (a.anim === 'down' || a.anim === 'prone' ? .42 : (a.anim === 'sit' ? a.height * .8 : a.anim === 'beaten' ? a.height * .74 : a.height + .05) * a.root.scale.y); st.forEach((s, i) => { const q = t * 4.5 + i / n * 6.28; s.root.position.set(p.x + Math.cos(q) * .42, y + Math.sin(q * 2) * .02, p.z + Math.sin(q) * .16 + .02); }); }); }
+  dizzy(a, n = 3) { this.sfx('stars'); let t = 0; const st = Array.from({ length: n }, () => { const s = this.prop('b_star'); s.noShadow = true; s.sx = s.sy = .85; s.mat.emissiveIntensity = 1; return s; }); const off = this.loop(dt => { t += dt; const p = a.root.position, y = p.y + a.hop + (a.anim === 'down' || a.anim === 'prone' ? .42 : (a.anim === 'sit' ? a.height * .8 : a.anim === 'beaten' ? a.height * .74 : a.height + .05) * a.root.scale.y); st.forEach((s, i) => { const q = t * 4.5 + i / n * 6.28; s.root.position.set(p.x + Math.cos(q) * .42, y + Math.sin(q * 2) * .02, p.z + Math.sin(q) * .16 + .02); }); }); return () => { off(); st.forEach(q => { if (!q.dead) this.drop(q); }); }; }
   // 拿在頭上的東西
   carry(a, item, { up = .1, dx = 0 } = {}) { item.noShadow = true; const l = this.loop(() => { if (item.dead) { l(); return; } const p = a.root.position; item.root.position.set(p.x + dx, p.y + a.hop + a.height + up, p.z + .04); }); return l; }
   // ---------- 鏡頭 ----------

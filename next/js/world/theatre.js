@@ -48,6 +48,8 @@ export class Theatre {
     if (c.stage !== ev.stage) { c.stage = ev.stage; if (ev.stage === 'result') { c.resultAt = performance.now(); if (c.phase === 'enter' || c.phase === 'roll') this.S?.setSkip(true); } c.wake?.(); }
     if (ev.kind === 'shop' && c.on) for (const pt of ev.parts) { const n = pt.bought?.length || 0; if (n > (c.bought[pt.pid] || 0)) { const h = this.S.H.find(x => x.pid === pt.pid), b = pt.bought[n - 1]; if (h && ev.stage === 'shop') shop.bought(this.S, h, typeof b === 'string' ? b : b?.id); } c.bought[pt.pid] = n; }
   }
+  // 舞台還在黑幕後面準備：事件的面板先不要出來，不然會看到面板浮在一片黑上面（太慢的裝置最多等 5 秒，不能擋住遊戲）
+  get loading() { const c = this.cur; return !!c && !c.on && !c.done && performance.now() - c.at < 5000; }
   sheetsOf(act, defId) { return (act.sheets ? act.sheets.map(id => (SHEETS[id] ? id : id === 'shroom' ? 'granny' : 'elf')) : act === battle ? foeSheets(defId) : act === generic ? genericSheets(defId) : act === village.haunted ? ['ghost'] : act === shop ? ['shopkeeper'] : act === village.rabbit ? ['rabbit'] : act === village.tug ? ['strong1', 'guest1'] : ['elder', 'guest1']); }
   // 這一站會出場的人物，趁大家在擲骰子、走路的時候一位一位先畫好；離開這一站就把上一站的人物放掉（手機記憶體比較小）
   warm(g) {
@@ -58,7 +60,7 @@ export class Theatre {
   }
   // 舞台要等黑幕全黑才換上去：棋盤上的人不會先不見；黑幕還沒蓋好事件就又收掉（介面改變主意）的話，什麼都不會閃
   enter(ev, ctx) {
-    const from = this.cur, act = actOf(ev), c = this.cur = { id: ev.id, stage: null, phase: 'load', ev, act, done: false, on: false, bought: {} };
+    const from = this.cur, act = actOf(ev), c = this.cur = { id: ev.id, at: performance.now(), stage: null, phase: 'load', ev, act, done: false, on: false, bought: {} };
     if (this.S) { this.oldS?.dispose(); this.oldS = this.S; this.S = null; }
     for (const pt of ev.parts) c.bought[pt.pid] = pt.bought?.length || 0;
     const heroes = ev.parts.map(pt => ({ pid: pt.pid, ...ctx.heroOf(pt.pid) }));
