@@ -22,7 +22,8 @@ F.sweat = faces({ L: [548, 254, 34, 15, .1], R: [664, 316, 9, 9, 0], M: [592, 31
 const mv = (d, from, to, rot = 0, flip = 0) => { const c = Math.cos(rot), n = Math.sin(rot), q = ([x, y]) => { const u = (x - from[0]) * (flip ? -1 : 1), v = y - from[1]; return [to[0] + u * c - v * n, to[1] + u * n + v * c]; }, [x0, y0, x1, y1] = d.b, P = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(q), X = P.map(p => p[0]), Y = P.map(p => p[1]), f = art(d); return { box: [Math.floor(Math.min(...X)) - 4, Math.floor(Math.min(...Y)) - 4, Math.ceil(Math.max(...X)) + 4, Math.ceil(Math.max(...Y)) + 4], draw: b => { for (const c2 of [b.a, b.b]) { c2.save(); c2.translate(...to); c2.rotate(rot); c2.scale(flip ? -1 : 1, 1); c2.translate(-from[0], -from[1]); } f(b); b.cur = null; for (const c2 of [b.a, b.b]) c2.restore(); } }; };
 const fit = (draw, x, y, k = .879, s = 1) => b => { for (const c of [b.a, b.b]) { c.save(); c.translate(x, y); c.scale(k * s, k); } b.cur = null; draw(b); b.cur = null; for (const c of [b.a, b.b]) c.restore(); };
 const old = (x, y) => [(x - 510) * .879 + FOOT[0], (y - 1900) * .879 + FOOT[1]], obox = (a, b, c, d) => [...old(a, b), ...old(c, d)].map((v, i) => (i < 2 ? Math.floor(v) : Math.ceil(v))), thr = f => fit(f, FOOT[0] - 510 * .879, FOOT[1] - 1900 * .879);
-const OP = mv(D.handL, armL[2], armR[2], DR - (PI - ang(armL[2], [140, 580])), 1), OM = mv(D.handL, armL[2], armM[2], DM - ang(armL[2], [140, 580]));
+const into = (q, d) => [q[0] - Math.cos(d) * 11, q[1] - Math.sin(d) * 11]; // 手腕往袖口裡塞一點，轉手的時候才不會露縫
+const OP = mv(D.handL, armL[2], into(armR[2], DR), DR - (PI - ang(armL[2], [140, 580])), 1), OM = mv(D.handL, armL[2], into(armM[2], DM), DM - ang(armL[2], [140, 580]));
 const TB = [540 - 300 * 1.42, 1430 - 1040 * 1.2, 540 + 300 * 1.42, 1434], big = [armR[2][0] - 170, armR[2][1] - 130, armR[2][0] + 170, armR[2][1] + 260];
 const at = (n, x) => [n, x], cp = (n, u, s) => [n, { use: u, s }];
 export const PARTS = parts(D, [
