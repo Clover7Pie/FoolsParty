@@ -168,7 +168,7 @@ class Credits {
 // ---------- 從頭演到尾 ----------
 export const firstScene = (F, g) => { const L = F.endList = scenes(g); return L[0].make(F, g); };
 export async function playEnding(F, g, first) {
-  const gone = () => F.dead || F.goal !== 'fin'; const t0 = performance.now(); const dim = () => F.running || (F.w || F.v.w).post?.fin.uniforms.uFade.value > .35; while (dim() && !F.dead && performance.now() - t0 < 15000) await new Promise(r => setTimeout(r, 60)); if (gone()) return; // 等黑幕掀開才開始說
+  const gone = () => F.dead || F.goal !== 'fin'; const t0 = performance.now(); const dim = () => F.running || (F.w || F.v.w).post?.fin.uniforms.uFade.value > .35; while (dim() && !F.dead && performance.now() - t0 < 30000) await new Promise(r => setTimeout(r, 60)); if (gone()) return; // 等黑幕掀開才開始說
   let o = first, talk = F.talk = new Talk(F.v.root, { skipLabel: '跳過結局' });
   for (let i = 0; i < F.endList.length; i++) {
     if (i) { talk.hide(); await F.swap(F.endList[i].loc, () => (o = F.endList[i].make(F, g)).S); if (gone()) return; }
