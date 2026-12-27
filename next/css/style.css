@@ -205,7 +205,7 @@ small { font-size: 15px; }
 
 /* ---------- 骰桌 ---------- */
 .tray { left: 50%; bottom: 0; width: 700px; height: 352px; margin-left: -350px; transform: translateY(112%); transition: transform .5s cubic-bezier(.2, .9, .25, 1); visibility: hidden; pointer-events: none; }
-.tray.open { transform: none; visibility: visible; } .tray.out { visibility: visible; transition: transform .38s cubic-bezier(.6, 0, .9, .4); }
+.tray.open { transform: none; visibility: visible; } .tray.out { visibility: visible; transition: transform .38s cubic-bezier(.6, 0, .9, .4); } .tray.out .tns { opacity: 0; }
 .tray .tbox { position: absolute; inset: 0; }
 .tray .tn { position: absolute; left: 0; top: 0; font-size: 15px; font-weight: 700; padding: 0 10px 1px; white-space: nowrap; background: linear-gradient(90deg, transparent, rgba(8, 12, 30, .78) 16%, rgba(8, 12, 30, .78) 84%, transparent); border-bottom: 2px solid var(--pc); }
 .tray-t { left: 50%; bottom: 356px; transform: translateX(-50%); padding: 7px 40px; font: 700 21px/28px var(--serif); white-space: nowrap; background: linear-gradient(90deg, transparent, rgba(8, 13, 34, .9) 15%, rgba(8, 13, 34, .9) 85%, transparent); }

@@ -144,7 +144,7 @@ export class GameView {
       const ev = this.stageEvent(g); // 現在在演的事件（已經把骰桌還沒收好的時間算進去）
       this.sounds(g, ev);
       this.view = ev;
-      this.theatre.sync(g, ev, { myPid: this.s.myPid, heroOf: pid => this.look(g, P(g, pid)) });
+      this.theatre.sync(g, ev, { myPid: this.s.myPid, heroOf: pid => this.look(g, P(g, pid)) }); this.wasLoad = this.theatre.loading; this.wasGoing = !!this.theatre.going; // 記下這次畫面用的狀態：兩次檢查之間就變回來的話，也要補畫
       if (ev?.kind === 'shop') this.theatre.setGoods(ev.offers.map((o, i) => { const pt = ev.parts.find(x => x.pid === this.s.myPid); return { id: o.id, kind: o.kind, sold: o.kind !== 'potion' && !!pt?.bought.some(b => b.id === o.id), sel: this.goodSel?.eid === ev.id && this.goodSel.i === i }; }));
       const mode = this.renderEvent(g, ev);
       this.renderHud(g, ev, mode); this.renderParty(g, ev, mode); this.renderPick(g, ev, mode); this.renderModals(g); this.renderChat();
@@ -273,8 +273,8 @@ export class GameView {
     const ph = res ? this.resPhase(ev) : null, ready = ph === 'panel'; this.resShown = ph; if (res && !ready) this.waitingShow = ev; if (res) fixLog(g, ev);
     // 小字幕：只有電腦隊友（或別人）的事件，不擋住我
     const c = ev && !full ? ev : hid;
-    cap.classList.toggle('show', !!c && !(ev && this.theatre.loading)); if (c) this.set('.cap', this.capHtml(g, c, !!hid));
-    box.classList.toggle('show', full && !this.theatre.loading); box.classList.toggle('away', !!this.jUp); box.classList.toggle('shop', ev?.kind === 'shop');
+    cap.classList.toggle('show', !!c && !(ev && this.wasLoad)); if (c) this.set('.cap', this.capHtml(g, c, !!hid));
+    box.classList.toggle('show', full && !this.wasLoad); box.classList.toggle('away', !!this.jUp); box.classList.toggle('shop', ev?.kind === 'shop');
     box.classList.toggle('slim', !!(res && !ready)); // 先決定框的大小再排版，分頁才量得準
     if (!full) { this.showTier(ev, ph, true); return c && ev ? 'cap' : 'board'; }
     this.set('.ev-h', `<div class="ev-n fr">${icon(def ? evIcon(ev.defId) : 'shop', 'gold')}${def ? esc(def.name) : watch ? `${esc(ev.parts.map(x => P(g, x.pid).name).join('、'))} 在逛商店` : ev.passBy ? '商店（順路採買）' : '商店'}</div>${watch ? `<div class="ev-type fr only">${icon('info')}只能看</div>` : ''}${def ? `<button type="button" class="ev-type fr" data-rule="${ev.id}">${icon(eventTypeIcon(def))}${eventTypeName(def)}</button>` : ''}${ev.boss ? roundsHtml(g, ev, ready) : ''}`);

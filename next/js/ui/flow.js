@@ -7,7 +7,7 @@ import { play } from '../audio.js';
 import { Stage } from '../world/acts/stage.js';
 import { at } from '../world/acts/common.js';
 import { FX } from '../world/vfx.js';
-import { preloadSprites, heroSheet } from '../world/actors.js';
+import { preloadSprites, heroSheet, storyHead } from '../world/actors.js';
 import { colorSolid } from '../data.js';
 import { P } from '../engine.js';
 import { jobVariant } from '../art.js';
@@ -59,7 +59,7 @@ export class Flow {
     const g = this.v.g, W = this.w, B = this.v.board; if (this.v.theatre.leaving) await limit(this.v.theatre.leaving, 600);
     if (m === 'end') { await this.landed(); if (this.dead || this.goal !== m) return; }
     const load = m === 'fin' ? preloadSprites([...endSheets(g), ...g.players.map(p => heroSheet(p.job, this.look(p).alt))]) : m === 'open' ? preloadSprites(openingSheets(g.players.map(p => this.look(p)))) : m === 'end' ? preloadSprites(['rabbit', ...g.players.map(p => heroSheet(p.job, this.look(p).alt))]) : null;
-    await this.dark(m === 'open' ? 60 : 240); if (load) await limit(load, 2500); if (this.dead) return;
+    await this.dark(m === 'open' ? 60 : 240); if (load) await limit(load, 2500); if (this.dead) return; if (m === 'fin') for (const id of endSheets(g)) if (!/prop|rabbit|villager/.test(id)) storyHead(id); // 先畫好說話時的臉
     B.setActive(false); if (m === 'open') this.opening(g); if (m === 'end') this.gather(g); if (m === 'map') await this.openMap(g); if (m === 'fin') this.fin(g);
     if (this.dead) return; if (this.goal !== m && !this.mode) { this.clean(); W.fadeTo(0, 200); return; } // 等太久，遊戲已經往前走了
     W.setSafeArea(this.safe(g) || {}); await wait(90); W.fadeTo(0, m === 'open' ? 900 : 420);
