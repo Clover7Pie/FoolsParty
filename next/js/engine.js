@@ -1026,6 +1026,8 @@ function resolveEvent(s, ev, now) {
     if (dmg > 0) applyDamage(s, p, dmg, dmgType, changes);
     if (outcome?.heal === 'hp') { p.hp = Math.max(p.hp, hpMax(p)); if (p.fainted) p.fainted = false; }
     if (outcome?.heal === 'mp') p.mp = Math.max(p.mp, mpMax(p));
+    // 危機事件（古代機關）：文字寫撿到寶物的人才拿；被捲進別人壞事件的人 outcome 是 null，不會多拿
+    if (crisisRole && outcome?.relic) giveRelic(s, p, changes);
     if (!crisisRole) {
       if (outcome?.potion) givePotion(s, p, outcome.potion, changes);
       if (outcome?.relic) giveRelic(s, p, changes);
