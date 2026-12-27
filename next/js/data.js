@@ -182,12 +182,23 @@ export const RELICS = {
 // 會隨機出現在商店、會從事件掉出來的遺物（手冊不算）
 export const RANDOM_RELICS = Object.keys(RELICS).filter(id => !RELICS[id].book);
 
+// 勢力：0～100，玩家看不到數字。到 FACTION.HI 就算「坐大」：sig 這個事件每一站都會出現，rise 是坐大帶來的變化（抵達新地點時寫給大家看）
+// 數值照 PP 2026-12-27 同意的提案（報告「事件數值和勢力報告」）
 export const FACTIONS = {
-  dragon: { name: '龍族', emoji: '🐉', start: 40 },
-  goblin: { name: '哥布林', emoji: '👺', start: 50 },
-  elf: { name: '精靈', emoji: '🧝', start: 50 },
-  kingdom: { name: '人類王國', emoji: '👑', start: 60 },
-  demon: { name: '魔王軍', emoji: '😈', start: 30 },
+  dragon: { name: '龍族', emoji: '🐉', start: 50, sig: 'babydragon', rise: '到處有小龍打工，龍之巢開了' },
+  goblin: { name: '哥布林', emoji: '👺', start: 50, sig: 'pickpocket', rise: '到處有扒手，商店便宜 1 金幣' },
+  elf: { name: '精靈', emoji: '🧝', start: 50, sig: 'spring', rise: '到處有泉水試煉，每站體力回滿' },
+  kingdom: { name: '人類王國', emoji: '👑', start: 50, sig: 'taxman', rise: '到處在收稅，魔王戰目標值 −1' },
+  demon: { name: '魔王軍', emoji: '😈', start: 30, sig: 'scout', rise: '到處有斥候，目標值 +2' },
+};
+export const FACTION = {
+  HI: 65,            // 坐大
+  NEST: 60,          // 龍族到這裡，龍之巢就會開，而且一定出現在投票裡
+  SKIP: 10,          // 投票時沒選的地方，那裡的勢力 +10
+  SKIP_DEMON: 5,     // 沒選古代遺跡：魔王軍 +5
+  EVENT: 3,          // 事件的勢力變化 ×3（魔王軍照原本的 ×1）
+  DEMON_TICK: 8,     // 每走完一站魔王軍自動 +8
+  SIG: 2,            // 坐大的勢力每站換掉 2 格普通事件（同時 3 個以上坐大時各 1 格，免得地點原本的事件不見）
 };
 
 // ---------------- 事件 ----------------
@@ -685,33 +696,32 @@ export const LOCATIONS = {
   village: {
     name: '新手村', emoji: '🏡', main: 'kingdom', shops: 2,
     events: ['boar', 'riddle', 'rabbit', 'wedding', 'merchant', 'haunted', 'tug', 'scout'],
-    variant: f => (f.demon >= 60 ? { name: '新手村（廢墟）', diff: 1, rumor: '聽說新手村被魔王軍燒掉了。' } : null),
+    variant: () => null,
     rumor: () => '大家出發的地方。',
   },
   forest: {
     name: '迷霧森林', emoji: '🌲', main: 'elf', shops: 1, elfish: true,
     events: ['elfgate', 'mushroom', 'lost', 'rabbit', 'curse', 'wisp', 'slime', 'spring'],
-    variant: f => (f.elf < 30 ? { name: '伐木場', diff: -1, coins: 1, rumor: '聽說森林那邊一直傳來砍樹的聲音。' }
-      : f.elf >= 70 ? { name: '迷霧森林（封閉）', diff: 1, rumor: '聽說精靈把森林入口封起來了，要猜謎才能進去。' } : null),
+    variant: f => (f.elf >= FACTION.HI ? { name: '迷霧森林（封閉）', diff: 1, rumor: '聽說精靈把森林入口封起來了，要猜謎才能進去。' } : null),
     rumor: () => '聽說森林裡起了濃霧，有人看到會發光的蘑菇。',
   },
   market: {
     name: '哥布林市集', emoji: '🏪', main: 'goblin', shops: 4,
     events: ['pickpocket', 'bargain', 'merchant', 'goblins', 'cook', 'drink', 'wedding'],
-    variant: f => (f.goblin >= 70 ? { name: '哥布林黑市', diff: 1, priceMod: -1, rumor: '聽說哥布林市集變成黑市，東西便宜到很可疑。' } : null),
-    rumor: f => (f.goblin < 30 ? '聽說哥布林商人很缺錢，東西都在打折。' : '聽說市集上什麼都買得到，包括你不需要的東西。'),
+    variant: f => (f.goblin >= FACTION.HI ? { name: '哥布林黑市', diff: 1, priceMod: -1, rumor: '聽說哥布林市集變成黑市，東西便宜到很可疑。' } : null),
+    rumor: () => '聽說市集上什麼都買得到，包括你不需要的東西。',
   },
   volcano: {
     name: '火山礦坑', emoji: '🌋', main: 'dragon', shops: 1,
     events: ['rockfall', 'carry', 'babydragon', 'salamander', 'forge', 'scout'],
-    variant: f => (f.dragon >= 70 ? { name: '龍的寶庫礦坑', diff: 2, coins: 2, rumor: '聽說火山礦坑被龍佔領了，裡面堆滿金子。' } : null),
+    variant: f => (f.dragon >= FACTION.HI ? { name: '龍的寶庫礦坑', diff: 2, coins: 2, rumor: '聽說火山礦坑被龍佔領了，裡面堆滿金子。' } : null),
     rumor: f => (f.dragon < 30 ? '聽說礦坑裡有小龍在打工。' : '聽說礦坑最近挖到很多金子，但常常落石。'),
   },
   capital: {
     name: '王都', emoji: '🏰', main: 'kingdom', shops: 2,
     events: ['knight', 'taxman', 'riddle', 'thugs', 'prayer', 'tug', 'wedding'],
-    variant: f => (f.kingdom < 35 ? { name: '暴動中的王都', diff: 1, rumor: '聽說王都在暴動，到處都在搶東西。' } : null),
-    rumor: f => (f.kingdom >= 75 ? '聽說王都的稅越收越重。' : '聽說王都在辦騎士選拔賽。'),
+    variant: () => null,
+    rumor: f => (f.kingdom >= FACTION.HI ? '聽說王都的稅越收越重。' : '聽說王都在辦騎士選拔賽。'),
   },
   port: {
     name: '港口小鎮', emoji: '⚓', main: 'goblin', shops: 2,
@@ -726,7 +736,7 @@ export const LOCATIONS = {
     rumor: () => '聽說遺跡裡有很多寶物，也有很多回不來的人。',
   },
   nest: {
-    name: '龍之巢', emoji: '🐉', main: 'dragon', shops: 0, needs: f => f.dragon >= 65,
+    name: '龍之巢', emoji: '🐉', main: 'dragon', shops: 0, needs: f => f.dragon >= FACTION.NEST,
     events: ['hoard', 'whelp', 'babydragon', 'trap', 'rockfall'],
     variant: () => ({ diff: 2, coins: 2 }),
     rumor: () => '聽說龍族變強了，龍之巢的寶物堆得像山一樣高。',

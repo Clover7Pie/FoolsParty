@@ -2,7 +2,7 @@
 // 判定照「笨蛋冒險團 數值系統設計」：2D6 + 等級 + 能力÷3 +（骰數−1）×2 + 道具，對目標值 12 + 事件等級。
 import {
   STATS, STAT_NAME, PAIR_OF, FACE_STAT, STAT_TITLE, RULES, POTIONS, RELICS, EVENTS, BOSS_EVENTS,
-  FACTIONS, LOCATIONS, LUCKY_EVENTS, TIER_NAME, JOBS, MOD_CAP, LEVEL_EXP, DMG_NAME, SKILLS, TN_LEVEL_UP,
+  FACTIONS, FACTION, LOCATIONS, LUCKY_EVENTS, TIER_NAME, JOBS, MOD_CAP, LEVEL_EXP, DMG_NAME, SKILLS, TN_LEVEL_UP,
   CSKILLS, MAX_CSKILLS, RANDOM_RELICS, cskillGap,
 } from './data.js';
 import { rollTable, initialShared } from './physics.js';
@@ -128,7 +128,10 @@ function variantOf(s, locId) {
   return loc.variant(s.factions) || {};
 }
 
-function genPath(locId) {
+// 現在坐大的勢力
+export const strongOf = f => Object.keys(FACTIONS).filter(k => f[k] >= FACTION.HI);
+
+function genPath(locId, strong = []) {
   const loc = LOCATIONS[locId];
   const n = RULES.PATH_LEN;
   const types = new Array(n + 1).fill(null);
@@ -153,6 +156,12 @@ function genPath(locId) {
     if (!bag.length) bag = shuffle(loc.events.concat(loc.events.length < 6 ? ['scout'] : []));
     types[i] = { type: 'event', ev: bag.pop() };
   }
+  // 坐大的勢力：它的人每一站都會出現，換掉幾格普通事件
+  const sigs = strong.map(k => FACTIONS[k].sig), per = strong.length >= 3 ? 1 : FACTION.SIG;
+  for (const ev of sigs) {
+    const slots = shuffle(inner.filter(i => types[i].type === 'event' && !types[i].lucky && !sigs.includes(types[i].ev))).slice(0, per);
+    for (const i of slots) types[i] = { type: 'event', ev };
+  }
   return types;
 }
 
@@ -160,9 +169,13 @@ function startStop(s, locId, now) {
   s.stopNo++;
   const loc = LOCATIONS[locId];
   const v = variantOf(s, locId);
+  const strong = strongOf(s.factions), was = s.strong || [];
+  const risen = strong.filter(k => !was.includes(k)), faded = was.filter(k => !strong.includes(k));
+  s.strong = strong;
   s.stop = {
     locId, name: v.name || loc.name, emoji: loc.emoji, diff: v.diff || 0, coinBonus: v.coins || 0,
-    priceMod: v.priceMod || 0, path: genPath(locId), maxRounds: RULES.ROUNDS,
+    priceMod: v.priceMod || 0, path: genPath(locId, strong), maxRounds: RULES.ROUNDS,
+    strong, risen, // 這一站坐大的勢力、剛坐大的（整站固定，不會走到一半變掉）
   };
   s.visited.push(locId);
   s.round = 1;
@@ -170,13 +183,15 @@ function startStop(s, locId, now) {
   for (const p of s.players) {
     p.pos = 0; p.arrived = false; p.arrivedOrder = 0;
     // 每站開始：體力回一半（第一站是滿的），魔力回滿，命運變轉回復
-    if (!p.fainted) p.hp = stopHeal(p, s.stopNo); // 上一站昏倒的人還躺著，輪到他才站起來
+    if (!p.fainted) p.hp = strong.includes('elf') ? hpMax(p) : stopHeal(p, s.stopNo); // 精靈坐大：回滿； 上一站昏倒的人還躺著，輪到他才站起來
     p.mp = mpMax(p); p.fate = 1; p.bsStop = 0;
     p.freeRe = 1; p.blessUsed = false; p.endureUsed = false;
     resetPerStop(p);
   }
   s.phase = 'stopIntro';
   openGate(s, 'stopIntro');
+  for (const k of faded) log(s, `${FACTIONS[k].emoji} ${FACTIONS[k].name}沒那麼強了。`);
+  for (const k of risen) log(s, `${FACTIONS[k].emoji} ${FACTIONS[k].name}坐大了！${FACTIONS[k].rise}。`, 'big');
   log(s, `第 ${s.stopNo} 站：${s.stop.emoji} ${s.stop.name}（目標值 ${tnBase(s)}）`, 'big');
 }
 
@@ -326,7 +341,7 @@ export function tnBase(s) {
 }
 
 function makeShopOffers(s, pids) {
-  const mod = (s.stop?.priceMod || 0) + (s.factions.goblin >= 75 ? 1 : s.factions.goblin <= 30 ? -1 : 0);
+  const mod = (s.stop?.priceMod || 0) + (s.stop?.strong?.includes('goblin') ? -1 : 0);
   const pots = shuffle(Object.keys(POTIONS)).slice(0, 3).map(id => ({ kind: 'potion', id, price: Math.max(1, POTIONS[id].price + mod) }));
   const rels = shuffle(RANDOM_RELICS).slice(0, 2).map(id => ({ kind: 'relic', id, price: Math.max(3, RELICS[id].price + mod) }));
   // v0.10.0：多擺 1 張共通技能，只擺隊上至少一個人條件夠、還沒學的
@@ -1090,7 +1105,7 @@ function resolveEvent(s, ev, now) {
   for (const r of results) { const w = was[r.pid], p = P(s, r.pid); if (w) r.delta = { hp: p.hp - w.hp, mp: p.mp - w.mp, coins: p.coins - w.coins, faint: p.fainted && !w.fainted, faintCoins: 0 }; }
   // 勢力
   const fx = def.faction?.[groupTier];
-  if (fx) for (const k in fx) s.factions[k] = clamp(s.factions[k] + fx[k], 0, 100);
+  if (fx) for (const k in fx) s.factions[k] = clamp(s.factions[k] + fx[k] * (k === 'demon' ? 1 : FACTION.EVENT), 0, 100);
   ev.results = results;
   const owner = P(s, ev.owner);
   // 乘勝追擊：自己的事件大成功，每站一次，馬上再往前走 1 格觸發那格
@@ -1632,11 +1647,7 @@ function endRound(s, now) {
 function worldTick(s) {
   const f = s.factions;
   const before = { ...f };
-  f.demon = clamp(f.demon + 8, 0, 100);
-  const others = ['dragon', 'goblin', 'elf', 'kingdom'];
-  const strongest = others.slice().sort((a, b) => f[b] - f[a])[0];
-  f[strongest] = clamp(f[strongest] + 3, 0, 100);
-  for (const k of others) f[k] = clamp(f[k] + rnd(5) - 2, 0, 100);
+  f.demon = clamp(f.demon + FACTION.DEMON_TICK, 0, 100); // 其他四個不會自己變：看投票沒去哪裡、事件打得怎樣
   s.stopsDone++;
   s.factionHistory = s.factionHistory || [];
   s.factionHistory.push({ stop: s.stopNo, before, after: { ...f } });
@@ -1651,7 +1662,9 @@ function startVote(s, now) {
   let pool = Object.keys(LOCATIONS).filter(id => id !== 'village' && !s.visited.includes(id) && (!LOCATIONS[id].needs || LOCATIONS[id].needs(f)));
   if (pool.length < 2) pool = pool.concat(Object.keys(LOCATIONS).filter(id => id !== 'village' && id !== s.stop.locId && !pool.includes(id) && (!LOCATIONS[id].needs || LOCATIONS[id].needs(f))));
   const n = pool.length >= 3 && Math.random() < 0.6 ? 3 : 2;
-  const options = shuffle(pool).slice(0, n).map(locId => {
+  const picks = shuffle(pool).slice(0, n);
+  if (pool.includes('nest') && !picks.includes('nest') && !s.visited.includes('nest')) picks[rnd(picks.length)] = 'nest'; // 龍之巢開了就一定選得到
+  const options = picks.map(locId => {
     const loc = LOCATIONS[locId];
     const v = loc.variant(f) || {};
     return { locId, name: v.name || loc.name, emoji: loc.emoji, rumor: v.rumor || loc.rumor(f) };
@@ -1661,7 +1674,7 @@ function startVote(s, now) {
   for (const p of s.players) {
     if (!hasSkill(p, 'c_lore')) continue;
     const fk = pickOne(Object.keys(FACTIONS));
-    const lvl = f[fk] >= 65 ? '高' : f[fk] <= 35 ? '低' : '中';
+    const lvl = f[fk] >= FACTION.HI ? '高' : f[fk] <= 35 ? '低' : '中';
     const o = pickOne(options);
     const v = LOCATIONS[o.locId].variant(f) || {};
     const bits = [];
@@ -1685,14 +1698,21 @@ function finishVote(s, now) {
   const max = Math.max(...Object.values(tally));
   const top = Object.keys(tally).filter(k => tally[k] === max);
   const chosen = pickOne(top);
+  // 沒選的地方，那裡的勢力變強（跟選的地方同一個勢力就不算；同一個勢力只加一次）
+  const mainOf = id => LOCATIONS[id].main;
+  const grew = [...new Set(s.vote.options.map(o => mainOf(o.locId)))].filter(k => k !== mainOf(chosen));
+  for (const k of grew) s.factions[k] = clamp(s.factions[k] + (k === 'demon' ? FACTION.SKIP_DEMON : FACTION.SKIP), 0, 100);
   log(s, `🗳️ 投票結果：前往 ${LOCATIONS[chosen].emoji} ${s.vote.options.find(o => o.locId === chosen).name}`, 'big');
   // 下一站開頭的卡片會寫出投票結果
-  s.lastVote = { chosen, tie: top.length > 1, tally: s.vote.options.map(o => ({ locId: o.locId, emoji: o.emoji, name: o.name, n: tally[o.locId] })) };
+  if (grew.length) log(s, `沒去的地方，${grew.map(k => `${FACTIONS[k].emoji} ${FACTIONS[k].name}`).join('、')}變強了。`);
+  s.lastVote = { chosen, grew, tie: top.length > 1, tally: s.vote.options.map(o => ({ locId: o.locId, emoji: o.emoji, name: o.name, n: tally[o.locId] })) };
   s.vote = null;
   startStop(s, chosen, now);
 }
 
-export function bossTn(s) { return RULES.BOSS_TN + Math.max(0, Math.floor((s.factions.demon - 60) / 10)); }
+export function bossTn(s) { return RULES.BOSS_TN + Math.max(0, Math.floor((s.factions.demon - 60) / 10)) - knightHelp(s); }
+// 人類王國坐大：騎士團來幫忙，魔王戰目標值 −1
+export const knightHelp = s => (s.factions.kingdom >= FACTION.HI ? 1 : 0);
 
 function startFinal(s, now) {
   s.phase = 'final';
@@ -1762,7 +1782,7 @@ function makeEnding(s, now) {
   let world;
   if (score >= RULES.BOSS_SCORE) {
     world = { key: 'victory', title: '打倒魔王！', text: '勇者團把魔王打得落荒而逃，世界和平了（暫時）。' };
-    if (f[top] >= 75) world.text += ` 不過 ${FACTIONS[top].name} 趁亂變得很強，下一個麻煩大概就是他們。`;
+    if (f[top] >= FACTION.HI) world.text += ` 不過 ${FACTIONS[top].name} 趁亂變得很強，下一個麻煩大概就是他們。`;
   } else if (score >= 1) {
     world = { key: 'draw', title: '同歸於盡？', text: '勇者團和魔王一起倒下……其實大家只是暈過去，醒來時魔王已經跑了，城堡也塌了一半。' };
   } else {

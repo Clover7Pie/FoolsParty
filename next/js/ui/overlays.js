@@ -1,6 +1,6 @@
 // 中間跳出的面板：抵達新地點、這站結束、魔王出現、結局、斷線暫停、升級。
 import { STATS, STAT_NAME, RULES, TIER_NAME, EVENTS, FACTIONS, FACE_STAT, SKILLS, skillsForJob } from '../data.js';
-import { P, tnBase, tnLevelUp, bossTn, bonusOf, hpMax, isFailTier } from '../engine.js';
+import { P, tnBase, tnLevelUp, bossTn, knightHelp, bonusOf, hpMax, isFailTier } from '../engine.js';
 import { BOSS_ART, artUrl, jobBody, jobVariant } from '../art.js';
 import { esc, icon, face, faces, clean } from './kit.js';
 import { die } from './icons.js';
@@ -13,9 +13,15 @@ export function gateBox(v, g, label) {
   const w = g.players.filter(p => !p.isAI && !gt.ok[p.pid]); return `<span class="ev-wait">${w.length ? `等 ${faces(g, w)} 按下去…` : '馬上開始…'}</span>`;
 }
 
+// 坐大的勢力：這站剛坐大的寫出帶來什麼（最多兩行），其他的只列名字
+function strongHtml(g) {
+  const risen = (g.stop.risen || []).slice(0, 2), rest = (g.stop.strong || []).filter(k => !risen.includes(k)); if (!risen.length && !rest.length) return '';
+  return `<div class="str">${risen.map(k => `<p>${icon(k, 'gold')}<b>${FACTIONS[k].name}坐大了！</b>${FACTIONS[k].rise}</p>`).join('')}${rest.length ? `<p class="mut">${risen.length ? '還有' : '還是很強'}：${rest.map(k => `${icon(k)}${FACTIONS[k].name}`).join('　')}</p>` : ''}</div>`;
+}
+
 export function introHtml(v, g) {
   const more = [`12 + 第 ${g.stopNo} 站`, tnLevelUp(g.stopNo) ? `大家等級變高 +${tnLevelUp(g.stopNo)}` : '', g.stop.diff ? `地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : '', g.factions.demon >= 50 ? `魔王軍 +${g.factions.demon >= 65 ? 2 : 1}` : ''].filter(Boolean).join('、');
-  return `<div class="intro"><div class="n">${icon(g.stop.locId, 'gold')}第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）</p><p>${g.stopNo === 1 ? '體力、魔力全滿' : `體力<b>回復一半</b>${v.me ? `（現在 ${v.me.hp}/${hpMax(v.me)}）` : ''}<br>魔力回滿`}，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
+  return `<div class="intro"><div class="n">${icon(g.stop.locId, 'gold')}第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）</p>${strongHtml(g)}<p>${g.stopNo === 1 ? '體力、魔力全滿' : g.stop.strong?.includes('elf') ? '精靈的祝福：體力<b>回滿</b>，魔力回滿' : `體力<b>回復一半</b>${v.me ? `（現在 ${v.me.hp}/${hpMax(v.me)}）` : ''}<br>魔力回滿`}，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
 }
 
 const growBtn = (me, gr, k) => { const a = bonusOf(me.stats[k]), b = bonusOf(me.stats[k] + 1); return `<button type="button" class="card grow-btn" data-grow="${gr.id}" data-k="${k}">${icon(k)}<span><b>${STAT_NAME[k]}</b>${b > a ? `<small>判定 +${a} 變 +${b}</small>` : ''}</span><span class="v">${me.stats[k]} <em>→ ${me.stats[k] + 1}</em></span></button>`; };
@@ -33,7 +39,7 @@ export function stopEndHtml(v, g) {
 }
 
 export function bossHtml(v, g) {
-  return `<img src="${artUrl(BOSS_ART)}" alt="魔王"><h1>魔王出現了！</h1><div class="rule" style="background-position:left"></div><p class="key">打三回合，<b>合計 ${RULES.BOSS_SCORE} 分</b>就打倒魔王！</p><p>大成功 2 分，成功 1 分，失敗 0 分，大失敗扣 1 分。</p><p>每回合都是全隊合力，目標值 ${bossTn(g)}。<br>體力、魔力全部回滿。</p><div class="acts" style="justify-content:flex-start">${gateBox(v, g, '開打！')}</div>`;
+  return `<img src="${artUrl(BOSS_ART)}" alt="魔王"><h1>魔王出現了！</h1><div class="rule" style="background-position:left"></div><p class="key">打三回合，<b>合計 ${RULES.BOSS_SCORE} 分</b>就打倒魔王！</p><p>大成功 2 分，成功 1 分，失敗 0 分，大失敗扣 1 分。</p><p>每回合都是全隊合力，目標值 ${bossTn(g)}。<br>${knightHelp(g) ? "王國騎士團來幫忙，目標值<b>已經減 1</b>。<br>" : ""}體力、魔力全部回滿。</p><div class="acts" style="justify-content:flex-start">${gateBox(v, g, '開打！')}</div>`;
 }
 // 魔王戰三回合的分數：每回合拿幾分、還差幾分打倒。done：現在這回合的結果已經看到了
 const PTS = { bigSuccess: 2, success: 1, fail: 0, bigFail: -1 }, sgn = n => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');

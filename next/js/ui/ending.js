@@ -7,7 +7,7 @@ import { Stage, pick, rand, ease } from '../world/acts/stage.js';
 import { at, faceplant, coinsPop, launch } from '../world/acts/common.js';
 import { heroSheet } from '../world/actors.js';
 import { jobBody, jobFace, jobVariant } from '../art.js';
-import { colorSolid, LOCATIONS, JOBS, STATS } from '../data.js';
+import { colorSolid, FACTION, LOCATIONS, JOBS, STATS } from '../data.js';
 import { icon, clean } from './icons.js';
 import { Talk } from './talk.js';
 import { runOpening } from './opening.js';
@@ -81,7 +81,7 @@ const confetti = S => { S.fx.burst({ x: 0, y: 3, z: -.3 }, 'petal', 30); S.fx.bu
 const E = { name: '村長', npc: 'elder' }, K = { name: '村裡的小孩', npc: 'kid1' }, G = { name: '隔壁阿婆', npc: 'granny' }, BO = { name: '魔王', npc: 'boss' };
 function village(S) { S.elder = S.npc('elder', 1.5, .1, 'left'); S.granny = S.npc('granny', 3.5, -.45, 'left'); S.kid = S.npc('kid1', 2.5, .72, 'left'); S.v1 = S.npc('villager1', 2.7, -.95, 'left'); S.crowd = [S.granny, S.kid, S.v1]; S.every(1.5, 2.8, () => { const q = pick(S.crowd); if (!q.dead && q.anim === 'idle') S.hop(q, .08, .2, 2); }); }
 const homeTalk = (S, g, first) => {
-  const e = g.ending, top = topOf(e), r = REP[top], A = S.H[0], B = S.H[1 % S.H.length], big = e.factions[top] >= 75;
+  const e = g.ending, top = topOf(e), r = REP[top], A = S.H[0], B = S.H[1 % S.H.length], big = e.factions[top] >= FACTION.HI;
   return [
     first,
     { cam: { x: 1.4, zoom: .9 }, say: [{ name: r.name, npc: r.npc || r.mon }, big ? r.huge : r.win], act: async () => { const q = S.rep = rep(S, top, 8, .55); [S.elder, S.kid].forEach((a, i) => S.go(a, [3.2, 4.4][i], [-.35, .7][i], { v: 4 }).then(() => a.face('left'))); await S.go(q, 1.7, .4, { v: 4.4 }); q.play(big ? 'point' : 'talk'); if (big) { S.shake(.14); S.H.forEach(h => S.bubble(h.a, 'sweat', 1.3)); } else S.bubble(q, 'note', 1.2); } },

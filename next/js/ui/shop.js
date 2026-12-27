@@ -19,7 +19,7 @@ export function shopHtml(v, g, ev, mine) {
   const sel = v.goodSel?.eid === ev.id && ev.offers[v.goodSel.i] ? v.goodSel.i : -1;
   const goods = ev.offers.map((o, i) => { const d = itemData(o), why = buyBlock(g, ev, me, o), got = why === '已有' || why === '已學會';
     return `<button type="button" class="card good ${sel === i ? 'on' : ''} ${why && why !== '錢不夠' ? 'off' : ''} ${got ? 'sold' : ''}" data-good="${i}" aria-pressed="${sel === i}" aria-label="${esc(d.name)}">${thing(o.kind, o.id)}<span class="pr">${got ? why : `${icon('coin')}${priceFor(me, o)}`}</span></button>`; }).join('');
-  let det = `<div class="hint">${open ? '點架上的東西，看它能做什麼' : `你逛完了。等 ${faces(g, ev.parts.filter(x => !x.done).map(x => P(g, x.pid)))} 逛完…`}</div>`;
+  let det = `<div class="hint">${open ? `點架上的東西，看它能做什麼${cheapHtml(g)}` : `你逛完了。等 ${faces(g, ev.parts.filter(x => !x.done).map(x => P(g, x.pid)))} 逛完…`}</div>`;
   if (sel >= 0) { const o = ev.offers[sel], d = itemDef(o), why = buyBlock(g, ev, me, o), full = o.kind === 'skill' && me.cskills.length >= MAX_CSKILLS;
     // 技能：隊上誰學得了
     const can = o.kind === 'skill' ? ev.parts.map(x => P(g, x.pid)).filter(p => ['', '錢不夠'].includes(buyBlock(g, ev, p, o))) : null;
@@ -32,12 +32,15 @@ export function shopTools(v, g, ev, mine) {
   return `${canRestock(g, ev, me) ? `<button type="button" class="btn" data-restock="${ev.id}">${icon('c_haggle', 'gold')}殺價，換一批貨</button>` : ''}${canBrew(g, ev, me) ? `<button type="button" class="btn" data-brewopen="${ev.id}">${icon('c_brew', 'gold')}調藥</button>` : ''}`;
 }
 
+// 哥布林坐大：全部便宜（黑市再便宜 1）
+const cheapHtml = g => (g.stop.strong?.includes('goblin') ? `<br><b>哥布林坐大，東西便宜 ${1 - (g.stop.priceMod || 0)} 金幣</b>` : '');
+
 // 我不在店裡：站在外面看架上有什麼（只能看、不能買）。ff：快轉鈕，還沒挑東西看的時候才放
 export function watchHtml(v, g, ev, ff) {
   const me = v.me, sel = v.goodSel?.eid === ev.id && ev.offers[v.goodSel.i] ? v.goodSel.i : -1;
   const goods = ev.offers.map((o, i) => `<button type="button" class="card good ${sel === i ? 'on' : ''}" data-good="${i}" aria-pressed="${sel === i}" aria-label="${esc(itemData(o).name)}">${thing(o.kind, o.id)}<span class="pr">${icon('coin')}${priceFor(me, o)}</span></button>`).join('');
   const got = ev.parts.filter(x => x.bought.length).map(x => `${face(g, P(g, x.pid), 'mini')} 買了 ${x.bought.map(b => thing(b.kind, b.id)).join('')}`).join('　');
-  let det = `<div class="hint">點架上的東西，看它能做什麼${got ? `<br>${got}` : ''}</div>`;
+  let det = `<div class="hint">點架上的東西，看它能做什麼${cheapHtml(g)}${got ? `<br>${got}` : ''}</div>`;
   if (sel >= 0) { const o = ev.offers[sel], d = itemDef(o), can = o.kind === 'skill' ? g.players.filter(p => canLearn(p, o.id)) : null, has = can && g.players.filter(p => p.cskills.includes(o.id));
     det = `<div class="gt"><h3>${esc(d.name)}<small>${kindName(o)}${can ? `　${can.length ? `學得了 ${faces(g, can)}` : has.length ? '' : '還沒人學得了'}${has.length ? `　已經會 ${faces(g, has)}` : ''}` : ''}</small></h3><p>${esc(clean(d.desc))}</p></div>`; }
   return `<div class="goods">${goods}</div><div class="gd">${det}</div><div class="sh-r">${sel >= 0 ? '<button type="button" class="btn go" data-lookdone="1">看完了</button>'.replace('看完了<', pendingFor(g, me.pid).some(x => !['grow', 'levelUp'].includes(x.type)) ? '看完了<small>大家在等你</small><' : '看完了<') : ff}</div>`;

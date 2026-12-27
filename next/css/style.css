@@ -341,8 +341,10 @@ small { font-size: 15px; }
 .vote-h { position: absolute; left: 0; right: 0; top: 8px; text-align: center; } .vote-h h2 { font: 700 29px/40px var(--serif); letter-spacing: 3px; color: #fff3cc; } .vote-h p { font-size: 16px; line-height: 26px; color: #dde3f5; }
 .vote-lore { position: absolute; left: 0; right: 0; top: 76px; margin: 0 auto; width: max-content; max-width: 900px; padding: 3px 34px 4px; font-size: 16px; line-height: 23px; color: #ffe0a0; text-align: center; background: linear-gradient(90deg, transparent, rgba(8, 13, 34, .86) 10%, rgba(8, 13, 34, .86) 90%, transparent); } .vote-lore .ic { margin-right: 6px; }
 .vote-r { position: absolute; left: 10px; right: 10px; bottom: 9px; display: flex; gap: 10px; justify-content: center; }
-.vc { flex: 1; max-width: 330px; height: 150px; padding: 11px 16px 0; cursor: pointer; pointer-events: auto; --f: url(../assets/ui/frame.svg); --bw: 20px; } .vote-r.n4 .vc { padding: 11px 12px 0; }
+.vc { flex: 1; max-width: 330px; height: 176px; padding: 11px 16px 0; cursor: pointer; pointer-events: auto; --f: url(../assets/ui/frame.svg); --bw: 20px; } .vote-r.n4 .vc { padding: 11px 12px 0; }
 .vc h3 { display: flex; align-items: center; gap: 8px; font: 700 21px/30px var(--serif); color: #fff3cc; white-space: nowrap; } .vc h3 .ic { width: 28px; height: 28px; } .vc p { margin-top: 2px; font-size: 16px; line-height: 23px; min-height: 46px; } .vf { position: absolute; left: 16px; right: 14px; bottom: 11px; display: flex; align-items: center; justify-content: space-between; } .vf .vv { display: flex; gap: 5px; } .vf .vv .face { width: 30px; height: 30px; } .vf .btn { min-width: 124px; min-height: 44px; font: 700 18px/24px var(--serif); padding: 4px 16px; } .vf .btn .ic { width: 18px; height: 18px; }
+.vc p.vk { margin-top: 3px; min-height: 0; line-height: 24px; color: #ffe0a0; white-space: nowrap; } .vc p.vk .ic { width: 20px; height: 20px; margin-right: 6px; vertical-align: -4px; }
+.intro .str { margin: 3px 0; } .intro .str p { white-space: nowrap; color: #ffe9b8; } .intro .str p.mut { color: #d5daee; } .intro .str .ic { width: 22px; height: 22px; margin-right: 6px; vertical-align: -4px; }
 .vc.sel { filter: brightness(1.18) drop-shadow(0 0 8px rgba(255, 214, 120, .6)); transform: translateY(-4px); }
 /* 地圖上的地名和旗子 */
 .mlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
