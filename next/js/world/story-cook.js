@@ -30,6 +30,6 @@ const M = body({
       case 'shock': case 'hurt': case 'panic': case 'fly': X.squint = 1; return 0;
     } return 0;
   },
-  after({ f, p, squint }) { const y = p['hip.y'] || 0; if (y > 60) p['ap.sy'] = Math.max(.35, 1 - (y - 40) / 520); if (squint && f.eyes === 'open') f.eyes = 'hurt'; }, // 原圖笑瞇瞇，嚇到的時候要換眼睛
+  after({ f, p, squint, anim }) { if (anim === 'angry') { f.eyes = 'hurt'; f.brow = 20; f.browA = .42; } else if (anim === 'sad' || anim === 'no') { f.brow = 6; f.browA = -.34; } else if (anim === 'think') f.mouth = 'smile'; const y = p['hip.y'] || 0; if (y > 60) p['ap.sy'] = Math.max(.35, 1 - (y - 40) / 520); if (squint && f.eyes === 'open') f.eyes = 'hurt'; }, // 原圖笑瞇瞇，嚇到的時候要換眼睛
 });
 export const { PARTS, BONES, SKIN, SPRING, pose, show, HIDE, WARP, K, FOOT, H, W, VIEW } = M, BLEND = { ...B0 };
