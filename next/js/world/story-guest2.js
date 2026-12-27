@@ -8,7 +8,7 @@ const M = body({
   D, F, foot: [440, 1518], hip: [440, 820], tor: [440, 790], head: [390, 330], legL: [[330, 850], [270, 1100], [260, 1430]], legR: [[590, 850], [570, 1100], [540, 1430]], legY: [870, 870],
   armL: [[200, 440], [130, 690], [98, 880]], armR: [[620, 440], [700, 510], [830, 442]], eyes: [[432, 171], [494, 162], [415, 118], [486, 124], [486, 258]], neckY: 330,
   arm: { from: 'L', J: [[200, 440], [130, 690], [98, 880]], up: ['upL', 'foreL'], hard: ['foreL'], own: 'handL', W: 70, open: { part: 'handR', of: 'B', wr: [828, 440], tip: [965, 395] } }, shA: [206, 436], shB: [610, 440],
-  orig: { A: ['upL', 'foreL', 'handL'], B: ['upR', 'foreR', 'handR'] }, hand: { S: { m: '#f8b088', l: '#ffcfae', d: '#dd8f6c', k: '#4a2418' }, k: 1.02 },
+  orig: { A: ['upL', 'foreL', 'handL'], B: ['upR', 'foreR', 'handR'] }, hand: { S: { m: '#f8b088', l: '#ffcfae', d: '#dd8f6c', k: '#4a2418' }, k: 1.02, bare: 1 },
   order: ['upR', 'foreR', ['handR', { s: 1.1 }], 'ARMS', 'bootL', 'bootR', 'pantsR', 'pantsL', 'torso', 'belt', 'tie', ['flower', { s: 1.1 }], ['face', { s: 1.2 }], ['eyeL', { s: 1.6 }], ['eyeR', { s: 1.6 }], ['mouth', { s: 1.4 }], 'FACES', 'beard', ['stache', { s: 1.15 }], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], 'hairF', ['ear', { s: 1.1 }], 'upL', 'foreL', ['handL', { s: 1.1 }]],
   bones: { bd: ['head', 480, 290], hb: ['head', 290, 200], ht: ['head', 440, 95], fl: ['torso', 600, 505], ti: ['torso', 480, 390], st: ['head', 545, 230] },
   skin: {

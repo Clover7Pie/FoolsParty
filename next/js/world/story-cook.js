@@ -9,7 +9,8 @@ const M = body({
   D, F, foot: [450, 1512], hip: [470, 920], tor: [470, 890], head: [430, 430], legL: [[310, 960], [270, 1240], [265, 1430]], legR: [[590, 960], [560, 1240], [550, 1430]], legY: [960, 960],
   armL: [[250, 540], [100, 710], [230, 810]], armR: [[700, 540], [770, 600], [820, 480]], eyes: [[450, 262], [508, 257], [430, 226], [498, 220], [522, 348]], neckY: 440,
   arm: { len: [178, 178], make: (J, dir) => { const r = rollSleeve({ sh: J[0], el: J[1], dir, w0: 78, w1: 66, len: 62, half: 70, C: SC }); return [['fore', bareFore({ el: J[1], wr: J[2], w0: 56, w1: 38, C: SK }), 'el'], ['tube', r.tube, 'sh'], ['cuff', r.cuff, 'el']]; } }, shA: [262, 552], shB: [664, 548],
-  orig: { A: ['upL', 'foreL', 'fistL'], B: ['upR', 'foreR', 'fistR'] }, hand: { S: SK, k: 1.04 }, held: { part: 'ladle', by: 'B', at: [851, 440], tip: -PI / 2 + .04 },
+  orig: { A: ['upL', 'foreL', 'fistL'], B: ['upR', 'foreR', 'fistR'] }, hand: { S: SK, k: 1.04, bare: 1 }, held: { part: 'ladle', by: 'B', at: [851, 440], tip: -PI / 2 + .04 },
+  wideX: 1.12,
   order: ['upR', 'foreR', 'ladle', ['fistR', { s: 1.05 }], 'ARMS', 'bootL', 'bootR', 'pantsR', 'pantsL', 'bow', 'torso', 'apron', 'face', ['eyeL', { s: 1.6 }], ['eyeR', { s: 1.6 }], ['mouth', { s: 1.4 }], 'FACES', ['stache', { s: 1.15 }], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], 'hairF', ['ear', { s: 1.1 }], 'hat', 'scarf', 'upL', 'foreL', ['fistL', { s: 1.05 }]],
   bones: { ap: ['hip', 500, 930], sc: ['torso', 530, 470], bw: ['hip', 215, 900], bw2: ['bw', 170, 970], hm: ['head', 380, 230], ht: ['hm', 330, 110], st: ['head', 590, 310] },
   skin: {

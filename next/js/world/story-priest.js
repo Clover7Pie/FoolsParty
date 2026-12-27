@@ -9,7 +9,7 @@ const M = body({
   D, F, foot: [440, 1512], hip: [465, 720], tor: [465, 700], head: [430, 350], legL: [[400, 780], [330, 1120], [285, 1440]], legR: [[540, 780], [550, 1120], [545, 1440]], legY: [780, 780],
   armL: [[330, 470], [262, 690], [208, 850]], armR: [[600, 540], [680, 610], [775, 560]], eyes: [[461, 222], [527, 211], [450, 182], [520, 176], [522, 288]], neckY: 370,
   arm: { from: 'L', J: [[330, 470], [262, 690], [208, 850]], up: ['foreL', 'upL'], hard: ['foreL'], own: 'handL', W: 80 }, shA: [334, 474], shB: [574, 478],
-  orig: { A: ['upL', 'foreL', 'handL'], B: ['upR', 'foreR', 'fistR'] }, hand: { S: { m: '#fcc5a4', l: '#ffe2cc', d: '#e39c80', k: '#4a2820' }, k: .84 }, held: { part: 'staff', by: 'B', at: [808, 700], tip: -PI / 2 + .05 }, plant: 'B', walkTip: .06,
+  orig: { A: ['upL', 'foreL', 'handL'], B: ['upR', 'foreR', 'fistR'] }, hand: { S: { m: '#fcc5a4', l: '#ffe2cc', d: '#e39c80', k: '#4a2820' }, k: .84, bare: 1 }, held: { part: 'staff', by: 'B', at: [808, 700], tip: -PI / 2 + .05 }, plant: 'B', walkTip: .06,
   order: [['foreR', {}], 'upR', 'ARMS', 'lining', 'bootL', 'bootR', 'neck', 'robe', 'belt', 'sash', 'stoR', 'stoL', ['face', { s: 1.2 }], ['eyeL', { s: 1.7 }], ['eyeR', { s: 1.7 }], ['mouth', { s: 1.5 }], 'FACES', ['browL', { s: 1.4 }], 'hairF', ['ear', { s: 1.1 }], ['bell', { s: 1.1 }], 'hat', 'foreL', 'upL', ['handL', { s: 1.1 }], 'staff', ['fistR', { s: 1.1 }]],
   bones: { sk: ['hip', 465, 730], sb: ['sk', 470, 960], ss: ['sk', 560, 760], sl: ['sk', 430, 960], sr: ['sk', 630, 960], hm: ['head', 400, 160], h2: ['hm', 240, 130], h3: ['h2', 200, 220], bl: ['h3', 172, 280], hb: ['head', 330, 290], hf: ['head', 540, 150] },
   skin: {
@@ -26,7 +26,7 @@ const M = body({
       case 'wake': { const k = seg(t, 0, 0, .08, 1.2, .2, 1, .7, .6, 1, 0); w('head.y', -14 * k); w('torso.y', -8 * k); w('torso.x', S1(38) * 3 * k); f.eyes = 'open'; f.mouth = 'shout'; f.brow = -9 * k; for (const n of ['eyeL', 'eyeR']) { p[n + '.sx'] *= 1 + .15 * k; p[n + '.sy'] *= 1 + .5 * k; } f.sweat = 1; free(-.7, -.4, 'fist'); return 1; }
       case 'bell': { const s = S1(9); w('head.r', s * .12); w('head.x', s * 8); p['h3.r'] = -s * .5; p['bl.r'] = s * .8; f.eyes = 'happy'; f.mouth = 'talk'; return 1; }
       case 'bless': case 'cast': { const s = S1(2.4); hold(.95, -.22 + s * .02, -PI / 2 + .1); f.frontB = 1; w('head.r', -.05); w('torso.y', -6); f.eyes = 'shut'; f.mouth = 'talk'; return 1; }
-      case 'pray': hand('A', .33, .34, 'own', { s: 1, a: -3.42 }); hand('B', .43, .33, 'own', { s: 1, a: -2.86 }); // 兩手合掌、指尖朝上
+      case 'pray': hand('A', .46, .1, 'own', { s: 1, a: -3.16 }); hand('B', .48, .14, 'none', { s: 1 }); // 兩手合掌：只看得到近的那隻手背，指尖朝上
         f.frontB = 1; f.lay = null; f.no = 1; w('head.r', .16); w('head.y', 12); w('torso.r', .04); f.eyes = 'shut'; f.mouth = 'talk'; return 1;
     } return 0;
   },

@@ -9,7 +9,8 @@ const M = body({
   armL: [[190, 460], [118, 690], [104, 880]], armR: [[580, 400], [690, 420], [800, 350]], eyes: [[383, 148], [458, 116], [374, 118], [448, 72], [472, 221]], neckY: 330,
   arm: { from: 'L', J: [[190, 460], [118, 690], [104, 880]], up: ['armL', 'bandL'], hard: ['bandL'], own: 'handL', W: 110 }, shA: [196, 458], shB: [566, 420],
   orig: { A: ['armL', 'bandL', 'handL'], B: ['armR', 'bandR', 'fistR'] }, hand: { S: { m: '#fbb68d', l: '#ffd2b0', d: '#e0906c', k: '#43221a' }, k: 1.0 }, held: { part: 'chest', by: 'B', at: [866, 396], tip: 0, hang: 1 },
-  order: ['armR', 'chest', 'bandR', ['fistR', { s: 1.05 }], 'ARMS', 'bootL', 'bootR', 'pantsR', 'pantsL', 'neck', 'torso', 'sash', ['knot', { s: 1.05 }], 'scarf', ['face', { s: 1.2 }], ['eyeL', { s: 1.6 }], ['eyeR', { s: 1.6 }], ['mouth', { s: 1.5 }], 'FACES', ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], 'hairF', ['ear', { s: 1.1 }], 'armL', 'bandL', ['handL', { s: 1.1 }]],
+  wideX: 0.96,
+  order: ['armR', 'chest', 'bandR', ['fistR', { s: 1.05 }], 'ARMS', 'bootL', 'bootR', 'pantsR', 'pantsL', 'neck', 'torso', 'sash', ['knot', { s: 1.05 }], ['face', { s: 1.2 }], ['eyeL', { s: 1.6 }], ['eyeR', { s: 1.6 }], ['mouth', { s: 1.5 }], 'FACES', ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], 'scarf', 'hairF', ['ear', { s: 1.1 }], 'armL', 'bandL', ['handL', { s: 1.1 }]],
   bones: { kt: ['hip', 310, 770], kt2: ['kt', 290, 900], s1: ['head', 205, 165], s2: ['s1', 150, 160], s3: ['s1', 190, 220] },
   skin: {
     neck: mix('torso', 'head', (x, y) => (330 - y) / 50), torso: mix('torso', 'hip', (x, y) => (y - 640) / 70), sash: 'hip', knot: (x, y) => { const a = cl((y - 780) / 50), b = cl((y - 900) / 120); return [['hip', 1 - a], ['kt', a * (1 - b)], ['kt2', a * b]].filter(q => q[1] > .01); }, ear: 'head', hairF: 'head',
