@@ -25,15 +25,15 @@ const sweepLine = { dragon: '金幣要照大小排……好，我排……', gob
 
 // 最誇張的事（跟 engine.js 的 feats 對應，用稱號開頭認）
 const FEATS = [
-  ['pulled', '被全隊拖下水的', n => `被拉進別人的事件 ${n} 次。現在只要聽到「一起來」，就先抱住柱子。`],
-  ['bigF', '一路搞砸的', n => `大失敗 ${n} 次，每次都還活著。專家說，這也算一種本事。`],
-  ['bigS', '傳說中的', n => `大成功 ${n} 次。之後每講一次，次數就多一次。`],
-  ['ko', '最常昏倒的', n => `昏倒 ${n} 次，對各地的地板都很熟。最推薦新手村的。`],
-  ['potions', '藥罐子', n => `喝了 ${n} 瓶藥水。到現在，打嗝還會發光。`],
-  ['earned', '很會賺錢的', n => `一共賺了 ${n} 金幣。錢後來去哪裡了，本人也很想知道。`],
-  ['shops', '購物狂', n => `逛街買了 ${n} 次東西。商店老闆因此蓋了一間新房子。`],
-  ['smoke', '最會落跑的', n => `丟煙霧彈溜走 ${n} 次。連領獎那天，也差一點溜走。`],
-  ['mpUse', '魔力用光光的', n => `花魔力重丟 ${n} 次。骰子現在一看到人，就自己翻面。`],
+  ['pulled', '被全隊拖下水的', n => `被拉進別人的事件 ${n} 次。現在只要聽到「一起來」，就先抱住柱子。`, n => `被拉進別人的事件 ${n} 次。朋友很多，看醫生的次數也很多。`],
+  ['bigF', '一路搞砸的', n => `大失敗 ${n} 次，每次都還活著。專家說，這也算一種本事。`, n => `大失敗 ${n} 次。後來大家出門前都先來問要走哪邊，再走另一邊。`],
+  ['bigS', '傳說中的', n => `大成功 ${n} 次。之後每講一次，次數就多一次。`, n => `大成功 ${n} 次。骰子到現在還裱框掛在牆上。`],
+  ['ko', '最常昏倒的', n => `昏倒 ${n} 次，對各地的地板都很熟。最推薦新手村的。`, n => `昏倒 ${n} 次。後來出門都自己帶枕頭。`],
+  ['potions', '藥罐子', n => `喝了 ${n} 瓶藥水。到現在，打嗝還會發光。`, n => `喝了 ${n} 瓶藥水。空瓶子排起來，可以繞村子一圈。`],
+  ['earned', '很會賺錢的', n => `一共賺了 ${n} 金幣。錢後來去哪裡了，本人也很想知道。`, n => `一共賺了 ${n} 金幣。全部借給了隊友，到現在還沒有人還。`],
+  ['shops', '購物狂', n => `逛街買了 ${n} 次東西。商店老闆因此蓋了一間新房子。`, n => `逛街買了 ${n} 次東西。老闆每年都會寄生日卡片來。`],
+  ['smoke', '最會落跑的', n => `丟煙霧彈溜走 ${n} 次。連領獎那天，也差一點溜走。`, n => `丟煙霧彈溜走 ${n} 次。合照裡都只有一團煙。`],
+  ['mpUse', '魔力用光光的', n => `花魔力重丟 ${n} 次。骰子現在一看到人，就自己翻面。`, n => `花魔力重丟 ${n} 次。現在連吃什麼，都要重選三遍。`],
 ];
 const PLAIN = '一路上都很平凡。平凡到大家要先數一次人數，才想起來還有這一位。';
 // 最高的能力：後來去做什麼
@@ -48,7 +48,7 @@ const LATER = { // 兩句輪流用：同一隊有人最高的能力一樣時，�
 // 每件事的小動作：a 是主角，o 是其他人
 const SHOW = {
   async pulled(S, h, o) { const p = o.slice(0, 2); if (!p.length) { S.bubble(h.a, 'q', 1.4); await S.go(h.a, 1.5, .4, { v: 3 }); return; } await Promise.all(p.map((q, i) => S.go(q.a, h.a.root.position.x + (i ? -.85 : .85), .3, { v: 6 }))); p.forEach((q, i) => q.a.face(i ? 'left' : 'right').play('pull', { loop: true })); h.a.play('panic', { loop: true }); S.bubble(h.a, 'sweat', 1.4); const x0 = h.a.root.position.x; await S.tween(1.5, k => { const d = Math.sin(k * 14) * .16 + k * .8; h.a.root.position.x = x0 + d; p.forEach((q, i) => { q.a.root.position.x = x0 + d + (i ? -.85 : .85); }); }); h.a.play('kneel'); S.fx.burst(at(h.a, 1), 'sweat', 3); },
-  async bigF(S, h) { await S.go(h.a, .1, .45, { v: 5 }); await faceplant(S, h, { dx: .5 }); await S.wait(.9); h.dz?.(); h.a.play('idle').face('down'); S.bubble(h.a, 'sweat', 1); await S.wait(.4); h.a.play('cheer'); },
+  async bigF(S, h) { await S.go(h.a, .1, .45, { v: 5 }); await faceplant(S, h, { dx: .5 }); await S.wait(.9); h.dz?.(); h.a.face('down').play('idle'); S.bubble(h.a, 'sweat', 1); await S.wait(.4); h.a.play('cheer'); },
   async bigS(S, h, o) { h.a.face('down').play('cheer'); S.sfx('great'); S.fx.beam(at(h.a), 1.7, 7, '#ffe08a', { dur: 1 }); S.fx.ring(at(h.a), 3.4, '#ffd860'); S.fx.burst(at(h.a, 1), 'star', 20); await S.hop(h.a, .4, .34, 3); o.forEach((q, i) => S.wait(i * .1).then(() => S.bubble(q.a, 'dots', 1.2))); },
   async ko(S, h) { S.bubble(h.a, 'dots', .7); await S.wait(.7); h.a.play('down', { hold: true }); S.sfx('faint'); S.shake(.12); S.fx.burst(at(h.a), 'dust', 8); const off = S.dizzy(h.a, 3); await S.wait(1.6); void off; },
   async potions(S, h) { const L = ['pot_gold', 'pot_violet', 'pot_gold', 'pot_violet'].map((n, i) => { const q = S.prop(n, h.a.root.position.x - 1.1 + i * .62 + (i > 1 ? .35 : 0), 0, .85); return q; }); h.a.face('down').play('happy'); for (const q of L.slice(0, 3)) { S.sfx('potion'); await S.arc(q, h.a.root.position.x, .55, { h: .8, d: .28, y: .8, anim: null }); S.drop(q); S.fx.burst(at(h.a, .9), 'star', 5, { col: ['#a0ff9a', '#e0b0ff', '#ffe08a'] }); } S.fx.glow(at(h.a, .9), 2.2, '#a0ff9a', { dur: 1.2 }); S.bubble(h.a, 'note', 1.4); await S.hop(h.a, .16, .22, 4); },
@@ -128,8 +128,8 @@ function peopleBeats(S, g) {
   const e = g.ending, H = S.H, used = {}, back = (h, j) => ({ x: 1.35 + j * .92, z: -.75 + (j % 2) * .35 }); let on = null;
   const row = async (except, d = 0) => Promise.all(H.filter(x => x !== except).map(async (x, j) => { await S.wait(d + j * .05); x.dz?.(); x.dz = null; x.a.bub?.end(); x.a.opacity = 1; const q = back(x, j); await S.go(x.a, q.x, q.z, { v: 5 }); x.a.face('left').play('idle'); }));
   return [{ cam: { x: .2, zoom: 1 }, say: [null, '後來，每個笨蛋都有自己的故事。'], act: async () => { S.world.setMood('end_dusk', { k: 1.2 }); [S.elder, S.rep, S.boss, ...(S.crowd || [])].filter(a => a && !a.dead).forEach((a, i) => { a.bub?.end(); S.go(a, 9 + i * .7, a.root.position.z, { v: 4, anim: 'walk' }).then(() => { a.bub?.end(); if (!a.dead) S.drop(a); }); }); H.forEach(h => h.a.bub?.end()); const t = S.tab; if (t && !t.dead) S.tween(.4, k => { t.opacity = 1 - k; }).then(() => { if (!t.dead) S.drop(t); }); await row(null, .3); } },
-    ...H.map(h => { const p = h.p, x = e.personal.find(q => q.pid === h.pid), f = FEATS.find(q => x.title.startsWith(q[1])), top = STATS.slice().sort((a, b) => p.stats[b] - p.stats[a])[0], late = LATER[top][(used[top] = (used[top] ?? -1) + 1) % 2];
-      return { cam: { x: -.5, zoom: .9 }, say: [{ name: `${p.name}　${x.title}`, img: h.img, color: h.color }, `${f ? f[2](p.c[f[0]] || 0) : PLAIN}\n${late}`], act: async () => { on = h; for (const q of S.trash || []) if (!q.dead) S.drop(q); const n0 = S.actors.length; row(h); h.dz?.(); h.a.opacity = 1; await S.go(h.a, -.9, .45, { v: 5 }); h.a.face('down').play('idle'); await S.wait(.15); await (SHOW[f?.[0]] || SHOW.plain)(S, h, H.filter(q => q !== h)); S.trash = S.actors.slice(n0).filter(q => !H.some(z => z.a === q)); if (h.a.anim === 'idle') h.a.face('down').play('happy'); } }; }),
+    ...H.map(h => { const p = h.p, x = e.personal.find(q => q.pid === h.pid), f = FEATS.find(q => x.title.startsWith(q[1])), top = STATS.slice().sort((a, b) => p.stats[b] - p.stats[a])[0], nf = f && (used[f[0]] = (used[f[0]] ?? -1) + 1) % 2, late = LATER[top][(used[top] = (used[top] ?? -1) + 1) % 2];
+      return { cam: { x: -.5, zoom: .9 }, say: [{ name: `${p.name}　${x.title}`, img: h.img, color: h.color }, `${f ? f[2 + nf](p.c[f[0]] || 0) : PLAIN}\n${late}`], act: async () => { on = h; for (const q of S.trash || []) if (!q.dead) S.drop(q); const n0 = S.actors.length; row(h); h.dz?.(); h.a.opacity = 1; await S.go(h.a, -.9, .45, { v: 5 }); h.a.face('down').play('idle'); await S.wait(.15); await (SHOW[f?.[0]] || SHOW.plain)(S, h, H.filter(q => q !== h)); S.trash = S.actors.slice(n0).filter(q => !H.some(z => z.a === q)); if (h.a.anim === 'idle') h.a.face('down').play('happy'); } }; }),
     { cam: { x: 0, zoom: 1 }, say: [null, '下一次有人貼出徵勇者的公告，\n他們應該還是會第一個跑來報名。'], act: async () => { for (const q of S.trash || []) if (!q.dead) S.drop(q); void on; await all(S, async (h, i) => { h.dz?.(); h.a.opacity = 1; h.a.bub?.end(); await S.go(h.a, (i - (H.length - 1) / 2) * 1.3, i % 2 ? .05 : .5, { v: 5 }); h.a.face('down').play('cheer'); await S.hop(h.a, .22, .26, 3); }); confetti(S); S.sfx('cheer'); } }];
 }
 
@@ -168,7 +168,7 @@ class Credits {
 // ---------- 從頭演到尾 ----------
 export const firstScene = (F, g) => { const L = F.endList = scenes(g); return L[0].make(F, g); };
 export async function playEnding(F, g, first) {
-  const gone = () => F.dead || F.goal !== 'fin'; const t0 = performance.now(); while (F.running && !F.dead && performance.now() - t0 < 12000) await new Promise(r => setTimeout(r, 60)); if (gone()) return; // 等黑幕掀開才開始說
+  const gone = () => F.dead || F.goal !== 'fin'; const t0 = performance.now(); const dim = () => F.running || (F.w || F.v.w).post?.fin.uniforms.uFade.value > .35; while (dim() && !F.dead && performance.now() - t0 < 15000) await new Promise(r => setTimeout(r, 60)); if (gone()) return; // 等黑幕掀開才開始說
   let o = first, talk = F.talk = new Talk(F.v.root, { skipLabel: '跳過結局' });
   for (let i = 0; i < F.endList.length; i++) {
     if (i) { talk.hide(); await F.swap(F.endList[i].loc, () => (o = F.endList[i].make(F, g)).S); if (gone()) return; }
