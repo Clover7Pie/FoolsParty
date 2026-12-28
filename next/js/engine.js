@@ -93,7 +93,7 @@ export function createGame(setup, now) {
     players: setup.players.map((pl, i) => {
       const p = {
         pid: pl.pid, name: pl.name, color: pl.color, isAI: !!pl.isAI, seat: i,
-        job: JOBS[pl.job] ? pl.job : 'warrior', mods: { ...(pl.mods || {}) },
+        job: JOBS[pl.job] ? pl.job : 'warrior', ...(pl.look === 0 || pl.look === 1 ? { look: pl.look } : {}), mods: { ...(pl.mods || {}) },
         base: { ...pl.base }, alloc: { ...pl.alloc }, stats: statsFrom(pl.base, pl.alloc),
         lv: 1, exp: 0, hp: 0, mp: 0, fate: 1, fainted: false, growth: [], bsStop: 0,
         skills: [], cskills: [], lvUp: null, freeRe: 1, blessUsed: false, endureUsed: false,

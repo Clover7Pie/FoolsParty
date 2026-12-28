@@ -338,7 +338,7 @@ function validChar(c) {
 // 房主自己用職業＋轉生加減算基礎數值，不信任傳來的 base
 function charFields(c) {
   if (!c || !validChar(c)) return { job: 'warrior', mods: {}, base: baseOf('warrior', {}), alloc: { str: 2, end: 2, int: 2, spi: 2, agi: 2, dex: 2 } };
-  return { job: c.job, mods: { ...c.mods }, base: baseOf(c.job, c.mods), alloc: { ...c.alloc } };
+  return { job: c.job, ...(c.look === 0 || c.look === 1 ? { look: c.look } : {}), mods: { ...c.mods }, base: baseOf(c.job, c.mods), alloc: { ...c.alloc } };
 }
 
 // ---------------------------------------------------------------------------

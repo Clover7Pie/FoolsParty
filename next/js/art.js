@@ -38,14 +38,15 @@ export const BOSS_ART = 'mon_boss.webp'; // 最後一戰的魔王
 export const SHOP_ART = { keeper: 'shop_keeper.webp' };
 
 export const artUrl = f => (f ? ART_DIR + f : null);
-// v：同一局第幾個選這個職業的人（0 起算）。單數用第二個角色，2、3 再左右翻過來
+// v：0 第一種長相、1 第二種
 export const jobFace = (job, v = 0) => artUrl((v % 2 && JOB_ART[job]?.face2) || JOB_ART[job]?.face);
 export const jobBody = (job, v = 0) => artUrl((v % 2 && JOB_ART[job]?.body2) || JOB_ART[job]?.body);
 // 怪物：清單裡寫 null 的用隊友的立繪，沒寫的用預設圖
 export const monsterArt = (defId, boss) => (boss ? artUrl(BOSS_ART) : MONSTER_ART[defId] === null ? null : artUrl(MONSTER_ART[defId] || MONSTER_DEFAULT));
-// 同職業的第幾個人：照座位順序
+// 0 是第一種長相、1 是第二種。自己選過（look）的一定照選的；沒選的（電腦、舊存檔）照座位順序，拿同職業裡還沒人用的，都用掉了就輪流
 export function jobVariant(players, pid) {
-  const p = players.find(x => x.pid === pid);
-  if (!p) return 0;
-  return players.filter(x => x.job === p.job).sort((a, b) => a.seat - b.seat).findIndex(x => x.pid === pid);
+  const p = players.find(x => x.pid === pid); if (!p) return 0; const own = x => x.look === 0 || x.look === 1; if (own(p)) return p.look;
+  const same = players.filter(x => x.job === p.job).sort((a, b) => a.seat - b.seat), used = new Set(same.filter(own).map(x => x.look)); let n = 0;
+  for (const x of same) { if (own(x)) continue; let v = [0, 1].find(k => !used.has(k)); if (v === undefined) v = n % 2; used.add(v); n++; if (x.pid === pid) return v; }
+  return 0;
 }

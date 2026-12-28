@@ -9,7 +9,7 @@ import { titleView, createView, roomView } from './ui/lobby.js';
 import { GameView } from './ui/game.js';
 import { logFixes } from './ui/panels.js';
 import { bindNav } from './ui/nav.js';
-import { makeHero } from './world/actors.js';
+import { makeHero, preloadSprites, heroSheet } from './world/actors.js';
 import { World } from './world/world.js';
 
 const root = document.getElementById('app');
@@ -106,7 +106,8 @@ const app = {
   titleHero: async look => {
     const key = look && JSON.stringify(look); if (key === app.heroKey) return; app.heroKey = key;
     if (!look) { app.hero?.dispose(); app.hero = null; app.heroOn = false; world?.titleFocus?.(false); world?.setSafeArea({}); return; }
-    await app.stageP; if (app.heroKey !== key || !world?.titleSpot) return;
+    await Promise.all([app.stageP, preloadSprites([heroSheet(look.job, look.alt)]).catch(() => {})]); if (app.heroKey !== key || !world?.titleSpot) return; // 新的載好才換掉舊的
+    preloadSprites([heroSheet(look.job, !look.alt)]).catch(() => {}); // 另一種長相先載著，按「換外觀」馬上就換
     app.hero?.dispose(); const a = app.hero = makeHero(world, look); a.root.position.set(...world.titleSpot.pos); world.scene.add(a.root);
     if (!app.heroOn) { app.heroOn = true; const wide = root.clientWidth - 444 - 516 > 170, top = wide ? 170 : 384, c = world.titleSpot.cam; c.dist0 ||= c.dist; c.dist = c.dist0 * Math.max(1, 270 / (root.clientHeight - top)); world.setSafeArea(wide ? { left: 516, right: 444, top } : { left: 280, right: 444, top }); world.titleFocus?.(true); } // 寬螢幕站在中間，窄的站在立繪下面
     a.play('cheer').then(() => { if (app.hero === a) a.play('idle', { loop: true }); });

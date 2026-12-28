@@ -57,6 +57,7 @@ const OLD_JOB = { rogue: 'ranger', artisan: 'rogue' };
 export function normalizeChar(c) {
   if (c && c.ver !== 2 && c.job && OLD_JOB[c.job]) c = { ...c, job: OLD_JOB[c.job] };
   const out = { ver: 2, job: JOBS[c?.job] ? c.job : null, mods: {}, alloc: {}, gen: c?.gen || 1, lastMarks: c?.lastMarks || null };
+  if (c?.look === 0 || c?.look === 1) out.look = c.look; // 自己選的長相
   for (const k of STATS) out.alloc[k] = Math.max(0, Math.round(c?.alloc?.[k] || 0));
   if (c?.mods) for (const k of STATS) out.mods[k] = clampMod(c.mods[k]);
   else for (const k of STATS) out.mods[k] = clampMod((c?.base?.[k] ?? RULES.BASE_STAT) - RULES.BASE_STAT); // 舊角色：轉生後的差值變成加減
