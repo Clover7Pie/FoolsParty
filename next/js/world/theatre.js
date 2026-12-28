@@ -71,7 +71,7 @@ export class Theatre {
   // 一個事件從頭到尾：暗場 → 進場 → 等大家選 → 蓄力 → 演結果 → 收尾的姿勢（一直動到事件結束）
   async run(c, heroes, sheets) {
     const W = this.world, alive = () => this.cur === c; const late = c.ev.stage === 'result';
-    const nap = ms => new Promise(r => setTimeout(r, ms)), pre = Promise.all([preloadSprites(sheets), c.act === shop ? this.prep : 0]), load = Promise.race([pre, nap(2200)]); await Promise.all([nap(90), Promise.race([pre, nap(1200)])]); if (!alive()) return; // 等一下下：同一瞬間又被收掉的事件不演；人物還沒畫好的話，先讓大家繼續看棋盤，不要在全黑的時候等
+    const nap = ms => new Promise(r => setTimeout(r, ms)), pre = Promise.all([preloadSprites(sheets), c.act === shop ? this.prep : 0]), load = Promise.race([pre, nap(5200)]); await Promise.all([nap(90), Promise.race([pre, nap(3600)])]); if (!alive()) return; // 等一下下：同一瞬間又被收掉的事件不演；人物還沒畫好的話，先讓大家繼續看棋盤，不要在全黑的時候等
     c.fading = true; await W.fadeTo(1, 170); if (!alive()) return; c.black = true; this.clearStage(); this.board.setActive(false); await load; if (!alive()) return;
     const S = this.S = new Stage(W, this.board, this.board.place?.stageOf?.[c.ev.defId] || markOf(c.act, c.ev)), slots = S.slots(heroes.length); S.ev = c.ev; S.fin = c.fin; S.onHurt = (pid, d) => this.onHurt?.(pid, d); S.icon = id => this.icon(id, S);
     S.H = S.heroes = heroes.map((h, i) => ({ ...h, i, home: { x: slots[i][0], z: slots[i][1] }, a: S.add(makeHero(W, h), -9, 0, slots[i][1], 'right') }));
