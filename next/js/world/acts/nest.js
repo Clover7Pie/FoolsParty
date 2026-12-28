@@ -8,7 +8,7 @@ const live = S => S.H.filter(h => !h.gone);
 let SNOT = null; const snot = () => { if (!SNOT) { const [w, h, f] = ART.snot; SNOT = document.createElement('canvas'); SNOT.width = w; SNOT.height = h; f(SNOT.getContext('2d')); } return SNOT; };
 const HOME = [[[-1.7, .5]], [[-2.4, .7], [-1.0, .25]], [[-3.0, .75], [-1.9, .15], [-.7, .75]], [[-3.6, .8], [-2.6, .15], [-1.5, .85], [-.5, .2]]];
 // 老龍的鼻子在哪裡（臉朝左）
-const nose = d => ({ x: d.root.position.x - d.width * .405, y: d.root.position.y + d.hop + d.height * (d.anim === 'down' ? .60 : .70), z: d.root.position.z + .25 });
+const nose = d => ({ x: d.root.position.x - d.width * .375, y: d.root.position.y + d.hop + d.height * (d.anim === 'down' ? .66 : .77), z: d.root.position.z + .25 });
 // 睡覺的呼吸：鼻涕泡泡一大一小、鼻子前面的氣
 function snore(S, d) {
   const b = item(S, snot(), .9, 0, -9, 0, { mid0: true, lit: false }); let t = 0, on = true; b.noShadow = true;

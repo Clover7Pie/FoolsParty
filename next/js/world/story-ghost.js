@@ -25,7 +25,7 @@ export const BLEND = { attack: .05, hurt: .06, idle: .16 };
 const ground = plant(BONES, [['body', 260, 1366], ['body', 340, 1386], ['body', 460, 1376]], 1382);
 const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[i + 2]) return k[i + 1] + (k[i + 3] - k[i + 1]) * ss((u - k[i]) / (k[i + 2] - k[i] || 1)); return k[k.length - 1]; };
 export function pose(p, f, { anim, t, clock, small, blink, actor }) {
-  if (!actor.ghostMat) { actor.ghostMat = 1; actor.mat.alphaTest = .02; actor.u.uOut.value = 2; } // 淡入淡出要平順
+  if (!actor.ghostMat) { actor.ghostMat = 1; actor.mat.alphaTest = .02; actor.mat.color.set('#bcc6e0'); actor.u.uOut.value = 2; } // 淡入淡出要平順
   const w = (n, v) => { p[n] = (p[n] || 0) + v; }, br = Math.sin(clock * 2.6); f.eyes = 'cute'; f.mouth = 'smile'; f.sweat = false;
   Object.assign(p, { 'body.sy': 1 + br * .018, 'body.sx': 1 - br * .014, 'body.r': Math.sin(clock * 1.3) * .03, 'face.y': -br * 4, 'hat.y': -br * 4 - 2, wph: clock * 3.4, wave: 1, 'armN.r': -.05 + br * .04, 'armF.r': -.04 - br * .04 }); const e = 1 + small * .1; for (const n of ['eyeL', 'eyeR', 'mouth']) p[n + '.sx'] = p[n + '.sy'] = e;
   const scare = k => { f.eyes = 'open'; f.mouth = 'rest'; const z = Math.sin(clock * 34); w('armN.r', -.2 * k); w('armF.r', -.12 * k); w('armN2.r', z * .02); w('armF2.r', -z * .02); w('body.r', .08 * k); p['body.sx'] += .09 * k; p['body.sy'] += .08 * k; w('hat.y', -34 * k); w('hat.r', -.06 * k); p.wave = 1.6; for (const n of ['eyeL', 'eyeR', 'mouth']) { p[n + '.sx'] *= 1 + .1 * k + z * .01; p[n + '.sy'] *= 1 + .1 * k + z * .01; } w('face.x', Math.sin(clock * 41) * 2.4); };
