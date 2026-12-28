@@ -1,11 +1,11 @@
 // 繪本風的村貓（照牠自己的圖 手繪繪本/貓）：灰紫色虎斑、半瞇的琥珀色眼睛、右邊耳朵缺一小角、紅項圈鈴鐺、白襪子。外形在 story-cat-art.js
 // 座標是原圖像素（1024×1536），腳底 y=1330，臉朝右。站著：尾巴慢慢擺，偶爾抬起前腳舔一舔、抖抖耳朵；走、跑：四隻腳輪流
 import { D } from './story-cat-art.js';
-import { faces, parts, FACE_ALT, ss } from './story-ink.js';
+import { faces, parts, FACE_ALT, ss, art, plant, patch } from './story-ink.js';
 const F = faces({ L: [702, 612, 74, 34, .04], R: [884, 576, 32, 34, -.16], M: [842, 676, 50, 42, -.22], lash: '#33211f', lid: '#6a525b' });
 // 右邊伸到臉外面的鬍鬚
 const whisk = b => b.ln(['930,592 962,582 1002,577', '932,626 970,616 1012,620', '934,640 976,648 1006,672'], 4.6, '#4a3436', { free: true, taper: 1.6 });
-export const PARTS = parts(D, [['tail'], ['legHF'], ['legFF'], ['body'], ['legHN'], ['collar', { s: 1.1 }], ['whisk', { box: [920, 566, 1022, 684], draw: whisk }], ['face', { s: 1.1 }], ['legFN'], ['eyeL', { s: 1.4 }], ['eyeR', { s: 1.4 }], ['mouth', { s: 1.3 }], ['FACES']], F);
+export const PARTS = parts(D, [['tail'], ['legHF'], ['legFF'], ['body', { box: D.body.b, draw: patch(art(D.body), '436,1046 484,1046 484,1086 440,1086', '#dfc2b8') }], ['legHN'], ['collar', { s: 1.1 }], ['whisk', { box: [920, 566, 1022, 684], draw: whisk }], ['face', { s: 1.1 }], ['legFN'], ['eyeL', { s: 1.4 }], ['eyeR', { s: 1.4 }], ['mouth', { s: 1.3 }], ['FACES']], F);
 export const HIDE = FACE_ALT, SCALE = .62, AW = 2048, H = 1020, W = 940, K = .8 / H, FOOT = [500, 1330], VIEW = [-320, 20, 1220, 1480];
 export const BONES = {
   root: [null, 500, 1330], body: ['root', 480, 950], head: ['body', 640, 770], earN: ['head', 560, 540], earF: ['head', 835, 470], eyeL: ['head', 702, 612], eyeR: ['head', 884, 576], mouth: ['head', 842, 676], collar: ['body', 720, 800], bell: ['collar', 790, 826],
@@ -21,6 +21,7 @@ export const SKIN = {
 export const WARP = {}, SPRING = { t2: { w: 10, z: .25, g: 0, v: .00016, vy: .0003, max: .6 }, t3: { w: 9, z: .2, g: 0, v: .0002, vy: .0004, max: .8 }, earN: { w: 18, z: .2, g: 0, v: -.0001, max: .3 }, earF: { w: 18, z: .2, g: 0, v: -.0001, max: .3 }, bell: { w: 13, z: .16, g: .7, v: .0002, max: .5 } };
 export const BLEND = { run: .08, walk: .08, idle: .16, hurt: .05 };
 const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[i + 2]) return k[i + 1] + (k[i + 3] - k[i + 1]) * ss((u - k[i]) / (k[i + 2] - k[i] || 1)); return k[k.length - 1]; };
+const ground = plant(BONES, [['hn2', 45, 1290], ['hn2', 100, 1298], ['hn2', 172, 1270], ['hf2', 330, 1270], ['hf2', 450, 1255], ['hf2', 380, 1262], ['ff2', 850, 1180], ['fn2', 530, 1320], ['fn2', 600, 1333], ['fn2', 684, 1295], ['ff2', 890, 1235], ['ff2', 945, 1260], ['ff2', 980, 1210], ['body', 300, 1098], ['body', 640, 1108]], 1316);
 const R0 = { hn: -.2, hf: .06, fn: .1, ff: .5 }; // 原圖四隻腳各自踏在不同的地方：轉多少才是站直
 export function pose(p, f, { anim, t, clock, small, blink }) {
   const w = (n, v) => { p[n] = (p[n] || 0) + v; }, br = Math.sin(clock * 2.4), e = 1 + small * .12, legs = (hn, hf, fn, ff, k = [0, 0, 0, 0]) => { [hn, hf, fn, ff].forEach((v, i) => { const n = ['hn', 'hf', 'fn', 'ff'][i]; w(n + '1.r', v); w(n + '2.r', k[i]); }); };
@@ -29,7 +30,7 @@ export function pose(p, f, { anim, t, clock, small, blink }) {
   if (/^(walk|run|panic|jump|fly|attack)$/.test(anim)) {
     const W = anim === 'walk', a = t * (W ? 9 : 17), q = W ? .5 : 1, s = Math.sin(a), L = (n, ph, k) => { const v = Math.sin(a + ph); w(n + '1.r', R0[n] - v * k * q); w(n + '2.r', (Math.max(0, Math.cos(a + ph)) * .95 - .04) * (W ? .62 : 1) * (n[0] === 'h' ? .8 : 1)); };
     L('hn', 0, W ? .74 : .92); L('hf', W ? 3.1 : .5, W ? .7 : .9); L('fn', W ? 1.6 : 2.7, W ? .72 : .86); L('ff', W ? 4.7 : 3.2, W ? .72 : .8);
-    if (!W) w('root.y', -Math.max(0, Math.sin(a + .5)) * 90); w('body.r', s * (W ? .015 : .07)); w('head.r', -s * (W ? .02 : .06) + (W ? 0 : .06)); w('head.y', Math.sin(a * 2) * (W ? 5 : 4)); w('t1.r', (W ? 0 : -.35) + s * .06); w('t2.r', (W ? 0 : -.3) + Math.sin(a - .8) * .14); w('t3.r', Math.sin(a - 1.6) * .24); w('earN.r', -.3 * q); w('earF.r', -.2 * q);
+    if (!W) w('root.y', -Math.max(0, Math.sin(a + .5)) * 90); w('body.r', s * (W ? .015 : .07)); w('head.r', -s * (W ? .02 : .06) + (W ? 0 : .06)); w('head.y', Math.sin(a * 2) * (W ? 5 : 4)); w('t1.r', (W ? 0 : -.35) + s * .06); w('t2.r', (W ? 0 : -.3) + Math.sin(a - .8) * .14); w('t3.r', Math.sin(a - 1.6) * .24); w('earN.r', -.3 * q); w('earF.r', -.2 * q); ground(p);
     if (/panic|fly/.test(anim)) { f.eyes = 'hurt'; f.mouth = 'shout'; f.sweat = true; } return;
   }
   w('body.y', br * 2.5); w('head.y', br * 2.5); const st = () => legs(-.1, .04, .04, .5, [0, 0, 0, -.12]);
@@ -42,6 +43,6 @@ export function pose(p, f, { anim, t, clock, small, blink }) {
       if (c < .25) w('earN.r', -Math.sin(c / .25 * Math.PI) * .4); if (c > 1.4 && c < 1.65) w('earF.r', Math.sin((c - 1.4) / .25 * Math.PI) * .35); if (k === 0) w('head.r', Math.sin(clock * .8) * .04);
     }
   }
-  if (blink && f.eyes === 'open') f.eyes = 'shut';
+  ground(p); if (blink && f.eyes === 'open') f.eyes = 'shut';
 }
 export function show(f) { const h = {}; for (const n of FACE_ALT) h[n] = 1; h.sweat = f.sweat ? 0 : 1; h.eyeL = h.eyeR = f.eyes === 'open' ? 0 : 1; if (f.eyes !== 'open') h['eye' + f.eyes[0].toUpperCase() + f.eyes.slice(1)] = 0; h.mouth = f.mouth === 'rest' ? 0 : 1; if (f.mouth !== 'rest') h['m' + f.mouth[0].toUpperCase() + f.mouth.slice(1)] = 0; return h; }

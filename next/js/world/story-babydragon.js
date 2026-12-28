@@ -1,7 +1,7 @@
 // 繪本風的小龍（照牠自己的圖 手繪繪本/小龍）：下山找打工。安全帽頭燈從角中間戴上去，紅條紋領帶、名牌、公事包，手裡舉著自己畫的履歷。外形在 story-babydragon-art.js
 // 座標是原圖像素（1024×1536），腳底 y=1440，臉朝右
 import { D } from './story-babydragon-art.js';
-import { faces, parts, FACE_ALT, ss } from './story-ink.js';
+import { faces, parts, FACE_ALT, ss, plant } from './story-ink.js';
 const F = faces({ L: [574, 416, 56, 52, .02], R: [680, 376, 32, 38, .1], M: [690, 524, 58, 40, -.06], lash: '#1d3532', lid: '#3d8a7a', in: '#7c2f35' });
 // 打嗝的小煙圈；打噴嚏噴出來的小火
 const puff = b => { for (const [x, y, r] of [[840, 470, 24], [866, 450, 30], [896, 470, 26], [870, 490, 24]]) b.dot(x, y, r, '#fff8ec', { free: true }); b.ln('820,484 818,454 842,440 862,420 892,430 906,450 924,470 910,496 880,508 846,502 820,484', 4.6, '#7a8a90', { free: true }); };
@@ -24,6 +24,7 @@ export const WARP = {};
 const sp = (w, wind, max, g = .06, v = .0002) => ({ w, z: .22, g, v, vy: .0002, max, wind }), TAU = Math.PI * 2;
 export const SPRING = { tail1: sp(9, .02, .22), tail2: sp(8.5, .03, .32), tail3: sp(8, .06, .45), tie: sp(11, .015, .5, .8, .00012), tie2: sp(10, .04, .5, .1), helm: { w: 13, z: .16, g: .05, v: .00005, vy: .0001, max: .11 }, earN: sp(13, .03, .45), earF: sp(13, .03, .4), case: sp(9, .02, .5, .95, .00012) };
 export const BLEND = { attack: .07, hurt: .05, run: .1, idle: .18, fly: .12, down: .1, happy: .1 };
+const ground = plant(BONES, [['ftN', 255, 1395], ['ftN', 340, 1450], ['ftN', 475, 1432], ['ftF', 635, 1400], ['ftF', 780, 1432], ['ftF', 870, 1412], ['body', 440, 1300], ['body', 560, 1290], ['body', 700, 1240], ['case', 160, 1240], ['case', 390, 1290], ['wing', 250, 640], ['wing', 200, 720], ['helm', 330, 330]], 1426);
 const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[i + 2]) return k[i + 1] + (k[i + 3] - k[i + 1]) * ss((u - k[i]) / (k[i + 2] - k[i] || 1)); return k[k.length - 1]; };
 export function pose(p, f, { anim, u, t, clock, small, blink }) {
   const w = (n, v) => { p[n] = (p[n] || 0) + v; }, br = Math.sin(clock * 2.6); Object.assign(f, { eyes: 'open', mouth: 'rest', brow: 0, browA: 0, puff: false, sweat: false });
@@ -39,11 +40,11 @@ export function pose(p, f, { anim, u, t, clock, small, blink }) {
     case 'give': case 'point': { const k = seg(t, 0, 0, .2, 1); w('chest.r', .15 * k); w('head.r', .12 * k); w('armF.r', .06 * k); w('armF.x', 26 * k); f.eyes = 'shut'; break; }
     case 'guard': { w('body.y', br * 3); w('armF.r', .08 + Math.sin(clock * 24) * .015); w('head.r', .06); f.brow = -8; f.browA = -.2; f.mouth = 'hurt'; break; }
     case 'hurt': case 'shock': { const k = seg(t, 0, 0, .05, 1, .5, .7); w('body.x', -40 * k); w('body.r', -.12 * k); w('head.r', -.14 * k); f.eyes = anim === 'hurt' ? 'hurt' : 'open'; f.mouth = anim === 'hurt' ? 'hurt' : 'shout'; f.brow = -10; f.browA = -.2; f.sweat = true; w('armF.r', -.26 * k); w('armN.r', .26 * k); leg('F', -.3 * k, -14 * k, .1); leg('N', .12 * k, 0, 0); w('helm.y', -30 * k); w('helm.r', -.1 * k); flap(20, .2 * k, .25 * k); break; }
-    case 'down': case 'fall': case 'prone': { const k = ss(t / .34); w('root.r', -1.35 * k); w('root.y', -215 * k - Math.sin(k * Math.PI) * 40); w('root.x', 420 * k); f.eyes = 'hurt'; f.mouth = 'hurt'; w('armF.r', -.3 * k); leg('N', -.2 * k, 0, 0); leg('F', -.5 * k, 0, 0); break; }
+    case 'down': case 'fall': case 'prone': { const k = ss(t / .34); w('root.r', -1.35 * k); w('root.y', -215 * k - Math.sin(k * Math.PI) * 40); w('root.x', 420 * k); f.eyes = 'hurt'; f.mouth = 'hurt'; w('armF.r', -.3 * k); w('armN.r', -.75 * k); w('elN.r', -.3 * k); p['tail1.sx'] = p['tail1.sy'] = 1 - .98 * k; w('wing.r', .9 * k); p['wing.sx'] = p['wing.sy'] = 1 - .25 * k; leg('N', -.2 * k, 0, 0); leg('F', -.5 * k, 0, 0); break; }
     case 'sit': case 'rest': case 'kneel': w('body.y', 146); leg('N', -1.3, -44, .05); leg('F', -1.3, -40, .05); w('chest.r', .04); w('head.r', .1); w('armN.r', .34); w('elN.r', .4); f.eyes = 'shut'; f.brow = -6; f.browA = -.2; f.mouth = anim === 'sit' ? 'rest' : 'hurt'; break;
     case 'sad': w('head.r', .16); w('head.y', 14); w('chest.r', .05); w('armF.r', .3); w('earN.r', .3); w('earF.r', .2); f.eyes = 'shut'; f.mouth = 'hurt'; f.brow = -8; f.browA = -.26; w('tail3.r', .3); break;
     default: { const c = clock % 7; if (c > 2 && c < 3.6) { const k = Math.sin((c - 2) / 1.6 * Math.PI); w('armF.r', (-.13 + Math.sin(c * 14) * .03) * k); w('head.r', -.04 * k); f.brow = -7 * k; if (k > .4) f.mouth = 'shout'; } if (c > 5 && c < 6) { const k = c - 5, z = Math.sin(k * Math.PI); f.puff = true; p['puff.sx'] = p['puff.sy'] = Math.max(.01, z); p['puff.x'] = k * 30; p['puff.y'] = -k * 26; if (k < .6) f.eyes = 'shut'; } } // 舉高履歷給大家看；打一個小煙嗝
   }
-  if (blink && f.eyes === 'open') f.eyes = 'shut'; w('browL.y', f.brow); w('browR.y', f.brow * .5); w('browL.r', f.browA); w('browR.r', -f.browA * .6);
+  ground(p); if (blink && f.eyes === 'open') f.eyes = 'shut'; w('browL.y', f.brow); w('browR.y', f.brow * .5); w('browL.r', f.browA); w('browR.r', -f.browA * .6);
 }
 export function show(f) { const h = {}; for (const n of FACE_ALT) h[n] = 1; h.sweat = f.sweat ? 0 : 1; h.eyeL = h.eyeR = f.eyes === 'open' ? 0 : 1; if (f.eyes !== 'open') h['eye' + f.eyes[0].toUpperCase() + f.eyes.slice(1)] = 0; h.mouth = f.mouth === 'rest' ? 0 : 1; if (f.mouth !== 'rest') h['m' + f.mouth[0].toUpperCase() + f.mouth.slice(1)] = 0; h.puff = f.puff ? 0 : 1; return h; }

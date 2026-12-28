@@ -66,7 +66,7 @@ const pollen = (S, p, n, o = {}) => S.fx.burst(p, 'smoke', n, { col: ['#ffe45c',
 export const elfgate = {
   mark: 'plaza', sheets: ['door', 'elf'],
   async setup(S) {
-    const d = S.d = S.npc('door', 2.2, -1.95, 'left'), big = d.story ? 1.3 : 1; d.root.scale.setScalar(big); d.play('idle'); S.mth = { x: 2.05, y: d.story ? 1.12 : 1, z: -1.72 }; S.hd = d.story ? .95 : 1.2; // S.hd：頭頂的符號要再高多少（門放大了）
+    const d = S.d = S.npc('door', 2.2, -1.95, 'left'), big = d.story ? 1.3 : 1; d.root.scale.setScalar(big); d.play('idle'); S.mth = { x: 2.05, y: d.story ? 1.6 : 1, z: -1.72 }; S.hd = d.story ? .95 : 1.2; // S.hd：頭頂的符號要再高多少（門放大了）
     await enterHeroes(S); const f = live(S)[0]; if (f) { f.a.play('point'); S.hop(f.a, .1, .16); } S.sfx('door'); d.play('knock', { speed: 1.4 }); S.shakeA(d, .05, .3); await S.wait(.34);
     d.play('talk'); S.squash(d, .07, .3); S.shake(.08); S.bubble(d, 'q', 0, { up: S.hd - 1.25, dx: -1.2 }); live(S).forEach((h, i) => { h.a.play('shock'); S.bubble(h.a, 'ex', .6); S.wait(.55 + i * .08).then(() => { if (!S.phase) { h.a.play('idle'); S.bubble(h.a, 'dots', 1.2); } }); }); await S.wait(.3);
     S.every(1.6, 2.8, () => { if (S.phase) return; if (Math.random() < .5) { d.play(pick(['talk', 'talk', 'think'])); S.squash(d, .04, .3); } else { const h = pick(live(S)); if (h) { S.bubble(h.a, pick(['q', 'dots']), 1.1); h.a.face(pick(['left', 'right', 'down'])); } } });
@@ -94,7 +94,7 @@ export const elfgate = {
     // 答對：門不甘願地開；答得太好，門哭了，精靈出來送祝福
     const win = [...ok, ...big]; if (!win.length) { S.cam({}, 2); return; }
     win.forEach(h => { h.a.play('point'); S.bubble(h.a, 'idea', .5); }); S.sfx('turn'); await S.wait(.26 * q); win.forEach(h => S.bubble(h.a, 'ok', .7));
-    if (big.length) { d.play('sad', { loop: true }); S.sfx(['aww', 'sparkle']); S.bubble(d, 'heart', 1, { up: S.hd - 1.25, dx: -1.2 }); const e1 = S.every(.05, .08, () => { for (const s of [-1, 1]) S.fx.burst({ x: 2.2 + s * .34, y: d.story ? 1.95 : 1.4, z: -1.7 }, 'water', 2, { size: 1.05, each: () => ({ vx: s * rand(.8, 2.6), vy: rand(1, 2.6), vz: rand(.3, 1) }) }); }); S.shakeA(d, .04, .7); await S.wait(.72 * q); e1(); }
+    if (big.length) { d.play('sad', { loop: true }); S.sfx(['aww', 'sparkle']); S.bubble(d, 'heart', 1, { up: S.hd - 1.25, dx: -1.2 }); const e1 = S.every(.05, .08, () => { for (const s of [-1, 1]) S.fx.burst({ x: 2.2 + s * .34, y: d.story ? 2.15 : 1.4, z: -1.7 }, 'water', 2, { size: 1.05, each: () => ({ vx: s * rand(.8, 2.6), vy: rand(1, 2.6), vz: rand(.3, 1) }) }); }); S.shakeA(d, .04, .7); await S.wait(.72 * q); e1(); }
     else { d.play('angry', { loop: true }); S.bubble(d, 'anger', .7, { up: S.hd - 1.25, dx: -1.2 }); S.shakeA(d, .05, .36); await S.wait(.36 * q); S.sfx('sigh'); S.fx.burst(M, 'smoke', 7, { size: .7, vx: -1.4 }); }
     d.play('open', { speed: 1.7 }); S.sfx(['door', 'slide_up']); await S.wait(.42 * q); halo(S, { x: 2.2, y: 1.4, z: -1.75 }, big.length ? 4.6 : 3.2, '#e8ffb0', { dur: 1, a: .7 }); S.fx.burst({ x: 2.2, y: .8, z: -1.6 }, big.length ? 'petal' : 'leaf', big.length ? 14 : 8, { each: () => ({ x: rand(-.5, .5), y: rand(0, 1.2), z: 0, vx: rand(-3, -.6), vy: rand(-.1, 1.1), vz: rand(.4, 1.4), life: rand(1.2, 2.4) }) });
     if (!big.length) { ok.forEach((h, i) => { coinsTo(S, { x: 2.2, y: 1, z: -1.5 }, h, 4); cheer(S, h, { d: i * .06 }); }); S.sfx('good'); await S.wait(.3); }
