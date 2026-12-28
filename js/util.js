@@ -1,8 +1,9 @@
 import { ANIMALS, COLORS } from './data.js';
 
-const PREFIX = 'foolsparty.';
+const PREFIX = 'foolsparty.next.'; // 新版的存檔（還在預覽版時就用這個名字，換成正式版後照用，進度和設定才接得上）
+const OLD = 'foolsparty.', FROM_OLD = ['me', 'char', 'lastCode']; // v0.13.3 以前的名字、角色、邀請碼：新版還沒存過時拿來用
 export const store = {
-  get(k, def = null) { try { const v = localStorage.getItem(PREFIX + k); return v == null ? def : JSON.parse(v); } catch { return def; } },
+  get(k, def = null) { try { const v = localStorage.getItem(PREFIX + k); return v != null ? JSON.parse(v) : FROM_OLD.includes(k) ? JSON.parse(localStorage.getItem(OLD + k)) ?? def : def; } catch { return def; } },
   set(k, v) { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch { /* ignore */ } },
   del(k) { try { localStorage.removeItem(PREFIX + k); } catch { /* ignore */ } },
 };

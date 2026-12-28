@@ -6,6 +6,8 @@
 // fit: 'fixed' → 外框高度固定（事件彈窗、訊息框），內容照外框高度分頁。
 //      'auto'  → 外框高度跟著內容，但最多 maxH（中間跳出的卡片）。
 
+import { icon } from './icons.js';
+
 // tail：一段最後只有按鈕（或「等誰…」）的區塊，不會自己佔一頁（v0.13.2）
 const isTail = html => /^<div class="[^"]*\btail\b/.test(html);
 const TAIL_GROW = 60; // 高度跟著內容的卡片，為了收尾按鈕最多可以再長高多少
@@ -33,10 +35,13 @@ export class Pager {
     el.classList.add('pager', fit === 'fixed' ? 'pg-fixed' : 'pg-auto');
     if (compact) el.classList.add('pg-compact');
     el.innerHTML = `<div class="pg-body pg-page"></div><div class="pg-measure pg-page" aria-hidden="true"></div>
-      <div class="pg-nav"><button class="small pg-prev" data-pg="prev" title="上一頁">${compact ? '▲' : '◀ 上一頁'}</button><span class="pg-num"></span><span class="pg-hint"></span><button class="small pg-next" data-pg="next" title="下一頁">${compact ? '▼' : '下一頁 ▶'}</button></div>`;
+      <div class="pg-nav"><button type="button" class="pg-btn pg-prev" data-pg="prev" aria-label="上一頁">${icon('next')}</button><span class="pg-num"></span><button type="button" class="pg-btn pg-next" data-pg="next" aria-label="下一頁">${icon('next')}</button><span class="pg-hint"></span></div>`;
     this.body = el.querySelector('.pg-body');
     this.measure = el.querySelector('.pg-measure');
     this.nav = el.querySelector('.pg-nav');
+    // 框的大小一變（打開、變寬、轉向）就重新量；一開始還看不到的，看得到時也會在這裡重排
+    this.ro = window.ResizeObserver && new ResizeObserver(() => { const w = this.body.clientWidth, hh = this.body.clientHeight; if (this.key != null && w && (this.dirty || w !== this.mw || (this.fit === 'fixed' && hh !== this.mh))) this.relayout(); });
+    this.ro?.observe(this.body);
     this.key = null;
     this.sections = [];
     this.pages = [];
@@ -48,7 +53,7 @@ export class Pager {
       const b = e.target.closest('[data-pg]');
       if (b) { e.stopPropagation(); this.go(b.dataset.pg === 'next' ? 1 : -1); return; }
       // 點文字區（不是按鈕）也會翻到下一頁
-      if (e.target.closest('.pg-body') && !e.target.closest('button, input, select, label, a, [data-copy], .nametag')) this.go(1);
+      if (e.target.closest('.pg-body') && !e.target.closest('button, input, select, label, a, [data-copy], .nametag') && this.pages.length > 1) this.go(1);
     });
   }
 
@@ -96,7 +101,7 @@ export class Pager {
   paginate(sections) {
     const w = this.body.clientWidth;
     const hgt = this.fit === 'fixed' ? this.body.clientHeight : this.maxH;
-    const pages = [];
+    const pages = []; this.mw = w; this.mh = this.body.clientHeight;
     // 還看不到（被藏起來）就先全部放一頁，等看得到再重排
     this.dirty = !w || !hgt;
     if (this.dirty) {
@@ -202,11 +207,8 @@ export class Pager {
     next.classList.toggle('pulse', !blocked && this.idx < n - 1 && this.idx >= this.seen);
     // 後面的頁有要你選的：提醒往下翻
     const later = this.pages.some((q, j) => j > this.idx && q.gate);
-    this.nav.querySelector('.pg-hint').textContent = blocked && this.idx < n - 1 ? '先在上面選好' : later ? '下一頁有要你選的 ▶' : '';
-    // 窄的訊息框沒有提示欄：被擋住時把頁碼換成「先選好」
-    if (this.el.classList.contains('pg-compact') && blocked && this.idx < n - 1) this.nav.querySelector('.pg-num').textContent = '先選好';
-    // 窄的訊息框沒有提示欄：被擋住時把頁碼換成「先選好」
-    if (this.el.classList.contains('pg-compact') && blocked && this.idx < n - 1) this.nav.querySelector('.pg-num').textContent = '先選好';
+    this.nav.querySelector('.pg-hint').textContent = blocked && this.idx < n - 1 ? '先在上面選好' : later ? '下一頁有要你選的' : '';
+    this.onPage?.(this.idx, n);
   }
 
   // 外框大小變了（視窗縮放）就重排
