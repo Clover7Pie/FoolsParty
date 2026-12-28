@@ -1,10 +1,10 @@
 // 僧侶 B（棕髮、額飾、圓環杖）：關節和會晃的地方。外形在 story-monk2-art.js（照她自己的立繪）
 import { D } from './story-monk2-art.js';
-import { faces, parts, poser, shower, cloth, rig, mixS, SW, ss, BLEND } from './story-ink.js';
+import { faces, parts, lend, art, patch, mouthOf, poser, shower, cloth, rig, mixS, SW, ss, BLEND } from './story-ink.js';
 const S = 1.25, F = faces({ L: [520, 228, 40, 32, .02], R: [624, 228, 18, 30, .04], M: [596, 302, 26, 24, 0], lash: '#3d2620', lid: '#c9805c' });
 export const PARTS = parts(D, [
   ['hairB'], ['bootW', { use: 'bootR' }], ['bootL'], ['bootR'], ['skirtF'], ['tab'], ['neck'], ['torso'], ['sashT', { tint: 1 }], ['sash', { tint: 1 }], ['slL'], ['handL', { s: 1.2 }], ['slR'], ['capel'], ['brooch'],
-  ['ear'], ['face', { s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', { s: 1.4 }], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ['hairF', { s: 1.1 }], ['band'], ['staff'], ['handR', { s: 1.25 }],
+  ['ear'], ['face', { box: D.face.b, draw: patch(art(D.face), '570,276 612,276 614,296 604,312 602,330 592,335 580,332 570,316 571,300 575,292', '#fcd8bb'), s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', mouthOf(D, '570,276 612,276 614,296 604,312 602,330 592,335 580,332 570,316 571,300 575,292')], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ...lend(D.hairF, { L: ['496,202 500,202 510,195 520,191.5 530,191 545,193 549,194 558,197 558,210 549,209 530,206 518,206 508,214 496,214', '541,183 553,183 553,193.5 545,192.5 541,188'], R: ['625,204 632.5,204 632.5,216 625,216'], wipe: ['498,200 505,186 516,158 545,158 540,180 541,184 546,193 530,191 520,191.5 510,195 500,202'] }), ['band'], ['staff'], ['handR', { s: 1.25 }],
 ], F);
 export const K = .00116, FOOT = [500, 1510], H = 1490, W = 800, VIEW = [-600, -600, 1620, 1640];
 const legL = [[380, 1000], [365, 1210], [350, 1460]], legR = [[600, 1000], [600, 1210], [600, 1460]], armL = [[400, 500], [310, 600], [210, 590]], armR = [[650, 520], [715, 640], [815, 605]];

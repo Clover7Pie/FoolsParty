@@ -1,13 +1,13 @@
 // 盜賊 B（藍綠馬尾、頭巾、鑰匙圈）：關節和會晃的地方。外形在 story-rogue2-art.js（照她自己的立繪）；鑰匙圈套在手指上，會自己晃
 import { D } from './story-rogue2-art.js';
-import { faces, parts, poser, shower, cloth, rig, mixS, SW, ss, palmFist, backFist, palmBox, skinOf, BLEND } from './story-ink.js';
+import { faces, parts, lend, poser, shower, cloth, rig, mixS, SW, ss, palmFist, backFist, palmBox, skinOf, BLEND } from './story-ink.js';
 const S = 1.25, F = faces({ L: [546, 250, 46, 24, 0], R: [650, 238, 18, 30, .03], M: [612, 312, 36, 30, .06], lash: '#2a2024', lid: '#d08a68' }), SK = skinOf('#fbd0ae', '#6b3a2c'), GL = { m: '#6b4a40', l: '#846154', d: '#523730', k: '#38241f' }, HL = [398, 716, .1];
 const upR = b => b.shape('668,470 700,466 734,490 756,540 778,610 780,650 752,668 722,656 700,610 678,560 662,510', '#65473d', { ink: 5, inkC: '#38241f' }).sh('664,500 690,520 716,590 738,664 716,660 690,600', '#4e362f', .8, 0).sh('704,480 730,500 752,560 740,560 716,510', '#7d5c50', .7, 0).ln(['742,566 726,584 716,606', '756,600 742,612'], 3.6, '#3c2822'); // 手舉開時才看得到的上臂袖子
 const shine = b => { const o = { free: true, taper: 0 }; for (const s of ['842,478 836,530 830,556', '857,492 855,584', '874,484 879,530 884,560 889,588', '888,484 904,556 916,586', '906,474 928,510 940,538 952,554']) b.ln(s, 6.4, '#8f9298', o).ln(s, 3, '#d3d5d9', o); b.ln('842,476 852,480', 5, '#b4b6bb', o); };
 export const PARTS = parts(D, [
   ['tailB'], ['hairB'], ['pantsW', { use: 'pantsR' }], ['bootW', { use: 'bootR' }], ['pantsL'], ['bootL'], ['pantsR'], ['bootR'], ['scrap'], ['neck'], ['upR', { box: [650, 456, 792, 680], draw: upR }], ['shirtT'], ['sash', { tint: 1 }], ['torso'], ['sashT', { tint: 1 }], ['belt'], ['knot', { tint: 1 }], ['pouch'],
   ['foreR'], ['slR'], ['gloR', { s: 1.2 }], ['keys', { s: 1.2 }], ['shine', { box: [820, 466, 962, 598], draw: shine, s: 1.2 }], ['finR', { s: 1.25 }], ['foreL'], ['handL', { s: 1.15 }], ['palmL', { box: palmBox(...HL, .92), draw: palmFist(...HL, .92, SK, { G: GL }), s: 1.1 }], ['backL', { box: palmBox(...HL, .92), draw: backFist(...HL, .92, SK, { G: GL }), s: 1.1 }], ['gloL'], ['slL'],
-  ['ear'], ['ring', { s: 1.2 }], ['face', { s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', { s: 1.4 }], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ['hairF', { s: 1.1 }], ['band'],
+  ['ear'], ['ring', { s: 1.2 }], ['face', { s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', { s: 1.4 }], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ...lend(D.hairF, { L: ['566,238 586,238 586,252 566,252', '560,222 574,222 574,230 560,230'], B: ['569,196 581,196 581,206 569,206'], wipe: ['560,206 590,206 592,225 592,240 591.5,248 589,258 588,262 560,262', '565,188 589,188 590,206 565,206'] }), ['band'],
 ], F);
 export const K = .00115, FOOT = [480, 1512], H = 1495, W = 760, VIEW = [-560, -560, 1640, 1640];
 const legL = [[440, 890], [370, 1080], [320, 1440]], legR = [[580, 890], [580, 1090], [620, 1440]], armL = [[400, 460], [285, 600], [398, 716]], armR = [[690, 490], [750, 650], [775, 470]];

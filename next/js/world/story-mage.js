@@ -1,5 +1,6 @@
 // 繪本風女法師：每個零件的形狀、顏色、線條（座標是 1024×1536 的原稿像素，腳底約 y=1512）。
 // 只有座標和顏色，沒有圖檔；怎麼動寫在 story-mage-rig 那一段（檔案下半）。
+import { mageL, mageR } from './story-eyes.js';
 import { INK, mix } from './story-paint.js';
 const C = {
   hat: '#66639a', hatL: '#8a80a8', hatD: '#4b4973', hatX: '#3f3c62', und: '#4a466d', undL: '#7a6b8e', gold: '#e8a95e', goldL: '#f8cd8c', goldD: '#bd7f42',
@@ -88,38 +89,9 @@ function face(b) {
   b.ln('452,462 460,484 478,494', 3, SKL, { alpha: .45 });
 }
 const LASH = '#3d241b';
-function eyeL(b) { // 睜開的左眼（畫面左邊那隻，比較大）
-  b.dot(489, 414, 34, '#fbe0be', { ry: 32, free: true, alpha: 0 });
-  b.shape('459,421 463,402 478,391 500,389 517,398 522,412 517,428 505,439 488,443 472,438 462,430', '#fff4e2', { line: false }).sh('459,400 480,388 502,387 520,398 522,408 500,398 478,398 464,408', '#cdb7b4', .85, 0);
-  b.clip(b.a, c => { const g = c.createLinearGradient(0, 392, 0, 442); g.addColorStop(0, '#2d2f62'); g.addColorStop(.42, '#3b4884'); g.addColorStop(.72, '#4a6fa6'); g.addColorStop(1, '#86a8c8'); c.fillStyle = g; c.beginPath(); c.ellipse(484.5, 417, 21, 25.5, .04, 0, 7); c.fill(); });
-  b.sh('470,428 480,420 496,418 503,426 497,437 485,441 474,437', '#5f86b8', .75, 0).dot(489, 434.5, 9.5, '#b9d2e6', { ry: 6, alpha: .85 }).dot(498, 424, 4, '#8dbbea', { alpha: .8 });
-  b.dot(484, 419, 6.6, '#1f1c40', { ry: 8.6 });
-  b.clip(b.a, c => { c.strokeStyle = '#262450'; c.lineWidth = 2.6; c.beginPath(); c.ellipse(484.5, 417, 20.4, 25, .04, 0, 7); c.stroke(); });
-  b.dot(477.5, 407.5, 6.2, '#ffffff', { ry: 6.6 }).dot(495, 430, 2.5, '#ffffff', { alpha: .9 });
-  b.cur = null;
-  b.ln('478,375 495,369 512,373 524,385', 2.6, SKL, { free: true });
-  b.shape('437,411! 446,408 451,405! 448,398! 456,400 463,392 470,387 470,381! 478,384 492,381 503,376! 505,381 517,388 529,403! 515,394 499,389.5 482,390 469,396.5 461,408 459.5,424! 455,416 449,413.5', LASH, { ink: 0 });
-  b.soft(490, 382, 20, 5, '#6a4430', .6);
-  b.ln(['496,443.5 506,440.5'], 2, '#a5583c', { free: true, taper: 1 });
-}
-function eyeR(b) {
-  b.shape('580,406 583,389 592,378 606,376 616,387 618.5,402 613,418 603,426 593,428 584,421', '#fff4e2', { line: false }).sh('594,376 608,374 619,390 618,400 606,386 594,384', '#cdb7b4', .85, 0);
-  b.clip(b.a, c => { const g = c.createLinearGradient(0, 380, 0, 427); g.addColorStop(0, '#2d2f62'); g.addColorStop(.42, '#3b4884'); g.addColorStop(.72, '#5079b8'); g.addColorStop(1, '#8ab2da'); c.fillStyle = g; c.beginPath(); c.ellipse(593.5, 403, 13.2, 24, .05, 0, 7); c.fill(); });
-  b.sh('585,413 592,406 603,406 605,413 600,422 592,424', '#6690cb', .75, 0).dot(596, 420, 6, '#b9d2e6', { ry: 5, alpha: .85 }).dot(601, 410, 2.6, '#8dbbea', { alpha: .8 });
-  b.dot(591.5, 405, 4.4, '#1f1c40', { ry: 8 });
-  b.clip(b.a, c => { c.strokeStyle = '#262450'; c.lineWidth = 2.4; c.beginPath(); c.ellipse(593.5, 403, 12.7, 23.5, .05, 0, 7); c.stroke(); });
-  b.dot(588.5, 393.5, 4.4, '#ffffff', { ry: 5.8 }).dot(600, 416, 1.9, '#ffffff', { alpha: .9 });
-  b.cur = null;
-  b.ln('581,376 588,362 600,357 611,360', 2.4, SKL, { free: true });
-  b.shape('579,400! 580.5,386 588,375 599,368 607,366 611,360! 614,367 619,370 625,364! 623,373 634,379! 624,382 619.5,387 618.5,395! 614,384.5 606,377 596,377 587,384 581.5,396', LASH, { ink: 0 });
-  b.soft(604, 370, 13, 5, '#6a4430', .6).ln('600,428 608,425', 1.8, '#a5583c', { free: true });
-}
-// 遠看用的眼睛：小到只剩幾個像素時，粗的睫毛＋深色眼珠＋一點白光才看得出眼神
-const eyeLs = b => { b.shape('460,404 470,390 486,386 502,390 512,402 512,424 502,440 486,445 470,438 461,422', '#2c3a78', { ink: 0 }).sh('466,424 486,418 508,424 502,440 486,445 470,438', '#6f9fe0', 1, 0); b.dot(476, 406, 9.5, '#ffffff', { ry: 10 }).dot(498, 431, 5, '#dff0ff'); b.cur = null; b.shape('446,414! 452,398 466,384 486,378 506,383 522,398! 508,396 486,391 470,398 460,414', LASH, { ink: 0 }); b.sh('510,402 522,408 520,426 508,438 512,420', '#fff4e2', 1, 0); };
-const eyeRs = b => { b.shape('581,402 586,386 597,379 608,383 612,398 610,416 602,428 592,428 584,418', '#2c3a78', { ink: 0 }).sh('583,412 596,406 611,412 603,428 592,428', '#6f9fe0', 1, 0); b.dot(591, 396, 6.6, '#ffffff', { ry: 8.5 }).dot(603, 418, 3.6, '#dff0ff'); b.cur = null; b.shape('575,402! 582,384 595,372 610,374 626,388! 612,386 597,383 586,392 582,406', LASH, { ink: 0 }); };
 // 其他表情的眼睛
-const eyeShut = b => { b.ln('457,414 468,425 488,430 508,424 520,412', 6.4, LASH, { free: true }).ln(['462,420 453,427', '473,427 467,436', '486,430 483,440'], 3.2, LASH, { free: true, taper: 3 }).ln('478,392 495,387 512,391', 2.4, SKL, { free: true }).ln('580,410 588,418 600,420 612,415 619,407', 5.6, LASH, { free: true }).ln(['608,417 613,425', '616,411 623,417'], 2.8, LASH, { free: true }).ln('586,384 598,380 610,383', 2.2, SKL, { free: true }); };
-const eyeHappy = b => { b.ln('457,425 466,408 485,399 506,406 519,424', 7.4, LASH, { free: true }).ln(['459,420 449,415', '466,409 458,401'], 3.6, LASH, { free: true }).ln('581,418 587,403 599,396 612,403 619,417', 6.4, LASH, { free: true }).ln(['613,405 621,397', '618,413 627,409'], 3.2, LASH, { free: true }); };
+const eyeShut = b => { b.ln('457,414 468,425 488,430 508,424 520,412', 7.6, LASH, { free: true }).ln(['462,420 453,427', '473,427 467,436', '486,430 483,440'], 3.2, LASH, { free: true, taper: 3 }).ln('478,392 495,387 512,391', 2.4, SKL, { free: true }).ln('580,410 588,418 600,420 612,415 619,407', 6.8, LASH, { free: true }).ln(['608,417 613,425', '616,411 623,417'], 2.8, LASH, { free: true }).ln('586,384 598,380 610,383', 2.2, SKL, { free: true }); };
+const eyeHappy = b => { b.ln('457,425 466,408 485,399 506,406 519,424', 8.6, LASH, { free: true }).ln(['459,420 449,415', '466,409 458,401'], 3.6, LASH, { free: true }).ln('581,418 587,403 599,396 612,403 619,417', 7.6, LASH, { free: true }).ln(['613,405 621,397', '618,413 627,409'], 3.2, LASH, { free: true }); };
 const eyeHurt = b => { b.ln('462,398 490,408 512,418!  488,422 464,433', 7, LASH, { free: true, taper: 0 }).ln('617,390 602,402 585,413! 602,416 617,425', 6, LASH, { free: true, taper: 0 }).ln(['470,388 482,391', '612,380 604,385'], 2.6, SKL, { free: true }); };
 const eyeDizzy = b => { b.ln('487,416 491,412 495,417 489,424 479,420 479,409 490,402 503,408 505,422 494,434 476,432 467,418 470,402 484,392', 5, LASH, { free: true, taper: 0 }).ln('599,405 602,402 605,407 600,413 592,409 593,399 602,393 611,400 612,413 603,422 591,420 584,408 587,394 597,385', 4.4, LASH, { free: true, taper: 0 }); };
 const browL = b => b.shape('470,350 484,342 500,340 513,344 523,354! 508,348.5 492,347 478,350', '#99501f', { ink: 1.4, inkC: '#7a3a1a' });
@@ -320,7 +292,7 @@ export const PARTS = [
   ['sleeveLb', [110, 784, 352, 1058], sleeveLb], ['foreL', [274, 726, 480, 884], foreL], ['sleeveLf', [110, 576, 436, 892], sleeveLf],
   ['hairM', [218, 372, 480, 606], hairM], ['braidL', [358, 540, 530, 784], braidL], ['braidR', [536, 534, 740, 758], braidR],
   ['ear', [356, 434, 448, 514], ear], ['face', [422, 232, 644, 538], face, 0, 1.25],
-  ['eyeL', [430, 364, 534, 450], eyeL, 0, 1.5], ['eyeR', [572, 350, 642, 436], eyeR, 0, 1.5], ['eyeLs', [440, 372, 528, 450], eyeLs, 0, .8], ['eyeRs', [570, 366, 632, 434], eyeRs, 0, .8], ['browL', [460, 332, 530, 360], browL, 0, 1.25], ['browR', [580, 324, 626, 352], browR, 0, 1.25],
+  ['eyeL', [430, 364, 534, 450], mageL, 0, 1.5], ['eyeR', [572, 350, 642, 436], mageR, 0, 1.5], ['browL', [460, 332, 530, 360], browL, 0, 1.25], ['browR', [580, 324, 626, 352], browR, 0, 1.25],
   ['eyeShut', [444, 374, 632, 446], eyeShut, 0, 1.2], ['eyeHappy', [444, 388, 632, 432], eyeHappy, 0, 1.2], ['eyeHurt', [454, 374, 626, 440], eyeHurt, 0, 1.2], ['eyeDizzy', [458, 378, 622, 442], eyeDizzy, 0, 1.2],
   ['mSmile', [538, 460, 596, 486], mSmile, 0, 1.4], ['mOpen', [536, 458, 598, 504], mOpen, 0, 1.4], ['mShout', [536, 452, 596, 510], mShout, 0, 1.4], ['mHurt', [538, 466, 596, 490], mHurt, 0, 1.4], ['mFaint', [548, 462, 586, 496], mFaint, 0, 1.4],
   ['hairF', [280, 226, 736, 562], hairF], ['sweat', [622, 348, 660, 402], sweat],
@@ -328,7 +300,7 @@ export const PARTS = [
   ['staff', [676, 310, 992, 1520], staffP], ['crystal', [842, 400, 924, 532], crystal], ['glow', [762, 346, 1002, 586], glow, 2, .35], ['handR', [734, 676, 842, 794], handR],
 ].map(([name, box, draw, tint = 0, s = 1]) => ({ name, box, draw, tint, s }));
 PARTS.splice(PARTS.findIndex(p => p.name === 'legL') + 1, 0, { name: 'legW', use: 'legR', box: PARTS.find(p => p.name === 'legR').box, dx: -176, dy: 4, tint: 0 });
-export const HIDE = ['eyeLs', 'eyeRs', 'glow', 'legW', 'eyeShut', 'eyeHappy', 'eyeHurt', 'eyeDizzy', 'mOpen', 'mShout', 'mHurt', 'mFaint', 'sweat'];
+export const HIDE = ['glow', 'legW', 'eyeShut', 'eyeHappy', 'eyeHurt', 'eyeDizzy', 'mOpen', 'mShout', 'mHurt', 'mFaint', 'sweat'];
 
 // ---------- 骨架 ----------
 export const K = .00121, FOOT = [470, 1512], H = 1500, W = 760, VIEW = [-560, -620, 1540, 1640];
@@ -346,7 +318,7 @@ const hairFw = (x, y) => { const r = sm((x - 634) / 60) * sm((y - 300) / 70), l 
 const sm = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
 export const SKIN = {
   hatU: 'hat', hatB: 'hat', bow: 'hat', hatC: { b: ['hat', 'tip1', 'tip2', 'tip3'], end: [120, 318], k: .8 }, hairB: (x, y) => { const r = sm((x - 610) / 40) * sm((y - 420) / 80); return [['hairr', r], ['head', 1 - r]]; },
-  hairM: { b: ['head', 'hairm'], end: [280, 560], k: .8 }, hairF: hairFw, ear: 'head', face: 'head', eyeL: 'eyeL', eyeR: 'eyeR', eyeLs: 'eyeL', eyeRs: 'eyeR', browL: 'browL', browR: 'browR', sweat: 'head',
+  hairM: { b: ['head', 'hairm'], end: [280, 560], k: .8 }, hairF: hairFw, ear: 'head', face: 'head', eyeL: 'eyeL', eyeR: 'eyeR', browL: 'browL', browR: 'browR', sweat: 'head',
   eyeShut: 'head', eyeHappy: 'head', eyeHurt: 'head', eyeDizzy: 'head', mSmile: 'mouth', mOpen: 'mouth', mShout: 'mouth', mHurt: 'mouth', mFaint: 'mouth',
   braidL: { b: ['bl1', 'bl2', 'bl3'], end: [470, 780] }, braidR: { b: ['br1', 'br2', 'br3'], end: [700, 750] }, neck: (x, y) => { const k = sm((560 - y) / 50); return [['head', k], ['torso', 1 - k]]; }, torso: 'torso', sash: 'torso', sashBow: 'torso', tails: { b: ['t1', 't2', 't3'], end: [650, 1240] },
   sleeveLf: { b: ['shL', 'sl1', 'sl2'], end: [120, 960], k: .8 }, sleeveLb: { b: ['sl1', 'sl3', 'sl4'], end: [190, 1060], k: .8 }, foreL: 'elL', sleeveRb: { b: ['shR', 'sr1', 'sr2'], end: [700, 1010] }, sleeveRf: { b: ['shR', 'sr1'], end: [690, 880] }, foreR: 'elR', handR: (x, y) => { const k = sm((x - 742 + (778 - y) * .7) / 34); return [['hand', k], ['elR', 1 - k]]; }, staff: 'staff', crystal: 'staff', glow: 'staff',
@@ -371,7 +343,7 @@ export function pose(p, f, { anim, u, t, clock, small, blink }) {
   const br = Math.sin(clock * 2.1), w = (n, v) => { p[n] = (p[n] || 0) + v; };
   Object.assign(p, { 'torso.sy': 1 + br * .006, 'head.y': -br * 2.2, 'head.r': Math.sin(clock * 1.05) * .012, 'shL.r': br * .014, 'shR.r': -br * .008, wave: .5, wph: clock * 1.6, flop: Math.sin(clock * 2.1 - .8) * .05, glow: .35 + .2 * Math.sin(clock * 2.6) });
   // 遠看的時候五官放大一點，表情才讀得到
-  f.far = small > .55; const e = 1 + small * .22; for (const n of ['eyeL', 'eyeR', 'mouth']) { p[n + '.sx'] = e; p[n + '.sy'] = e; } p['browL.sx'] = p['browR.sx'] = 1 + small * .15; p['head.sx'] = p['head.sy'] = 1 + small * .05;
+  const e = 1 + small * .1; for (const n of ['eyeL', 'eyeR', 'mouth']) { p[n + '.sx'] = e; p[n + '.sy'] = e; } p['browL.sx'] = p['browR.sx'] = 1 + small * .15; p['head.sx'] = p['head.sy'] = 1 + small * .05;
   if (blink) f.eyes = 'shut';
   const straightArm = k => { w('elL.r', .8 * k); w('shL.r', -.22 * k); };
   switch (anim) {
@@ -400,4 +372,4 @@ export function pose(p, f, { anim, u, t, clock, small, blink }) {
   { const s = Math.max(-1.25, Math.min(1.25, p['staff.r'] || 0)); w('hand.r', s); w('staff.r', -s); } // 握著法杖的手跟著法杖轉，手指才會一直包住杖身
   w('browL.y', f.brow); w('browR.y', f.brow); w('browL.r', f.browA); w('browR.r', -f.browA);
 }
-export function show(f) { const h = { eyeShut: 1, eyeHappy: 1, eyeHurt: 1, eyeDizzy: 1, mSmile: 1, mOpen: 1, mShout: 1, mHurt: 1, mFaint: 1 }; h.eyeL = h.eyeR = h.eyeLs = h.eyeRs = 1; if (f.eyes === 'open') { if (f.far) h.eyeLs = h.eyeRs = 0; else h.eyeL = h.eyeR = 0; } else { h['eye' + f.eyes[0].toUpperCase() + f.eyes.slice(1)] = 0; } h['m' + f.mouth[0].toUpperCase() + f.mouth.slice(1)] = 0; h.sweat = f.sweat ? 0 : 1; h.legL = f.side || f.sit ? 1 : 0; h.legW = f.side && !f.sit ? 0 : 1; h.legR = f.sit ? 1 : 0; h.skirtB = f.sit ? 1 : 0; return h; }
+export function show(f) { const h = { eyeShut: 1, eyeHappy: 1, eyeHurt: 1, eyeDizzy: 1, mSmile: 1, mOpen: 1, mShout: 1, mHurt: 1, mFaint: 1 }; h.eyeL = h.eyeR = 1; if (f.eyes === 'open') h.eyeL = h.eyeR = 0; else { h['eye' + f.eyes[0].toUpperCase() + f.eyes.slice(1)] = 0; } h['m' + f.mouth[0].toUpperCase() + f.mouth.slice(1)] = 0; h.sweat = f.sweat ? 0 : 1; h.legL = f.side || f.sit ? 1 : 0; h.legW = f.side && !f.sit ? 0 : 1; h.legR = f.sit ? 1 : 0; h.skirtB = f.sit ? 1 : 0; return h; }

@@ -1,11 +1,11 @@
 // 僧侶 A（黑長髮、珠串、鈴）：關節和會晃的地方。外形在 story-monk-art.js（照他自己的立繪）
 import { D } from './story-monk-art.js';
-import { faces, parts, poser, shower, cloth, rig, mixS, SW, ss, skinOf, BLEND } from './story-ink.js';
+import { faces, parts, lend, art, patch, poser, shower, cloth, rig, mixS, SW, ss, skinOf, BLEND } from './story-ink.js';
 const S = 1.25, F = faces({ L: [508, 238, 40, 26, .02], R: [616, 242, 19, 24, .02], M: [590, 318, 26, 20, 0], lash: '#2c2228', lid: '#c07a5a' }), SK = skinOf(D.handR.f, '#5e3428');
 const pinky = b => b.shape('890,534 902,538 911,552 914,572 909,590 899,600 888,596', SK.m, { ink: 4.4, inkC: SK.k }).sh('900,540 916,560 912,596 896,604 904,580', SK.d, .6, 0); // 原圖拿鈴的手少一根
 export const PARTS = parts(D, [
   ['tailh'], ['hairB'], ['bootW', { use: 'bootR' }], ['bootL'], ['bootR'], ['skirtF'], ['coatS'], ['tab'], ['neck'], ['torso'], ['sashT', { tint: 1 }], ['sash', { tint: 1 }], ['lockL'], ['beads'],
-  ['slL'], ['handL', { s: 1.2 }], ['slR'], ['bell'], ['pinky', { box: [880, 526, 924, 608], draw: pinky, s: 1.25 }], ['handR', { s: 1.25 }], ['ear'], ['face', { s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', { s: 1.5 }], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ['hairF', { s: 1.1 }],
+  ['slL'], ['handL', { s: 1.2 }], ['slR'], ['bell'], ['pinky', { box: [880, 526, 924, 608], draw: pinky, s: 1.25 }], ['handR', { s: 1.25 }], ['ear'], ['face', { box: D.face.b, draw: patch(patch(patch(art(D.face), '483,240 488,234 500,232 507,240 507,254 500,266 488,266 481,258', '#f3c6a9'), '594,223 628,223 628,230 594,230', '#fbdac0'), '600,256 614,256 615,277 604,277 600,268', '#f6c9ae'), s: S }], ['blushL', { s: S }], ['eyeL', { s: 1.5 }], ['eyeR', { s: 1.5 }], ['mouth', { s: 1.5 }], ['FACES'], ['browL', { s: 1.4 }], ['browR', { s: 1.4 }], ...lend(D.hairF, { L: ['470,224 480,223 480,247 468,247 463,238 466,231', '534,220 552,220 552,234 534,234'], R: ['626,225 630.5,225 632,233 626,233'], wipe: ['530,200 553.5,200 554.5,215 556.5,228 556,245 552.5,259 549,264 541,277 533,287 530,287'] }),
 ], F);
 export const K = .00116, FOOT = [490, 1512], H = 1495, W = 760, VIEW = [-560, -560, 1540, 1640];
 const legL = [[400, 1050], [365, 1250], [345, 1470]], legR = [[600, 1050], [610, 1250], [620, 1470]], armL = [[430, 500], [345, 640], [322, 540]], armR = [[655, 560], [700, 645], [800, 600]];
