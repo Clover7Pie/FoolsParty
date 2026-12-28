@@ -6,6 +6,18 @@ import { openPeer, connectTo } from './net.js';
 import { genCode, genToken, store, cmpVersion } from './util.js';
 
 const PING_MS = 2000, DEAD_MS = 8000, COUNTDOWN_MS = 3000;
+const HOLD_MS = 15000; // 在房間裡斷線的人，座位留這麼久等他連回來
+
+// 記在裝置上的識別碼：連回來時靠它認出是同一個人（不看名字）。
+// 同一個瀏覽器開兩個分頁時，先問問其他分頁有沒有正在用，有的話這個分頁換一個新的，才不會搶別人的座位。
+const inUse = new Set(); let tabs = null; const askId = Math.random().toString(36).slice(2);
+try { tabs = new BroadcastChannel('foolsparty.next.token'); tabs.onmessage = e => { const m = e.data; if (m?.ask && inUse.has(m.ask)) tabs.postMessage({ mine: m.ask, to: m.from }); else if (m?.mine && m.to === askId) tabs.busy?.add(m.mine); }; } catch { /* 沒有就不問 */ }
+async function usedByOtherTab(token) {
+  if (!tabs || !token) return false;
+  tabs.busy = new Set(); tabs.postMessage({ ask: token, from: askId });
+  await new Promise(ok => setTimeout(ok, 200));
+  return tabs.busy.has(token);
+}
 
 class Emitter {
   constructor() { this.handlers = {}; }
@@ -112,6 +124,7 @@ export class HostSession extends Emitter {
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 'hello') { pid = this.onHello(conn, msg); return; }
       if (!pid) return;
+      if (this.conns.get(pid)?.conn !== conn) return; // 已經換成新的連線，舊的不理
       seen();
       this.onMsg(pid, msg);
     });
@@ -129,8 +142,8 @@ export class HostSession extends Emitter {
     if (msg.v !== VERSION) return this.reject(conn, 'version');
     const r = this.room;
     const byToken = msg.token ? r.members.find(m => m.token === msg.token) : null;
-    // 原玩家回來（遊戲中或房間中）
-    if (byToken && !byToken.connected) return this.attach(conn, byToken, msg, true);
+    // 原玩家回來（房間中、倒數中、遊戲中）。房主還沒發現他斷線也一樣，用新的連線換掉舊的
+    if (byToken) return this.attach(conn, byToken, msg, true);
     if (r.countdown) return this.reject(conn, 'countdown');
     if (r.phase === 'game') {
       const open = r.pause?.opened ? r.members.find(m => !m.connected && r.pause.pids.includes(m.pid)) : null;
@@ -150,11 +163,12 @@ export class HostSession extends Emitter {
   }
 
   attach(conn, m, msg, returning) {
-    const old = this.conns.get(m.pid);
+    const old = this.conns.get(m.pid), wasGone = !m.connected;
+    this.conns.set(m.pid, { conn, lastSeen: Date.now() }); // 先換成新的再關舊的，關掉時才不會被當成離開
     if (old && old.conn !== conn) try { old.conn.close(); } catch { /* */ }
-    m.connected = true;
-    if (!m.token || !returning) m.token = m.token && returning ? m.token : genToken();
-    this.conns.set(m.pid, { conn, lastSeen: Date.now() });
+    m.connected = true; delete m.goneAt;
+    if (!returning) m.token = typeof msg.token === 'string' && /^[\w-]{8,64}$/.test(msg.token) ? msg.token : genToken();
+    else if (this.room.phase === 'room' && !this.room.countdown && validChar(msg.char)) m.char = msg.char; // 斷線時改的角色
     conn.send({ t: 'welcome', pid: m.pid, token: m.token, room: this.publicRoom(), now: this.now(), returning });
     if (this.game) {
       const gp = P(this.game, m.pid);
@@ -166,17 +180,18 @@ export class HostSession extends Emitter {
       pz.pids = pz.pids.filter(x => x !== m.pid);
       if (!pz.pids.length) pz.resumeAt = this.now() + COUNTDOWN_MS;
     }
-    this.sysChat(`${m.name} ${returning ? '回來了' : '進入房間'}`);
-    this.pushRoom();
+    if (!returning) this.sysChat(`${m.name} 進入房間`); else if (wasGone && this.room.phase === 'game') this.sysChat(`${m.name} 回來了`);
+    this.checkCountdown(); this.pushRoom();
     return m.pid;
   }
 
-  dropped(pid) {
+  // left：自己按離開（或等太久），座位馬上空出來；斷線的先留著座位
+  dropped(pid, left = false) {
     const m = this.member(pid);
     this.conns.delete(pid);
-    if (!m || !m.connected) return;
+    if (!m || (!m.connected && !left)) return;
     const r = this.room;
-    if (r.phase === 'room') {
+    if (r.phase === 'room' && !left) { m.connected = false; m.goneAt = Date.now(); r.countdown = null; } else if (r.phase === 'room') {
       r.members = r.members.filter(x => x.pid !== pid);
       this.unreadyAll();
       this.sysChat(`${m.name} 離開了`);
@@ -215,7 +230,7 @@ export class HostSession extends Emitter {
     const cd = !!r.countdown;
     switch (msg.t) {
       case 'ping': break;
-      case 'leave': this.dropped(pid); break;
+      case 'leave': this.dropped(pid, true); break;
       case 'chat': if (typeof msg.text === 'string' && msg.text.trim()) this.addChat({ pid, name: m.name, color: m.color, text: msg.text.slice(0, 200) }); break;
       case 'cursor': this.broadcast({ t: 'cursor', pid, x: msg.x, y: msg.y }, pid); this.emit('cursor', pid, msg.x, msg.y); break;
       case 'name': if (!cd && r.phase === 'room' && typeof msg.name === 'string') { m.name = msg.name.slice(0, 16); this.pushRoom(); } break;
@@ -312,6 +327,7 @@ export class HostSession extends Emitter {
     }
     // 心跳逾時
     for (const [pid, c] of this.conns) if (Date.now() - c.lastSeen > DEAD_MS) { try { c.conn.close(); } catch { /* */ } this.dropped(pid); }
+    if (r.phase === 'room') for (const m of r.members.filter(x => !x.connected && Date.now() - x.goneAt > HOLD_MS)) this.dropped(m.pid, true);
   }
   ping() { this.broadcast({ t: 'ping', now: this.now() }); }
 
@@ -371,16 +387,19 @@ export class GuestSession extends Emitter {
     let saved = null;
     try { saved = JSON.parse(sessionStorage.getItem(`foolsparty.next.token.${this.code}`) || 'null'); } catch { /* */ }
     saved = saved || store.get(`token.${this.code}`);
+    // 還沒進過這個房間就自己先取一個；第一次沒連成、再按一次時也認得出是同一個人
+    if (!this.token) { this.token = saved?.token && !(await usedByOtherTab(saved.token)) ? saved.token : genToken(); inUse.add(this.token); }
     return new Promise((resolve, reject) => {
       let settled = false;
       conn.on('data', msg => {
+        if (conn !== this.conn) return;
         this.lastSeen = Date.now();
         if (msg?.t === 'reject' && !settled) { settled = true; reject(Object.assign(new Error('rejected'), { type: 'rejected', reason: msg.reason, hostV: msg.hostV })); return; }
         if (msg?.t === 'welcome' && !settled) { settled = true; resolve(); }
         this.onMsg(msg);
       });
       conn.on('close', () => { if (conn === this.conn) this.lost(); });
-      conn.send({ t: 'hello', v: VERSION, name: this.me.name, color: this.me.color, char: this.me.char, token: saved?.token || null });
+      conn.send({ t: 'hello', v: VERSION, name: this.me.name, color: this.me.color, char: this.me.char, token: this.token });
       setTimeout(() => { if (!settled) { settled = true; reject(Object.assign(new Error('房主沒有回應'), { type: 'timeout' })); } }, 9000);
     });
   }
@@ -391,7 +410,7 @@ export class GuestSession extends Emitter {
     if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {
       case 'welcome':
-        this.myPid = msg.pid; this.room = msg.room; this.sync(msg.now);
+        this.myPid = msg.pid; this.room = msg.room; this.sync(msg.now); this.token = msg.token; inUse.add(msg.token);
         store.set(`token.${this.code}`, { token: msg.token, pid: msg.pid });
         try { sessionStorage.setItem(`foolsparty.next.token.${this.code}`, JSON.stringify({ token: msg.token, pid: msg.pid })); } catch { /* */ }
         this.emit('room'); break;
@@ -437,7 +456,7 @@ export class GuestSession extends Emitter {
     this.emit('hostLost');
   }
 
-  cleanup() { clearInterval(this.hb); this.closedByMe = true; try { this.conn?.close(); } catch { /* */ } setTimeout(() => { try { this.peer?.destroy(); } catch { /* */ } }, 300); }
+  cleanup() { inUse.delete(this.token); clearInterval(this.hb); this.closedByMe = true; try { this.conn?.close(); } catch { /* */ } setTimeout(() => { try { this.peer?.destroy(); } catch { /* */ } }, 300); }
 
   setName(name) { this.send({ t: 'name', name }); }
   setColor(color) { this.send({ t: 'color', color }); }
