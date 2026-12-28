@@ -3,7 +3,7 @@ import { COLORS, RULES } from './data.js';
 import { store, randomAnimal, nameTag, nameSuffixes, copyText, toast, h } from './util.js';
 import { unlock, play } from './audio.js';
 import { LocalSession, HostSession, GuestSession, versionAdvice } from './session.js';
-import { loadChar, bindInfo } from './ui/widgets.js';
+import { loadChar, bindInfo, openModal } from './ui/widgets.js';
 import { initIcons, iconTexture } from './ui/icons.js';
 import { titleView, createView, roomView } from './ui/lobby.js';
 import { GameView } from './ui/game.js';
@@ -197,25 +197,27 @@ const app = {
     s.on('back', () => { if (this.session === s && this.screen !== 'room') this.showRoom(); });
     s.on('chat', () => { this.roomV?.chat.render(); this.view?.onChat?.(); play('pop'); });
     s.on('cursor', (pid, x, y) => this.showCursor(pid, x, y));
-    s.on('closed', () => { this.session = null; this.showLobby('房主關閉了房間。'); toast('房主關閉了房間'); });
-    s.on('reconnecting', () => toast('連線中斷，正在重新連線…', 4000));
-    s.on('reconnected', () => toast('重新連上了'));
-    s.on('hostLost', () => {
-      if (this.session !== s) return;
-      const g = s.game;
-      if (g && s.room?.phase === 'game' && g.phase !== 'ending') {
-        toast('房主斷線，其他玩家皆以AI代理', 4000);
-        const local = new LocalSession({ ...me, pid: s.myPid }, { state: g, offset: s.offset });
-        const old = this.saved(); this.keepOld = !!old && !old.multi; this.fromMulti = true; this.playLocal(local); // 自己原本有一局單人進度的話，留著那一局
-      } else {
-        this.session = null;
-        this.showLobby('房主斷線，房間解散了。');
-      }
-    });
+    s.on('closed', () => { this.hostWaitEnd(); this.session = null; this.showLobby('房主關閉了房間。'); toast('房主關閉了房間'); });
+    s.on('reconnecting', () => { toast('連線中斷，正在重新連線…', 2500); clearTimeout(this.waitT); this.waitT = setTimeout(() => { if (this.session === s && s.recovering) this.hostWait(s); }, 2500); });
+    s.on('reconnected', () => { this.hostWaitEnd(); toast('重新連上了'); });
+    s.on('refused', e => { if (this.session === s) this.hostWait(s, e); });
+  },
+  // 連不上房主：蓋一張視窗，後面一直自動重試。離開和自己繼續玩隨時都能按，不會自己變成單人
+  hostWait(s, refused) {
+    this.hostWaitEnd(); const g = s.game, inGame = g && s.room?.phase === 'game' && g.phase !== 'ending';
+    if (g?.phase === 'ending' && this.screen === 'game' && !refused) return; // 結局可以自己慢慢看完
+    if (refused && !inGame) { s.cleanup(); this.session = null; this.showLobby('回不去原本的房間了，請再輸入一次邀請碼。'); return; }
+    this.waitM = openModal(`<h2>${refused ? '回不去原本的房間了' : '等房主重新連線'}</h2><p class="ask-n">${refused ? '位置已經給別人了，你可以自己把這局玩完。' : `${inGame ? '遊戲先停在這裡。' : ''}房主回來就會自動接上，你的位置還在。`}</p><div class="acts"><button type="button" class="btn" data-n>離開房間</button>${inGame ? '<button type="button" class="btn go" data-y>自己繼續玩</button>' : ''}</div>`, {
+      cls: 'ask hostwait', dismiss: false, onClick: e => { const y = e.target.closest('[data-y]'), n = e.target.closest('[data-n]'); if (!y && !n) return; play('click'); this.hostWaitEnd(); if (y) this.goAlone(s); else this.leave(); } });
+  },
+  hostWaitEnd() { clearTimeout(this.waitT); this.waitM?.close(); this.waitM = null; },
+  goAlone(s) {
+    const local = new LocalSession({ ...me, pid: s.myPid }, { state: s.game, offset: s.offset }); s.cleanup(); toast('其他人換電腦代打', 3000);
+    const old = this.saved(); this.keepOld = !!old && !old.multi; this.fromMulti = true; this.playLocal(local); // 自己原本有一局單人進度的話，留著那一局
   },
 
   leave() {
-    const s = this.session; if (s instanceof LocalSession && !(this.fromMulti && this.keepOld)) this.dropSave();
+    this.hostWaitEnd(); const s = this.session; if (s instanceof LocalSession && !(this.fromMulti && this.keepOld)) this.dropSave();
     this.session = null;
     s?.leave?.();
     this.showLobby();

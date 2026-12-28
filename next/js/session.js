@@ -2,11 +2,12 @@
 import { VERSION } from './version.js';
 import { RULES, COLORS, ANIMALS, JOBS, MOD_CAP, baseOf, PAIR_OF, STATS } from './data.js';
 import { createGame, step, applyAction, shiftDeadlines, setAI, P } from './engine.js';
-import { openPeer, connectTo } from './net.js';
+import { openPeer, connectTo, peerIdFor } from './net.js';
 import { genCode, genToken, store, cmpVersion } from './util.js';
 
 const PING_MS = 2000, DEAD_MS = 8000, COUNTDOWN_MS = 3000;
 const HOLD_MS = 15000; // 在房間裡斷線的人，座位留這麼久等他連回來
+const AWAY_GAP = 5000, AWAY_HOLD = 45000; // 房主自己離開過（計時器停了這麼久）：回來後座位多留一陣子，讓大家連回來
 
 // 記在裝置上的識別碼：連回來時靠它認出是同一個人（不看名字）。
 // 同一個瀏覽器開兩個分頁時，先問問其他分頁有沒有正在用，有的話這個分頁換一個新的，才不會搶別人的座位。
@@ -102,11 +103,36 @@ export class HostSession extends Emitter {
       members: [{ pid: 'h', name: this.me.name, color: this.me.color, ready: false, connected: true, char: this.me.char, joinOrder: 0, isHost: true }],
     };
     this.joinSeq = 1;
-    this.peer.on('connection', conn => this.onConn(conn));
-    this.peer.on('disconnected', () => { try { this.peer.reconnect(); } catch { /* */ } });
+    this.wirePeer(this.peer); this.lastTick = this.now();
     this.timer = setInterval(() => this.tick(), 100);
     this.pingTimer = setInterval(() => this.ping(), PING_MS);
     return this.code;
+  }
+
+  // ---- 房主和連線伺服器 ----
+  wirePeer(peer) { peer.on('connection', conn => this.onConn(conn)); peer.on('error', () => { /* serverTick 會再試 */ }); }
+  // 沒連上就每 3 秒用同一個邀請碼再登記一次；朋友要靠它才找得到房主
+  serverTick(now) {
+    const p = this.peer;
+    if (p.open) { this.closedAt = 0; return; }
+    this.closedAt ||= now; if (now - this.closedAt > 3000) this.awayAt = now;
+    if (now < (this.nextTry || 0) || this.reopening) return;
+    this.nextTry = now + 3000;
+    try {
+      if (p.destroyed) { this.reopening = true; openPeer(peerIdFor(this.code)).then(q => { if (this.left) { q.destroy(); return; } this.peer = q; this.wirePeer(q); }).catch(() => {}).finally(() => { this.reopening = false; }); }
+      else if (p.disconnected) { this.triedAt = now; p.reconnect(); } else if (now - (this.triedAt || this.closedAt) > 10000) { p.disconnect(); this.nextTry = 0; } // 卡在連線中太久：重來
+    } catch { /* 下次再試 */ }
+  }
+  // 手機切出去太久，連線伺服器常常已經把房主除名，但這邊看起來還連著：主動重新登記
+  refreshServer() { const n = Date.now(); if (n - (this.refreshed || 0) < 10000 || !this.peer.open) return; this.refreshed = n; try { this.peer.disconnect(); } catch { /* */ } this.nextTry = 0; }
+  // 房主的網頁停了一段時間（切去別的 App）：不要把這段時間算在朋友頭上，遊戲從停下的地方接著走
+  wake(gap) {
+    const n = Date.now(), r = this.room; this.awayAt = n;
+    for (const c of this.conns.values()) c.lastSeen = n;
+    if (r.countdown) { r.countdown = null; this.checkCountdown(); this.pushRoom(); }
+    if (this.game && !r.pause) shiftDeadlines(this.game, gap);
+    if (gap > 15000) this.refreshServer();
+    this.ping();
   }
 
   member(pid) { return this.room.members.find(m => m.pid === pid); }
@@ -205,6 +231,7 @@ export class HostSession extends Emitter {
         this.sysChat(`${m.name} 斷線了，遊戲暫停`);
       }
     }
+    if (!left && !r.members.some(x => !x.isHost && x.connected)) this.refreshServer(); // 朋友全都不見了：說不定是房主自己斷線
     this.pushRoom();
   }
 
@@ -307,7 +334,9 @@ export class HostSession extends Emitter {
   }
 
   tick() {
-    const now = this.now();
+    const now = this.now(), gap = now - this.lastTick; this.lastTick = now;
+    if (gap > AWAY_GAP) this.wake(gap);
+    this.serverTick(now);
     const r = this.room;
     if (r.countdown && now >= r.countdown.endsAt) this.startGame();
     if (this.game) {
@@ -327,12 +356,12 @@ export class HostSession extends Emitter {
     }
     // 心跳逾時
     for (const [pid, c] of this.conns) if (Date.now() - c.lastSeen > DEAD_MS) { try { c.conn.close(); } catch { /* */ } this.dropped(pid); }
-    if (r.phase === 'room') for (const m of r.members.filter(x => !x.connected && Date.now() - x.goneAt > HOLD_MS)) this.dropped(m.pid, true);
+    if (r.phase === 'room') for (const m of r.members.filter(x => !x.connected && Date.now() > Math.max(x.goneAt + HOLD_MS, (this.awayAt || 0) + AWAY_HOLD))) this.dropped(m.pid, true);
   }
   ping() { this.broadcast({ t: 'ping', now: this.now() }); }
 
   leave() {
-    this.broadcast({ t: 'closed', reason: 'hostLeft' });
+    this.left = true; this.broadcast({ t: 'closed', reason: 'hostLeft' });
     clearInterval(this.timer); clearInterval(this.pingTimer);
     setTimeout(() => { try { this.peer.destroy(); } catch { /* */ } }, 300);
   }
@@ -382,7 +411,8 @@ export class GuestSession extends Emitter {
 
   async connect() {
     const conn = await connectTo(this.peer, this.code);
-    this.conn = conn;
+    if (this.closedByMe) { conn.close(); return; }
+    const old = this.conn; this.conn = conn; if (old && old !== conn) try { old.close(); } catch { /* */ }
     // 同一個分頁重新整理時優先用分頁自己的記錄，避免同瀏覽器開兩個分頁時互相蓋掉
     let saved = null;
     try { saved = JSON.parse(sessionStorage.getItem(`foolsparty.next.token.${this.code}`) || 'null'); } catch { /* */ }
@@ -410,7 +440,7 @@ export class GuestSession extends Emitter {
     if (!msg || typeof msg !== 'object') return;
     switch (msg.t) {
       case 'welcome':
-        this.myPid = msg.pid; this.room = msg.room; this.sync(msg.now); this.token = msg.token; inUse.add(msg.token);
+        this.myPid = msg.pid; this.room = msg.room; this.sync(msg.now); this.token = msg.token; inUse.add(msg.token); if (msg.room.phase === 'room') this.game = null;
         store.set(`token.${this.code}`, { token: msg.token, pid: msg.pid });
         try { sessionStorage.setItem(`foolsparty.next.token.${this.code}`, JSON.stringify({ token: msg.token, pid: msg.pid })); } catch { /* */ }
         this.emit('room'); break;
@@ -436,24 +466,23 @@ export class GuestSession extends Emitter {
     if (this.closedByMe || this.recovering) return;
     this.recovering = true;
     this.emit('reconnecting');
-    // 先試著重連：房主還在就回到原席位
-    for (let i = 0; i < 3; i++) {
+    // 一直試到連上為止（房主可能只是切出去傳邀請碼）；要不要放棄由玩家自己按
+    let fresh = false;
+    while (!this.closedByMe) {
       try {
-        if (this.peer.disconnected) this.peer.reconnect();
+        if (fresh || this.peer.destroyed || this.peer.disconnected || !this.peer.open) { const p = await openPeer(null); if (this.closedByMe) { p.destroy(); return; } try { this.peer.destroy(); } catch { /* */ } this.peer = p; fresh = false; }
         await this.connect();
-        this.lastSeen = Date.now();
-        this.recovering = false;
+        if (this.closedByMe) return;
+        this.lastSeen = Date.now(); this.recovering = false;
         this.emit('reconnected');
         return;
       } catch (e) {
-        if (e.type === 'rejected') break;
-        if (e.type === 'peer-unavailable') break;
-        await new Promise(r => setTimeout(r, 1500));
+        if (this.closedByMe) return;
+        if (e.type === 'rejected' && e.reason !== 'countdown') { this.recovering = false; this.cleanup(); this.emit('refused', e); return; }
+        fresh = e.type !== 'peer-unavailable' && e.type !== 'rejected'; // 沒有回應：自己這邊的連線也可能壞了，換一條新的
+        await new Promise(r => setTimeout(r, 2000));
       }
     }
-    this.recovering = false;
-    this.cleanup();
-    this.emit('hostLost');
   }
 
   cleanup() { inUse.delete(this.token); clearInterval(this.hb); this.closedByMe = true; try { this.conn?.close(); } catch { /* */ } setTimeout(() => { try { this.peer?.destroy(); } catch { /* */ } }, 300); }
