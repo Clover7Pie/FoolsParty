@@ -49,7 +49,8 @@ for (const q of LR) { const L = q === 'L';
 export const SPRING = { jaw: { w: 24, z: .3, g: 0, v: 0, vy: 0, max: .02 }, knock: { w: 9, z: .1, g: 0, v: .0005, vy: 0, max: .3 }, beard: { w: 12, z: .2, g: 0, v: .0002, vy: 0, max: .1 } };
 export const BLEND = { idle: .25, eat: .05, spitout: .05, attack: .08, open: .1, shut: .1, hurt: .05, shock: .05 };
 const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[i + 2]) return k[i + 1] + (k[i + 3] - k[i + 1]) * ss((u - k[i]) / (k[i + 2] - k[i] || 1)); return k[k.length - 1]; };
-export function pose(p, f, { anim, u, t, clock, small, blink }) {
+export function pose(p, f, { anim, u, t, clock, small, blink, actor }) {
+  if (actor && !actor.doorMat) { actor.doorMat = 1; actor.mat.color.set('#a99e90'); actor.mat.emissiveIntensity = .26; } // 門口掛著好幾盞燈，壓深一點才看得到木紋和表情
   const w = (n, v) => { p[n] = (p[n] || 0) + v; }; f.eyes = 'open'; f.tears = 0; f.puff = 0; let gape = 0, bn = [0, 0], smile = 0; // gape：0＝原圖的嘴，-.1＝咬緊牙，1＝張到最大；bn＝[眉毛高低, 眉毛角度]
   Object.assign(p, { wph: clock * 1.6, op: 0, beard: 0, 'pane.sx': 1, 'pane.sy': 1 }); const e = 1 + small * .08; for (const n of ['eyeL', 'eyeR']) p[n + '.sx'] = p[n + '.sy'] = e;
   const quake = k => { w('root.x', Math.sin(clock * 47) * 5 * k); w('face.y', Math.sin(clock * 39) * 4 * k); };

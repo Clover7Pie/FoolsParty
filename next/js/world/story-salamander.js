@@ -1,118 +1,58 @@
-// 火蜥蜴（照立繪 mon_salamander）：背上一塊一塊的岩石、縫裡是岩漿、紅葉子一樣的鰓、有蹼的腳，半瞇著眼睛、鼻孔冒煙圈。
-// 座標是 1700×1000 的原稿像素，腳底 y=980，臉朝右。岩漿分三層：底色（暗）、發亮的一層（tint 2，亮度跟著 glow）、岩石蓋在上面，所以縫會一明一暗。
-import { mix, hash, parse } from './story-paint.js';
-const R = { m: '#77607a', l: '#a78a9c', h: '#cbb0b8', d: '#524056', x: '#352838' }, SK = { m: '#7d5d6b', l: '#a98390', d: '#5c4254', x: '#432f42', b: '#b98584', bl: '#dba99c', bd: '#8f5f6a' }, LV = { m: '#f58a2a', l: '#ffd65a', h: '#fff3b0', d: '#c9471f' }, GL = { m: '#dd3f4a', l: '#ff8c6c', h: '#ffc860', d: '#a62340', k: '#5e1430' }, IN = '#2c1a28';
-const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), sm = t => { t = cl(t); return t * t * (3 - 2 * t); }, L = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2, P2 = a => a.map(p => `${(+p[0]).toFixed(1)},${(+p[1]).toFixed(1)}${p[2] ? '!' : ''}`).join(' ');
-
-// ---------- 沿著一條脊椎鋪岩石 ----------
-// spine：路徑；wid：各段的半寬；pt(u,v)：u 頭尾、v 上(-1)下(1)
-export const tube = (spine, wid) => { const p = parse(spine), S = [0]; for (let i = 1; i < p.length; i++) S.push(S[i - 1] + Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y)); const T = S[S.length - 1];
-  return (u, v) => { const d = cl(u) * T; let i = S.findIndex(q => q >= d); i = Math.max(1, i < 0 ? S.length - 1 : i); const k = (d - S[i - 1]) / (S[i] - S[i - 1] || 1), a = p[Math.max(0, i - 3)], b = p[Math.min(p.length - 1, i + 2)], n = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / n, ny = (b.x - a.x) / n, q = cl(u) * (wid.length - 1), j = Math.min(wid.length - 2, Math.floor(q)), w = L(wid[j], wid[j + 1], sm(q - j)); return [L(p[i - 1].x, p[i].x, k) + nx * w * v, L(p[i - 1].y, p[i].y, k) + ny * w * v]; }; };
-function stone(b, P, o = {}) { // 一塊石頭：左上亮面、右下暗面、中間一條稜線
-  const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]), w = Math.max(...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))), sd = o.sd || 1, m = mix(R.m, sd % 3 ? R.d : R.l, .22), q = [c[0] + (hash(sd, 3) - .6) * w * .4, c[1] + (hash(sd, 5) - .75) * w * .36], by = P.slice().sort((a, e) => (a[0] + a[1] * 1.7) - (e[0] + e[1] * 1.7));
-  b.cur = null; b.shape(P2(P.map((p, i) => [p[0], p[1], (i + sd) % 3 === 0])), m, { ink: o.ink || 5, inkC: IN }); const n = P.length, half = f => P.map(p => [L(q[0], p[0], 1.12), L(q[1], p[1], 1.12)]).filter((p, i) => f(P[i])), lo = half(p => (p[0] - c[0]) * .5 + (p[1] - c[1]) > w * .08), hi = half(p => (p[0] - c[0]) * .5 + (p[1] - c[1]) < -w * .04);
-  if (lo.length > 1) b.sh(P2([q, ...lo].map(p => [...p, 1])), R.d, .8, .1); if (hi.length > 1) b.sh(P2([q, ...hi].map(p => [...p, 1])), R.l, .72, .06); const e = by[0], f = by[by.length - 1]; b.st(P2([[L(q[0], e[0], .8), L(q[1], e[1], .8)], q]), 3, R.h, { alpha: .8 }).ln(P2([q, [L(q[0], f[0], .74), L(q[1], f[1], .74)]]), 3, R.x, { alpha: .8 }); for (let i = 0; i < 4; i++) b.dot(c[0] + (hash(i, sd + 9) - .5) * w, c[1] + (hash(i, sd + 11) - .5) * w, 2.6, i % 2 ? R.x : R.h, { alpha: .6 }); b.cur = null; void n; }
-function cobble(b, pt, U, V, { gap = 7, sd = 1, spike = 0, ink } = {}) { // 一格一格錯開的石頭；spike：最上面一排往外凸
-  for (let j = V.length - 2; j >= 0; j--) { const n = U[Math.min(j, U.length - 1)], off = j % 2 ? .5 : 0; for (let i = -1; i < n; i++) { const co = (a, r) => { const g = (a + off) / n, w = r === 0 || r === V.length - 1 ? 0 : 1; return [g + (hash(a * 7 + r * 31, sd) - .5) * .52 / n, V[r] + (hash(a * 13 + r * 17, sd + 3) - .5) * .27 * w]; }, C = [co(i, j), co(i + 1, j), co(i + 1, j + 1), co(i, j + 1)]; if (C[1][0] < .01 || C[0][0] > .99) continue; let Q = []; for (let k = 0; k < 4; k++) { const a = C[k], e = C[(k + 1) % 4]; Q.push(a, [L(a[0], e[0], .5), L(a[1], e[1], .5)]); }
-    let P = Q.map(([u, v]) => pt(u, v)); if (j === 0 && spike) { const z = spike * (.5 + hash(i, sd + 5) * .9), h = [L(C[0][0], C[1][0], .34 + hash(i, sd + 6) * .3), V[0]], a = pt(h[0], V[0]), e = pt(h[0], V[0] - .5), n2 = Math.hypot(e[0] - a[0], e[1] - a[1]); P[1] = [a[0] + (e[0] - a[0]) / n2 * z, a[1] + (e[1] - a[1]) / n2 * z]; }
-    const c = P.reduce((s, p) => [s[0] + p[0] / 8, s[1] + p[1] / 8], [0, 0]); P = P.map((p, k) => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1, g = Math.max(.3, 1 - gap * (k % 2 ? .9 : 1.35) / d); return [L(c[0], p[0], g), L(c[1], p[1], g)]; }); stone(b, P, { sd: sd + i * 3 + j * 11 + 5, ink }); } } }
-const lava = (b, s, y0, y1) => b.shape(s, LV.d, { ink: 6.5, inkC: IN }).grad(0, y0, 0, y1, [[0, '#ff9a34'], [.5, '#ef6f26'], [1, '#a93a2c']]);
-const crack = (b, l) => { b.st(l, 11, LV.d, { alpha: .9 }).st(l, 7, LV.m).st(l, 3, LV.h); };
-const spots = (b, x0, y0, x1, y1, n, sd) => { for (let i = 0; i < n; i++) { const x = L(x0, x1, hash(i, sd)), y = L(y0, y1, hash(i, sd + 1)), r = 9 + hash(i, sd + 2) * 13; b.dot(x, y, r, SK.d, { ry: r * .7, rot: hash(i, sd + 4) * 3, alpha: .75 }); } };
-
-// ---------- 身體、尾巴 ----------
-const bodyT = tube('300,640 420,590 600,560 800,574 980,624 1150,690', [128, 168, 196, 196, 172, 128]), tailT = tube('600,276 520,232 410,216 300,250 214,340 190,460 230,570 330,650 440,680', [22, 48, 70, 86, 100, 114, 128, 140, 146]);
-const BODY = P2([...Array.from({ length: 13 }, (_, i) => bodyT(i / 12, -.84)), [1190, 760], ...Array.from({ length: 11 }, (_, i) => bodyT(1 - i / 10, 1.02))]), TAIL = P2([...Array.from({ length: 17 }, (_, i) => tailT(i / 16, 1)), ...Array.from({ length: 17 }, (_, i) => tailT(1 - i / 16, -1))]);
-const bodySkin = b => { // 下半身：光滑的皮膚、淺色肚子
-  const top = Array.from({ length: 11 }, (_, i) => bodyT(i / 10, .3 + Math.sin(i * 2.1) * .07)), bot = Array.from({ length: 11 }, (_, i) => bodyT(1 - i / 10, 1.02));
-  b.shape(P2([...top, [1190, 780], ...bot]), SK.m, { ink: 6.5, inkC: IN }).sh(P2([...Array.from({ length: 9 }, (_, i) => bodyT(i / 8, .74)), [1200, 900], [300, 900]]), SK.b, .95, .2).sh(P2([...Array.from({ length: 9 }, (_, i) => bodyT(i / 8, .88)), [1200, 900], [300, 900]]), SK.bd, .75, .1).sh(P2([...top.map(([x, y]) => [x, y - 6]), ...top.slice().reverse().map(([x, y], i) => [x, y + 34 + (i % 2) * 14])]), SK.d, .6, .15);
-  spots(b, 360, 700, 1080, 800, 26, 7); crack(b, ['560,650 580,690 566,730', '580,690 610,706', '860,680 846,716 870,750', '846,716 816,730', '1010,720 1030,750 1016,786']); b.ln(['420,780 470,800 540,806', '700,800 780,806 860,798'], 3.4, SK.x, { alpha: .6 }); };
-const bodyRock = b => cobble(b, bodyT, [7, 7, 6], [-1, -.5, .02, .42], { gap: 12, sd: 12, spike: 58 });
-const tailRock = b => cobble(b, tailT, [9, 9, 8, 8], [1, .5, 0, -.5, -1].map(v => -v).reverse().map(v => v * .98), { gap: 8.5, sd: 41, spike: 16, ink: 4.2 });
-const glowS = (s, w) => b => { b.shape(s, '#ffd24a', { line: false }); b.soft(...w, '#fff6c0', .9); };
-
-// ---------- 腳：短短的腿＋有蹼的腳掌 ----------
-const foot = (b, x, y, s, far) => { const A = [-1.05, -.12, .66, 1.3], T = A.map((a, i) => [x + Math.sin(a) * 146 * s * [.8, .9, 1, 1][i], y - 26 * s + Math.cos(a) * 70 * s * [1, 1.0, 1.1, 1][i]]), m = far ? SK.d : SK.m; b.cur = null; const web = [[x - 40 * s, y - 50 * s]]; T.forEach((t, i) => { web.push([...t, 1]); if (i < 3) { const n = T[i + 1]; web.push([L((t[0] + n[0]) / 2, x, .16), L((t[1] + n[1]) / 2, y - 30 * s, .2)]); } }); web.push([x + 40 * s, y - 52 * s]);
-  b.shape(P2(web), far ? '#d9793f' : '#ffa34e', { ink: 4.6, inkC: IN }).soft(x, y + 6, 80 * s, 44 * s, '#ffe08a', far ? .4 : .9).sh(P2([[x - 110 * s, y + 40 * s], [x + 120 * s, y + 34 * s], [x + 120 * s, y + 80 * s], [x - 110 * s, y + 80 * s]]), '#d9612c', .5, 0); b.cur = null;
-  for (const [i, t] of T.entries()) { const l = P2([[x + Math.sin(A[i]) * 16, y - 34 * s], [L(x, t[0], .55), L(y - 30 * s, t[1], .42)], t]); b.ln(l, 39 * s, IN, { free: true, taper: 0 }); b.dot(t[0], t[1], 25 * s, IN, { ink: true, free: true, ry: 20 * s }); }
-  for (const [i, t] of T.entries()) { const l = P2([[x + Math.sin(A[i]) * 16, y - 34 * s], [L(x, t[0], .55), L(y - 30 * s, t[1], .42)], t]); b.ln(l, 28 * s, m, { free: true, taper: 0 }); b.dot(t[0], t[1], 19.4 * s, m, { ink: true, free: true, ry: 14.6 * s }).dot(t[0] - 4, t[1] - 5, 8 * s, far ? SK.m : SK.l, { ink: true, free: true, ry: 4 * s }); b.ln(P2([[x + Math.sin(A[i]) * 24 - 3, y - 34 * s], [L(x, t[0], .7) - 3, L(y - 30 * s, t[1], .6) - 3]]), 5 * s, far ? SK.m : SK.l, { free: true, alpha: .8 }); } };
-const leg = (x, y0, y1, w, bend, far) => b => { // 從 (x,y0) 往下，膝蓋往 bend 彎，腳掌在 y1
-  const m = far ? SK.d : SK.m, ym = L(y0, y1, .5), fx = x + bend * .3; foot(b, fx + 14, y1, far ? .84 : 1, far); b.cur = null;
-  b.shape(P2([[x - w, y0 + 6], [x - w * .7, y0 - w * .62], [x, y0 - w * .8], [x + w * .8, y0 - w * .56], [x + w * 1.02, y0 + w * .2], [L(x + w * .86, fx + 54, .5), ym + 6], [fx + 54, y1 - 66], [fx + 44, y1 - 36], [fx - 26, y1 - 32], [fx - 40, y1 - 64], [L(x - w * .9, fx - 42, .5), ym + 10], [x - w * 1.0, y0 + w * .5]]), m, { ink: 6, inkC: IN });
-  b.sh(P2([[x - w * 1.2, y0 - 10], [x - w * .5, y0 + 30], [x - w * .3 + bend * .5, ym + 10], [fx - 14, y1 + 10], [fx - 60, y1 + 10], [x - w * 1.2 + bend * .5, ym]]), far ? SK.x : SK.d, .8, .2).soft(x + w * .2, y0 - w * .2, w * .7, w * .5, far ? SK.m : SK.l, .85); spots(b, x - w * .7, y0 - w * .3, x + w * .8, ym, 7, x | 0);
-  crack(b, [P2([[x + w * .5, y0 - w * .4], [x + w * .1, y0 - 4], [x + w * .3, y0 + w * .4]]), P2([[x + w * .1, y0 - 4], [x - w * .4, y0 + w * .1]]), P2([[fx + 34, y1 - 76], [fx + 2, y1 - 64], [fx - 30, y1 - 78]])]); wipe(b, fx + 9, y1 - 32, 32, 9); };
-const wipe = (b, x, y, rx, ry) => { b.b.save(); b.b.globalCompositeOperation = 'destination-out'; b.b.beginPath(); b.b.ellipse(x, y, rx, ry, 0, 0, 7); b.b.fill(); b.b.restore(); };
-
-// ---------- 鰓：像火焰色的葉子 ----------
-const frond = (x, y, ang, len, w, bend, far) => b => { const dx = Math.cos(ang), dy = Math.sin(ang), P = (t, o, c) => { const k = bend * (t * t - .25 * t); return [x + dx * len * t - dy * (o * w + k), y + dy * len * t + dx * (o * w + k), c]; }, up = [], dn = [], Q = [.3, .52, .56, .42, .22]; for (let i = 0; i < 5; i++) { const t = .06 + i * .17, q = Q[i]; up.push(P(t, q * .72), P(t + .09, q), P(t + .22, q * 1.04 + .02, 1)); dn.push(P(t, -q * .72), P(t + .09, -q), P(t + .22, -q * 1.04 - .02, 1)); }
-  b.cur = null; b.shape(P2([P(-.06, .16), ...up, P(1.06, 0, 1), ...dn.reverse(), P(-.06, -.16)]), far ? GL.d : GL.m, { ink: 5.4, inkC: GL.k }); const g = P(0, 0), h = P(.8, 0); b.grad(g[0], g[1], h[0], h[1], [[0, GL.h, far ? .7 : 1], [.38, GL.l, far ? .4 : .9], [1, GL.m, 0]]).sh(P2([P(-.1, -.1), P(.4, -.1), P(1, -.02), P(.7, -.7), P(.2, -.9)]), GL.d, .5, .1);
-  b.st(P2([P(0, 0), P(.3, 0), P(.6, 0), P(.96, 0)]), 7.5, far ? GL.l : GL.h, { alpha: .95 }).ln([.12, .3, .48, .64].flatMap(t => [P2([P(t, .02), P(t + .1, .2 * (1 - t * .4)), P(t + .2, .38 * (1 - t * .5))]), P2([P(t, -.02), P(t + .1, -.2 * (1 - t * .4)), P(t + .2, -.38 * (1 - t * .5))])]), 3, GL.k, { alpha: .65 }); b.cur = null; };
-
-// ---------- 頭 ----------
-const HEAD = '1070,700 1064,630 1090,556 1156,502 1244,476 1340,480 1430,508 1500,556 1546,616 1552,672 1524,706 1450,736 1350,754 1240,752 1140,736';
-const head = b => {
-  b.shape(HEAD, SK.m, { ink: 7, inkC: IN }).soft(1330, 540, 190, 60, SK.l, .8).sh('1060,640 1120,690 1220,722 1350,722 1470,702 1560,650 1560,720 1440,760 1240,764 1090,730', SK.d, .62, .15).sh('1070,700 1064,630 1090,556 1156,502 1200,490 1150,560 1130,640 1150,730', SK.d, .55, .15);
-  spots(b, 1150, 510, 1500, 580, 9, 3); b.soft(1500, 660, 50, 40, SK.l, .8);
-  crack(b, ['1160,520 1200,560 1180,600', '1200,560 1260,548 1300,510', '1260,548 1290,580 1350,574 1390,530', '1090,640 1120,660 1160,650']); b.dot(1488, 610, 8, IN, { ry: 5, rot: .4 }).dot(1520, 604, 6, IN, { ry: 4, rot: .4 }); // 鼻孔
-  b.ln(['1330,664 1370,676 1420,672', '1430,640 1450,628'], 3.4, SK.x, { alpha: .7 }); // 臉頰
-  b.ln('1106,664 1120,700 1190,736 1290,754 1400,746 1490,722 1548,684', 8, IN, { taper: 0 }).ln('1084,676 1106,662 1126,668', 6, IN);
-  for (const [i, P] of [[[1096, 566], [1140, 512], [1186, 506], [1178, 552], [1136, 590]], [[1206, 494], [1262, 480], [1296, 498], [1256, 536], [1212, 540]], [[1310, 488], [1372, 494], [1384, 520], [1340, 556], [1300, 566], [1282, 540]]].entries()) stone(b, P, { sd: 7 + i * 4, ink: 4.6 });
-};
-const jaw = b => { // 下巴：裡面整片都是嘴，喉嚨裡有火
-  b.shape('1096,676 1180,650 1360,660 1500,668 1540,690 1524,760 1450,814 1330,838 1210,826 1130,784', SK.b, { ink: 7, inkC: IN }).sh('1090,730 1180,796 1320,816 1460,784 1540,720 1540,860 1120,860', SK.bd, .75, .15).soft(1330, 790, 150, 26, SK.bl, .8).ln(['1180,800 1240,812', '1390,812 1440,794'], 3, SK.x, { alpha: .6 });
-  b.sh('1110,640 1130,700 1200,738 1310,756 1430,744 1520,704 1530,640', '#6e1f35', 1, .3).soft(1230, 700, 150, 44, '#ff8a2c', 1).soft(1190, 690, 90, 34, '#fff0a0', 1); b.st('1240,736 1330,728 1430,716 1490,692', 24, '#e2647a', { alpha: .95 }).st('1290,726 1380,716 1450,700', 6, '#ffb3b0'); };
-const chin = b => { b.shape('1100,690 1180,730 1290,750 1400,742 1490,718 1546,682 1530,756 1452,812 1330,838 1210,826 1130,784', SK.b, { ink: 7, inkC: IN }).sh('1090,740 1180,800 1320,818 1460,786 1540,724 1540,860 1120,860', SK.bd, .75, .15).soft(1340, 776, 150, 24, SK.bl, .9).ln(['1180,800 1240,812', '1390,812 1440,794'], 3, SK.x, { alpha: .6 }); };
-const eye = (x, y, w, h, lid, o = 1) => b => { // 半瞇的黃眼睛：lid 蓋住多少
-  b.cur = null; b.shape(P2([[x - w, y - h * .1, 1], [x - w * .5, y - h * .86], [x + w * .2, y - h], [x + w, y - h * .3, 1], [x + w * .6, y + h * .74], [x - w * .2, y + h * .9]]), '#ffb93c', { ink: 0, line: false }).soft(x, y + h * .5, w * .9, h * .7, '#fff3a0', .95).sh(P2([[x - w * 1.1, y - h], [x + w * 1.1, y - h], [x + w * 1.1, y - h * .1], [x, y - h * .3], [x - w * 1.1, y]]), '#d9661f', .7, 0).dot(x + w * .16 * o, y + h * .1, w * .17, '#2a1420', { ry: h * .66 }).dot(x - w * .1 * o, y - h * .16, w * .11, '#ffffff');
-  if (lid) { const q = y - h + 2 * h * lid; b.cur = null; b.shape(P2([[x - w * 1.24, q - 5, 1], [x - w * .8, y - h * 1.3], [x + w * .1, y - h * 1.62], [x + w * .9, y - h * 1.16], [x + w * 1.24, q + 5, 1], [x, q + 3]]), SK.m, { ink: 0, line: false }).soft(x, y - h * 1.1, w, h * .5, SK.l, .9).ln(P2([[x - w * 1.24, q - 6], [x, q + 1], [x + w * 1.26, q + 7]]), 9, IN, { free: true, taper: 0 }).ln(P2([[x - w * 1.1, y - h * .9], [x, y - h * 1.6], [x + w, y - h * 1.1]]), 4, SK.x, { free: true }); } else b.ln(P2([[x - w * 1.1, y], [x - w * .5, y - h * .94], [x + w * .2, y - h * 1.1], [x + w * 1.1, y - h * .3]]), 8, IN, { free: true, taper: 0 });
-  b.ln(P2([[x - w * .9, y + h * .3], [x - w * .1, y + h], [x + w * .7, y + h * .74], [x + w * 1.1, y + h * .1]]), 5, IN, { free: true }); };
-const eyeShut = b => b.ln('1244,622 1290,644 1340,646 1380,632', 9, IN, { free: true, taper: 0 }).ln('1482,570 1504,582 1532,584', 7, IN, { free: true, taper: 0 }), eyeHurt = b => b.ln('1256,590 1320,622 1370,634! 1310,648 1260,668', 10, IN, { free: true, taper: 0 }).ln('1536,556 1506,572 1488,580! 1510,588 1534,600', 8, IN, { free: true, taper: 0 });
-const smoke = b => { for (const [x, y, r] of [[60, 80, 26], [84, 62, 28], [104, 84, 26], [80, 98, 24]]) b.dot(x, y, r, '#efe4e6', { free: true }); b.a.globalCompositeOperation = 'source-atop'; b.dot(84, 112, 50, '#b8a4b2', { ry: 24, free: true, alpha: .8 }); b.a.globalCompositeOperation = 'source-over'; b.ln('38,92 36,66 58,54 70,38 98,36 112,58 130,76 122,104 98,116 76,122 52,110 38,92', 5, '#6d5868', { free: true }).ln('70,82 84,72 96,82', 3.4, '#8a7486', { free: true }); };
-const halo = b => { b.st('20,60 34,26 80,14 126,28 140,60 122,92 80,104 36,92 20,60', 25, '#6d5868', { taper: 0, free: true }).st('20,60 34,26 80,14 126,28 140,60 122,92 80,104 36,92 20,60', 17, '#efe4e6', { taper: 0, free: true }).st('30,80 50,96 90,102 124,88', 7, '#b8a4b2', { free: true }); };
-
-export const SIZE = [1700, 1020];
-export const PARTS = [
-  ['tail', [60, 140, 640, 850], b => lava(b, TAIL, 200, 760)], ['tailG', [70, 150, 630, 840], glowS(TAIL, [300, 420, 260, 300]), .5, { tint: 2 }], ['tailR', [44, 126, 640, 850], tailRock],
-  ['legBF', [550, 690, 890, 980], leg(690, 792, 924, 74, 30, true), .8], ['legFF', [1060, 690, 1400, 980], leg(1206, 800, 926, 70, 34, true), .8],
-  ['body', [160, 380, 1220, 860], b => lava(b, BODY, 420, 780)], ['bodyG', [170, 390, 1210, 850], glowS(BODY, [660, 520, 460, 130]), .5, { tint: 2 }], ['bodyR', [150, 320, 1240, 700], bodyRock], ['bodyS', [160, 560, 1220, 860], bodySkin],
-  ['legBN', [260, 660, 640, 1000], leg(430, 790, 944, 104, 40)], ['legFN', [840, 680, 1220, 1000], leg(1010, 800, 948, 90, 42)],
-  ['gF1', [1010, 330, 1200, 560], frond(1150, 540, -2.0, 176, 88, 60, true), .8], ['gF2', [1130, 310, 1300, 560], frond(1210, 520, -1.5, 180, 84, 60, true), .8],
-  ['jaw', [1080, 620, 1560, 850], jaw], ['chin', [1080, 670, 1566, 850], chin], ['head', [1050, 456, 1570, 780], head],
-  ['eyeN', [1230, 540, 1410, 690], eye(1312, 624, 54, 34, .4), 1.2], ['eyeF', [1470, 510, 1560, 620], eye(1510, 568, 27, 25, .4, -1), 1.2], ['wideN', [1230, 540, 1410, 690], eye(1312, 618, 54, 40, 0), 1.2], ['wideF', [1470, 510, 1560, 620], eye(1510, 564, 27, 29, 0, -1), 1.2], ['eyeShut', [1230, 556, 1550, 664], eyeShut], ['eyeHurt', [1240, 540, 1552, 684], eyeHurt],
-  ['gN1', [860, 390, 1200, 700], frond(1110, 640, -2.3, 226, 104, 90)], ['gN2', [800, 560, 1140, 830], frond(1106, 680, -3.0, 250, 108, -76)], ['gN3', [860, 680, 1180, 960], frond(1116, 716, 2.5, 200, 96, -80)],
-  ['smoke', [26, 24, 142, 134], smoke, .7, { dx: 1500, dy: 470 }], ['halo', [0, -6, 160, 124], halo, .7, { dx: 1500, dy: 380 }],
-].map(([name, box, draw, s = 1, o = {}]) => ({ name, box, draw, s, ...o }));
-export const HIDE = ['jaw', 'wideN', 'wideF', 'eyeShut', 'eyeHurt', 'tailG', 'bodyG'];
-export const SCALE = .72, AW = 1536, K = .00172, FOOT = [800, 984], H = 800, W = 1420, VIEW = [-220, -420, 1960, 1130];
+// 繪本風的火蜥蜴（照原圖 手繪繪本/火蜥蜴）：背上一塊一塊的岩石、縫裡是岩漿、紅葉子一樣的鰓、有蹼的腳，半瞇著眼睛、鼻孔冒煙圈。外形在 story-salamander-art.js
+// 座標是原圖像素（1024×1536），腳底 y=1145，臉朝右
+// 動作：idle（冒煙圈、嘆氣）walk run（panic fly 一樣）attack（shoot 一樣，吸氣再噴火）cast cheer guard happy（鼓起來、鰓張開）hurt shock down（趴平）sit
+import { D } from './story-salamander-art.js';
+import { faces, parts, FACE_ALT, ss, art, plant } from './story-ink.js';
+const F = faces({ L: [684, 742, 70, 36, 0], R: [886, 712, 42, 32, -.18], M: [760, 850, 60, 30, 0], lash: '#2f1a28', lid: '#4e3246' }), INK = '#3a2030', o = { free: true };
+// 肚子最下面的線在原圖斷了一小截，補起來
+const belly = b => { art(D.body)(b); b.ln('478,1003 510,1016 560,1024 610,1023 650,1015', 8, INK, { ...o, taper: 0 }); };
+const head = b => { art(D.face)(b); b.sh('810,764 826,762 842,772 840,784 824,784 812,776', '#2c1622', 1, 0).sh('882,760 896,760 899,772 892,781 882,780 879,770', '#2c1622', 1, 0); };
+// 張嘴時嘴裡的紅：上緣是嘴的線，下緣跟著下巴往下
+const MOUTH = '566,874 600,884 640,872 700,848 760,833 800,830 850,836 892,825 930,808 956,806 972,820';
+const maw = b => b.shape(MOUTH + ' 966,846 930,840 890,856 850,868 800,862 760,866 700,882 640,900 600,906', '#6a2130', { ink: 6, inkC: INK }).sh('660,892 720,874 790,860 850,866 800,866 730,882', '#ee7f72', 1, .1);
+const smoke = b => b.shape('8,46 18,26 40,22 52,6 78,6 92,24 108,34 104,58 82,66 60,62 40,74 18,66', '#efe6e2', { ink: 4.4, inkC: '#9a8088' }).sh('16,56 40,62 64,52 92,56 80,64 58,62 40,72 20,66', '#cfc0c4', .8, .2);
+const halo = b => b.ln('60,16 92,20 108,36 92,54 60,60 28,54 12,36 28,20 60,16', 13, '#9a8088', { ...o, taper: 0 }).ln('60,16 92,20 108,36 92,54 60,60 28,54 12,36 28,20 60,16', 7, '#f1e8e4', { ...o, taper: 0 });
+const put = (d, x, y) => b => { for (const c of [b.a, b.b]) { c.save(); c.translate(x, y); } d(b); b.a.restore(); b.b.restore(); };
+export const PARTS = parts(D, [['tail'], ['legBF'], ['legFF'], ['body', { box: D.body.b, draw: belly }], ['legBN'], ['legFN'], ['gF'], ['gN'], ['face', { box: D.face.b, draw: head, s: 1.05 }], ['maw', { box: [550, 794, 984, 914], draw: maw, s: 1.1 }], ['jaw', { s: 1.1 }], ['eyeL', { s: 1.4 }], ['eyeR', { s: 1.4 }], ['FACES'], ['smoke', { box: [896, 706, 1012, 788], draw: put(smoke, 900, 708) }], ['halo', { box: [896, 706, 1020, 780], draw: put(halo, 898, 706) }]], F);
+export const HIDE = [...FACE_ALT, 'maw', 'smoke', 'halo'], SCALE = .76, AW = 2048, H = 815, W = 1000, K = .0021, FOOT = [500, 1152], VIEW = [-260, 60, 1330, 1330];
 export const BONES = {
-  root: [null, 800, 984], body: ['root', 440, 800], chest: ['body', 860, 720], neck: ['chest', 1080, 690], head: ['neck', 1130, 670], jaw: ['head', 1130, 700], eyeN: ['head', 1312, 620], eyeF: ['head', 1510, 566],
-  tail1: ['body', 410, 670], tail2: ['tail1', 240, 580], tail3: ['tail2', 196, 430], tail4: ['tail3', 270, 280], tail5: ['tail4', 430, 220],
-  legBN: ['root', 430, 780], legBF: ['root', 690, 780], legFN: ['root', 1010, 790], legFF: ['root', 1206, 790], gF1: ['head', 1150, 540], gF2: ['head', 1210, 520], gN1: ['head', 1110, 640], gN2: ['head', 1106, 680], gN3: ['head', 1116, 716], smoke: ['root', 1580, 550], halo: ['root', 1580, 440],
+  root: [null, 500, 1152], body: ['root', 260, 880], chest: ['body', 440, 860], head: ['chest', 540, 800], jaw: ['head', 560, 860], eyeL: ['head', 684, 726], eyeR: ['head', 886, 700], gF: ['head', 900, 670], gN: ['chest', 500, 780], smoke: ['head', 910, 770], halo: ['head', 910, 770],
+  tail1: ['body', 130, 720], tail2: ['tail1', 100, 570], tail3: ['tail2', 170, 440], tail4: ['tail3', 290, 400], legBN: ['body', 180, 880], legBF: ['body', 315, 980], legFN: ['chest', 420, 920], legFF: ['chest', 800, 930],
 };
-const kk = (a, b, v) => sm((v - a) / (b - a)), tl = { b: ['tail1', 'tail2', 'tail3', 'tail4', 'tail5'], end: [600, 276], k: .8 }, bd = x => { const k = kk(620, 900, x), n = kk(1040, 1180, x); return [['neck', n], ['chest', k * (1 - n)], ['body', (1 - k) * (1 - n)]]; };
-export const SKIN = { tail: tl, tailG: tl, tailR: tl, body: bd, bodyG: bd, bodyR: bd, bodyS: bd, legBN: 'legBN', legBF: 'legBF', legFN: 'legFN', legFF: 'legFF', gF1: 'gF1', gF2: 'gF2', gN1: 'gN1', gN2: 'gN2', gN3: 'gN3', jaw: 'jaw', chin: 'head', head: 'head', eyeN: 'eyeN', eyeF: 'eyeF', wideN: 'eyeN', wideF: 'eyeF', eyeShut: 'head', eyeHurt: 'head', smoke: 'smoke', halo: 'halo' };
-export const WARP = {};
-const sp = (w, wind, max, v = .00016) => ({ w, z: .28, g: .05, v: w < 10 ? .00006 : v, vy: w < 10 ? .00008 : .0002, max, wind });
-export const SPRING = { tail1: sp(9, .02, .3), tail2: sp(8, .035, .4), tail3: sp(7.5, .05, .5), tail4: sp(7, .08, .6), tail5: sp(6.5, .12, .7), gN1: sp(12, .06, .5), gN2: sp(11, .07, .5), gN3: sp(12, .06, .5), gF1: sp(12, .06, .5), gF2: sp(13, .06, .5) };
+const ok = L => L.filter(q => q[1] > .01), cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), TAU = Math.PI * 2, LEG = ['legBN', 'legBF', 'legFN', 'legFF'];
+export const SKIN = {
+  tail: { b: ['tail1', 'tail2', 'tail3', 'tail4'], end: [390, 440], k: .8 }, legBF: 'legBF', legFF: 'legFF', body: (x, y) => { const h = ss((x - 500) / 130) * ss((760 - y) / 90), k = ss((x - 250) / 200) * (1 - h); return ok([['head', h], ['chest', k], ['body', 1 - h - k]]); }, legBN: 'legBN', legFN: 'legFN', gF: 'gF', gN: 'gN', face: 'head', maw: 'head', jaw: 'jaw', eyeL: 'eyeL', eyeR: 'eyeR', smoke: 'smoke', halo: 'halo', ...Object.fromEntries(FACE_ALT.map(n => [n, 'head'])),
+};
+// 嘴裡的下緣跟著下巴（以左邊嘴角為軸往下掉）；鰓像葉子一樣輕輕拍
+const drop = (x, ch) => (ch.gape || 0) * (12 + (x - 556) * .24);
+export const WARP = {
+  maw: (x, y, ch) => { const top = x < 600 ? 878 : x < 700 ? 884 - (x - 600) * .36 : x < 800 ? 848 - (x - 700) * .18 : x < 860 ? 833 : x < 940 ? 836 - (x - 860) * .36 : 808; return [x, y + (y > top + 10 ? drop(x, ch) : 0)]; }, jaw: (x, y, ch) => [x, y + drop(x, ch)],
+  gN: (x, y, ch) => { const k = cl((506 - x) / 190), q = ch.wph || 0; return [x - (ch.fan || 0) * k * 16, y + Math.sin(q + y * .012) * k * 9 + (y - 770) * k * (ch.fan || 0) * .22]; }, gF: (x, y, ch) => { const k = cl(Math.hypot(x - 880, y - 690) / 180), q = ch.wph || 0; return [x + Math.sin(q + y * .015) * k * 6 + (ch.fan || 0) * k * 12, y - (ch.fan || 0) * k * 14]; },
+};
+const sp = (w, wind, max) => ({ w, z: .28, g: .03, v: .00008, vy: .0001, max, wind });
+export const SPRING = { tail1: sp(9, .012, .14), tail2: sp(8, .02, .2), tail3: sp(7.5, .03, .24), tail4: sp(7, .05, .3), gN: sp(12, .02, .12), gF: sp(12, .02, .12) };
 export const BLEND = { attack: .07, hurt: .05, run: .1, idle: .2, cast: .16, down: .12 };
-const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[i + 2]) return L(k[i + 1], k[i + 3], sm((u - k[i]) / (k[i + 2] - k[i] || 1))); return k[k.length - 1]; };
-const LEG = ['legBN', 'legBF', 'legFN', 'legFF'];
+const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[i + 2]) return k[i + 1] + (k[i + 3] - k[i + 1]) * ss((u - k[i]) / (k[i + 2] - k[i] || 1)); return k[k.length - 1]; };
+const ground = plant(BONES, [['legBN', 30, 1086], ['legBN', 120, 1108], ['legBN', 232, 1066], ['legBF', 280, 1046], ['legBF', 335, 1050], ['legFN', 340, 1126], ['legFN', 430, 1142], ['legFN', 545, 1100], ['legFF', 730, 1096], ['legFF', 826, 1110], ['legFF', 930, 1066], ['body', 250, 985], ['chest', 560, 1026]], 1136);
 export function pose(p, f, { anim, u, t, clock, small, blink, actor }) {
-  if (actor && !actor.lavaMat) { actor.lavaMat = 1; actor.mat.emissiveIntensity = .5; } // 岩漿自己會亮，暗的地方也看得到
-  const w = (n, v) => { p[n] = (p[n] || 0) + v; }, br = Math.sin(clock * 1.9); f.eyes = 'open'; let m = 0, glow = .42 + br * .2;
-  Object.assign(p, { 'body.sy': 1 + br * .02, 'chest.y': br * 4, 'head.r': Math.sin(clock * 1.1) * .025, 'head.y': br * 3 }); const e = 1 + small * .22; for (const n of ['eyeN', 'eyeF']) p[n + '.sx'] = p[n + '.sy'] = e; p['head.sx'] = p['head.sy'] = 1 + small * .05; for (const n of ['smoke', 'halo']) p[n + '.sx'] = p[n + '.sy'] = .01;
-  const puffs = r => { const c = (clock * r) % 1, z = Math.sin(c * Math.PI), c2 = (clock * r + .45) % 1, z2 = Math.sin(c2 * Math.PI); p['smoke.sx'] = p['smoke.sy'] = Math.max(.01, z * .9); p['smoke.x'] = c * 40; p['smoke.y'] = 60 - c * 120; p['halo.sx'] = Math.max(.01, z2 * (.4 + c2 * .7)); p['halo.sy'] = Math.max(.01, z2 * (.4 + c2 * .7)); p['halo.x'] = 10 + c2 * 60; p['halo.y'] = 130 - c2 * 260; p['halo.r'] = -.2 + c2 * .5; };
-  const rear = k => { w('body.r', -.12 * k); w('chest.r', -.1 * k); w('neck.r', -.12 * k); };
+  const w = (n, v) => { p[n] = (p[n] || 0) + v; }, br = Math.sin(clock * 1.9); f.eyes = 'open'; f.sweat = false; let m = 0, glow = .42 + br * .2, wide = 0, puff = 0;
+  Object.assign(p, { 'body.sy': 1 + br * .014, 'chest.y': br * 3, 'head.r': Math.sin(clock * 1.1) * .016, 'head.y': br * 2, wph: clock * 2.4, fan: 0 }); for (const n of ['smoke', 'halo']) p[n + '.sx'] = p[n + '.sy'] = .01;
+  const puffs = r => { puff = 1; const c = (clock * r) % 1, z = Math.sin(c * Math.PI), c2 = (clock * r + .45) % 1, z2 = Math.sin(c2 * Math.PI); p['smoke.sx'] = p['smoke.sy'] = Math.max(.01, z * .8); p['smoke.x'] = c * 40; p['smoke.y'] = 10 - c * 110; p['halo.sx'] = p['halo.sy'] = Math.max(.01, z2 * (.4 + c2 * .6)); p['halo.x'] = 10 + c2 * 50; p['halo.y'] = 10 - c2 * 210; p['halo.r'] = -.2 + c2 * .5; };
+  const rear = k => { w('body.r', -.07 * k); w('chest.r', -.05 * k); w('head.r', -.07 * k); };
   switch (anim) {
-    case 'walk': case 'run': case 'panic': case 'fly': { const a = u * TAU, R = anim !== 'walk', O = [0, Math.PI, Math.PI, 0], A = R ? .62 : .36; LEG.forEach((n, i) => { w(n + '.r', -Math.sin(a + O[i]) * A); w(n + '.y', -Math.max(0, Math.cos(a + O[i])) * (R ? 44 : 26)); }); w('body.r', Math.sin(a) * .03); w('chest.r', Math.sin(a + 1) * .04); w('head.r', -Math.sin(a + 1.4) * .07 - .05); w('body.y', -Math.abs(Math.cos(a)) * 16); w('tail1.r', Math.sin(a) * .14); w('tail3.r', Math.sin(a - 1) * .2); glow = .6; if (anim === 'panic') { f.eyes = 'wide'; m = .5; } break; }
+    case 'walk': case 'run': case 'panic': case 'fly': { const a = u * TAU, R = anim !== 'walk', O = [0, Math.PI, Math.PI, 0], A = R ? .36 : .22; LEG.forEach((n, i) => { w(n + '.r', -Math.sin(a + O[i]) * A); w(n + '.y', -Math.max(0, Math.cos(a + O[i])) * (R ? 30 : 18)); }); w('body.r', Math.sin(a) * .022); w('chest.r', Math.sin(a + 1) * .02); w('head.r', -Math.sin(a + 1.4) * .04 - .02); w('body.y', -Math.abs(Math.cos(a)) * 12); w('tail1.r', Math.sin(a) * .07); w('tail3.r', Math.sin(a - 1) * .1); glow = .6; if (anim === 'panic') { f.eyes = 'hurt'; m = .5; f.sweat = true; } break; }
     case 'attack': case 'shoot': { // 吸一口氣、往後縮 → 頭抬起來，嘴張大噴火
-      const k = seg(u, 0, 0, .3, -.7, .48, 1, .9, 1, 1, .85), g = Math.max(0, k), c = Math.max(0, -k); w('body.x', -c * 40 + g * 34); w('body.y', c * 20); rear(g * 1.1 + c * .3); w('head.r', c * .22 - g * .16 + (g > .5 ? Math.sin(clock * 38) * .012 : 0)); w('head.x', g * 26 - c * 40); m = g * 1.25 + c * .12; glow = .5 + c * .5 + g * .6; f.eyes = 'wide'; for (const n of ['gN1', 'gN2', 'gN3', 'gF1', 'gF2']) p[n + '.sx'] = p[n + '.sy'] = 1 + .16 * Math.abs(k); w('gN1.r', .3 * g); w('gN3.r', -.3 * g); w('tail4.r', -.4 * c + .3 * g); w('legFN.r', -.12 * g); w('legFF.r', -.18 * g); break; }
+      const k = seg(u, 0, 0, .3, -.7, .48, 1, .9, 1, 1, .85), g = Math.max(0, k), c = Math.max(0, -k); w('body.x', -c * 40 + g * 30); rear(g * 1.1 + c * .3); w('head.r', c * .12 - g * .05 + (g > .5 ? Math.sin(clock * 38) * .008 : 0)); w('head.x', g * 14 - c * 20); m = g * 1.1 + c * .1; glow = .5 + c * .5 + g * .6; wide = 1; p.fan = Math.abs(k); w('tail4.r', -.24 * c + .18 * g); break; }
     case 'cast': case 'cheer': case 'guard': case 'happy': { // 鼓起來：岩漿越來越亮、鰓張開
-      const q = Math.sin(clock * (anim === 'cast' ? 12 : 7)), k = seg(t, 0, 0, .2, 1); rear(.55 * k); w('head.r', -.05 * k + q * .03); w('body.y', q * 3); m = (anim === 'guard' ? .1 : .34 + q * .1) * k; glow = .6 + .3 * k + q * .16; for (const n of ['gN1', 'gN2', 'gN3', 'gF1', 'gF2']) { p[n + '.sx'] = p[n + '.sy'] = 1 + .14 * k; w(n + '.r', q * .08); } w('tail3.r', q * .1); w('tail5.r', q * .24); if (anim === 'cast') f.eyes = 'wide'; puffs(1.2); break; }
-    case 'hurt': case 'shock': { const k = seg(t, 0, 0, .05, 1, .5, .7); w('body.x', -60 * k); w('body.r', -.07 * k); w('head.r', -.26 * k); w('head.x', -20 * k); m = .7 * k; f.eyes = 'hurt'; w('legFN.r', -.4 * k); w('legFF.r', -.4 * k); w('legFN.y', -26 * k); w('tail2.r', .3 * k); glow = .25; break; }
-    case 'down': case 'fall': case 'prone': case 'sit': case 'rest': case 'kneel': { const k = sm(t / .4); w('body.y', 40 * k); LEG.forEach((n, i) => { w(n + '.r', (i < 2 ? .5 : -.5) * k); }); w('head.y', 60 * k); w('head.r', .1 * k); w('tail2.r', -.5 * k); w('tail3.r', -.5 * k); f.eyes = anim === 'sit' || anim === 'rest' ? 'shut' : 'hurt'; m = anim === 'down' ? .3 * k : 0; glow = .1; break; }
-    default: { puffs(.42); const c = clock % 9; if (c > 5.6 && c < 7) { const k = Math.sin((c - 5.6) / 1.4 * Math.PI); w('head.r', -.08 * k); w('head.y', -14 * k); w('tail5.r', .4 * k * Math.sin(c * 9)); } }
+      const q = Math.sin(clock * (anim === 'cast' ? 12 : 7)), k = seg(t, 0, 0, .2, 1); rear(.55 * k); w('head.r', q * .016); w('body.y', q * 3); m = (anim === 'guard' ? .06 : .3 + q * .1) * k; glow = .6 + .3 * k + q * .16; p.fan = .8 * k + q * .16; w('tail3.r', q * .06); w('tail4.r', q * .14); if (anim === 'cast') wide = 1; if (anim === 'happy' || anim === 'cheer') f.eyes = 'happy'; puffs(1.2); break; }
+    case 'hurt': case 'shock': { const k = seg(t, 0, 0, .05, 1, .5, .7); w('body.x', -60 * k); w('body.r', -.06 * k); w('head.r', -.1 * k); w('head.x', -14 * k); m = .6 * k; f.eyes = 'hurt'; f.sweat = true; w('legFN.r', -.3 * k); w('legFF.r', -.3 * k); w('tail2.r', .16 * k); p.fan = .6 * k; glow = .25; break; }
+    case 'jump': w('root.y', -60); w('body.r', -.08); LEG.forEach((n, i) => w(n + '.r', i < 2 ? .3 : -.3)); break;
+    case 'down': case 'fall': case 'prone': case 'sit': case 'rest': case 'kneel': { const k = ss(t / .4), Q = anim === 'sit' || anim === 'rest'; w('body.y', 70 * k); for (const n of LEG) w(n + '.y', -70 * k); if (!Q) { w('head.y', 30 * k); w('head.r', .05 * k); w('tail2.r', -.3 * k); w('tail3.r', -.3 * k); m = .16 * k; } f.eyes = Q ? 'shut' : anim === 'down' ? 'dizzy' : 'hurt'; glow = .1; break; }
+    case 'sad': w('head.r', .04); w('head.y', 14); f.eyes = 'shut'; p.fan = -.5; glow = .1; break;
+    default: { puffs(.42); const c = clock % 9; if (c > 5.6 && c < 7) { const k = Math.sin((c - 5.6) / 1.4 * Math.PI); w('head.r', -.04 * k); w('head.y', -8 * k); w('tail4.r', .2 * k * Math.sin(c * 9)); } }
   }
-  if (blink && f.eyes === 'open') f.eyes = 'shut'; w('jaw.r', m * .4); w('jaw.y', m * 14); f.m = m; w('head.r', -m * .06); p.glow = cl(glow, 0, 1.3);
+  const e = 1 + small * .1; for (const n of ['eyeL', 'eyeR']) { p[n + '.sx'] = e * (1 + wide * .06); p[n + '.sy'] = e * (1 + wide * .2); }
+  p.gape = m; f.m = m; f.puff = puff; w('head.r', -m * .03); if (actor) actor.mat.emissiveIntensity = .3 + cl(glow, 0, 1.3) * .22; // 岩漿自己會亮，跟著呼吸一明一暗
+  ground(p); if (blink && f.eyes === 'open') f.eyes = 'shut';
 }
-export function show(f) { const E = f.eyes, o = f.m > .05; return { jaw: o ? 0 : 1, chin: o ? 1 : 0, eyeN: E === 'open' ? 0 : 1, eyeF: E === 'open' ? 0 : 1, wideN: E === 'wide' ? 0 : 1, wideF: E === 'wide' ? 0 : 1, eyeShut: E === 'shut' ? 0 : 1, eyeHurt: E === 'hurt' ? 0 : 1 }; }
+export function show(f) { const h = {}; for (const n of FACE_ALT) h[n] = 1; h.sweat = f.sweat ? 0 : 1; h.eyeL = h.eyeR = f.eyes === 'open' ? 0 : 1; if (f.eyes !== 'open') h['eye' + f.eyes[0].toUpperCase() + f.eyes.slice(1)] = 0; h.maw = f.m > .03 ? 0 : 1; h.smoke = h.halo = f.puff ? 0 : 1; return h; }

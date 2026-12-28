@@ -34,7 +34,7 @@ export const BLEND = { attack: .06, hurt: .05, run: .1, idle: .18, cast: .14, do
 const seg = (u, ...k) => { for (let i = 0; i < k.length - 2; i += 2) if (u <= k[i + 2]) return k[i + 1] + (k[i + 3] - k[i + 1]) * ss((u - k[i]) / (k[i + 2] - k[i] || 1)); return k[k.length - 1]; };
 const ground = plant(BONES, [['bn2', 60, 1290], ['bn2', 130, 1302], ['bn2', 205, 1270], ['bf2', 330, 1262], ['bf2', 440, 1255], ['fn2', 490, 1300], ['fn2', 570, 1322], ['fn2', 655, 1290], ['ff2', 770, 1280], ['ff2', 830, 1296], ['ff2', 912, 1270], ['body', 400, 1020], ['chest', 640, 1068]], 1300), LEG = ['bn', 'bf', 'fn', 'ff'];
 export function pose(p, f, { anim, u, t, clock, small, blink, actor }) {
-  if (!actor.wispMat) { actor.wispMat = 1; actor.mat.alphaTest = .03; actor.mat.polygonOffset = true; actor.mat.polygonOffsetUnits = -(actor.seed % 9 | 0) * 6; }
+  if (!actor.wispMat) { actor.wispMat = 1; actor.mat.alphaTest = .03; actor.mat.color.set('#a9c4f0'); actor.mat.emissiveIntensity = .3; /* 毛色很淡，場景燈一照就發白，先壓深一點 */ actor.mat.polygonOffset = true; actor.mat.polygonOffsetUnits = -(actor.seed % 9 | 0) * 6; }
   const w = (n, v) => { p[n] = (p[n] || 0) + v; }, br = Math.sin(clock * 2.8); f.eyes = 'open'; f.mouth = 'rest'; f.sweat = false; let leg = null;
   const op = actor.opacity ?? 1; actor.opMax = Math.max(op, actor.opMax || .6); p.dis = cl(1.05 - op / actor.opMax, 0, 1) * .9; // 變淡的時候散成霧
   Object.assign(p, { 'body.sy': 1 + br * .01, 'head.r': Math.sin(clock * 1.3) * .02, 'chest.y': br * 3, wph: clock * 2.6, wave: 1 });
