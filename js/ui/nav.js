@@ -1,5 +1,5 @@
 // 鍵盤操作：方向鍵在看得到的按鈕之間移動，Enter 按下去，Esc 關掉小窗。整個網頁共用，不用每個畫面各寫一次。
-const vis = e => !e.disabled && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0;
+const vis = e => !e.disabled && !e.closest('[inert]') && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden' && e.getClientRects().length > 0;
 // 最上面那一層：小窗 → 大面板 → 整個畫面
 const layer = () => { const app = document.getElementById('app'), m = [...app.querySelectorAll('.modal.show')].filter(x => getComputedStyle(x).display !== 'none' && !x.classList.contains('vote')); return m.pop() || app; };
 const DIR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };

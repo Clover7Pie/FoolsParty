@@ -131,8 +131,10 @@ export function roomView(app, me) {
   });
   const openChar = () => {
     const taken = s.room.members.filter(m => m.pid !== s.myPid).map(m => m.color); me.color = myM()?.color || me.color;
-    const v = createView(me, { title: '調整角色', done: '好了', backLabel: '回房間', taken, onName: x => { app.saveMe(); s.setName(x); }, onColor: x => { app.saveMe(); s.setColor(x); }, onChar: c => s.setChar(c), onDone: () => { v.remove(); update(); }, onBack: () => { v.remove(); update(); }, onHero: app.titleHero, lookNow: c => { const L = s.room.members.slice().sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0) || a.joinOrder - b.joinOrder); return jobVariant(seats(L).map(x => (x.pid === s.myPid ? { ...x, job: c.job, look: undefined } : x)), s.myPid); } });
-    v.style.zIndex = 10; v.style.background = 'rgba(5,8,24,.9)'; el.append(v);
+    const v = createView(me, { title: '調整角色', done: '好了', backLabel: '回房間', taken, onName: x => { app.saveMe(); s.setName(x); }, onColor: x => { app.saveMe(); s.setColor(x); }, onChar: c => s.setChar(c), onDone: () => close(), onBack: () => close(), onHero: app.titleHero, lookNow: c => { const L = s.room.members.slice().sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0) || a.joinOrder - b.joinOrder); return jobVariant(seats(L).map(x => (x.pid === s.myPid ? { ...x, job: c.job, look: undefined } : x)), s.myPid); } });
+    // 開著的時候，後面的房間按不到，方向鍵也選不到
+    const behind = [...el.children], close = () => { v.remove(); behind.forEach(x => { x.inert = false; }); update(); }; behind.forEach(x => { x.inert = true; });
+    v.style.zIndex = 10; v.style.background = 'rgba(5,8,24,.9)'; v.style.pointerEvents = 'auto'; el.append(v);
   };
   // 滑鼠位置給其他人看
   let last = 0;
