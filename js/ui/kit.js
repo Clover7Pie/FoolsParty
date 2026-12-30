@@ -62,7 +62,7 @@ export function eventRules(def, ev) {
   }
   if (def.type === 'crisis') return [`躲過拿經驗，失敗${def.lossCoins ? '扣金幣' : `扣體力${def.stat === 'spi' ? '（先扣魔力，不夠的部分 ×2 扣體力）' : ''}，還要${pay(ev)}`}。`, `被拉進來的人目標值 −2${def.lossCoins ? '' : '，只受傷、不賠錢'}。`, '達到目標值就成功；差 4 以內失敗，再低就大失敗，扣得更多。', own(ev)];
   const how = '達到目標值就成功，超過 4 以上大成功；差 4 以內失敗，再低就大失敗。' + `失敗${hit(ev)}${def.boss || (def.outcomes?.fail?.coinsAdd || 0) < 0 ? '' : `，還要${pay(ev)}`}。`;
-  const out = [{ pool: '合力：最高的人當代表，其他人差 4 以內每人幫 +1（最多 +3）。', each: '各自判定，各拿各的結果。', race: '搶先：骰數多的先出手，失手換下一個。' }[def.mode]];
+  const out = [{ pool: '合力：最高的人當代表，其他人差 4 以內每人幫 +1（最多 +3）。', each: '各自判定，各拿各的結果。', race: '搶先：兩顆骰子加起來最大的人最快，先出手；失手就換下一個。' }[def.mode]];
   if (def.nature === 'bad' && def.mode !== 'pool') out.push(`被拉進來的人改用${STAT_NAME[PAIR_OF[def.stat]]}躲開，目標值 −2。`);
   return [...out, how, ...(def.boss ? [] : [own(ev)])];
 }

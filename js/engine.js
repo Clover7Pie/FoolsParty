@@ -126,7 +126,7 @@ export function createGame(setup, now) {
         skills: [], cskills: [], lvUp: null, freeRe: 1, blessUsed: false, endureUsed: false,
         coins: 5, potions: [], relics: [], pos: 0, arrived: false, arrivedOrder: 0, stuffed: 0,
         marks: Object.fromEntries(STATS.map(k => [k, 0])),
-        c: { events: 0, pulled: 0, bigS: 0, bigF: 0, potions: 0, shops: 0, earned: 0, smoke: 0, ko: 0, fate: 0, mpUse: 0 },
+        c: { events: 0, pulled: 0, bigS: 0, bigF: 0, potions: 0, shops: 0, earned: 0, smoke: 0, ko: 0, fate: 0, mpUse: 0, ok: 0, ng: 0, drag: 0, crown: 0 }, st: newTally(0),
       };
       p.hp = hpMax(p); p.mp = mpMax(p);
       resetPerStop(p);
@@ -142,6 +142,13 @@ export function createGame(setup, now) {
   return s;
 }
 
+// 這一站的表現（v0.34.0）：自己判定的大成功、成功、失敗、大失敗，拉了幾個人進事件，昏倒幾次。exp0：進站時的經驗
+const newTally = exp0 => ({ bigS: 0, ok: 0, ng: 0, bigF: 0, drag: 0, ko: 0, exp0 });
+// 同一件事這站和整局各記一次
+const mark = (p, k, n = 1) => { p.c[k] += n; p.st[k] += n; };
+const TALLY = { bigSuccess: 'bigS', success: 'ok', fail: 'ng', bigFail: 'bigF' };
+// 表現分數：大成功算 2 次成功
+export const showScore = x => x.bigS * 2 + x.ok;
 // 每站重來的次數（共通技能）
 function resetPerStop(p) {
   p.flipLeft = 2; p.slipLeft = 2; p.nudgeLeft = 2; p.swapLeft = 2;
@@ -220,7 +227,7 @@ function startStop(s, locId, now) {
   s.round = 1;
   s.events = []; s.queue = []; s.lastMove = null;
   for (const p of s.players) {
-    p.pos = 0; p.arrived = false; p.arrivedOrder = 0;
+    p.pos = 0; p.arrived = false; p.arrivedOrder = 0; p.st = newTally(p.exp);
     // 每站開始：體力回一半（第一站是滿的），魔力回滿，命運變轉回復
     if (!p.fainted) p.hp = strong.includes('elf') ? hpMax(p) : stopHeal(p, s.stopNo); // 精靈坐大：回滿； 上一站昏倒的人還躺著，輪到他才站起來
     p.mp = mpMax(p); p.fate = fatePerStop(p); p.bsStop = 0;
@@ -429,6 +436,7 @@ function layDown(s, ev) {
 function startEvent(s, ev, now) {
   layDown(s, ev); // 排隊的時候才昏倒的也一樣
   if (!ev.parts.length) return;
+  mark(P(s, ev.owner), 'drag', ev.boss ? 0 : ev.parts.filter(pt => pt.pid !== ev.owner).length); // 帶了幾個人進事件
   ev.stage = 'reveal';
   ev.stageEnd = now + TIMING.REVEAL;
   s.events.push(ev);
@@ -447,7 +455,7 @@ function makeParts(s, pids, value, def, owner) {
     const role = def ? roleFor(def, pid, owner) : 'main';
     // 影走：被拉進別人的壞事件，目標值再 −2（事件裡不能升級，所以在這裡決定就好）
     const shadow = role === 'crisis' && pid !== owner && hasSkill(P(s, pid), 'g_shadow');
-    // 搶快：搶事件裡骰數多算 1 顆
+    // 搶快：搶先事件裡骰數多算 1 顆（判定 +2），點數一樣大時先出手
     const dash = !!def && def.mode === 'race' && role === 'main' && hasSkill(P(s, pid), 'c_dash');
     return {
       pid, count: Math.max(1, countFor(s, pid, value)) + (dash ? 1 : 0), potion: null, decided: false, done: false, bought: [],
@@ -829,7 +837,7 @@ function faint(s, p, changes) {
     changes.push('🔥 不屈：撐住了，留 1 點體力');
     return;
   }
-  p.hp = 0; p.fainted = true; p.c.ko++;
+  p.hp = 0; p.fainted = true; mark(p, 'ko');
   changes.push('💫 昏倒了！躺著不能參加事件，下次輪到你才站起來');
   log(s, `💫 ${p.name} 昏倒了`, 'bad');
 }
@@ -915,6 +923,11 @@ export const COINS_BY_TIER = { bigSuccess: L => 2 + L, success: L => 1 + half(L)
 export const EXP_BY_TIER = { bigSuccess: L => L + 1, success: L => L, fail: () => 1, bigFail: () => 1, miss: L => L };
 // v0.33.0：自己的判定成功，另外多拿一份（戰鬥、合力拿的還是全隊最好的結果，這份只有自己成功的人有）
 export const OWN_BONUS = { success: L => ({ exp: L + 1, coins: 1 }), bigSuccess: L => ({ exp: 2 * L + 1, coins: 2 }) };
+
+// 到終點的經驗：照名次給固定的數字，每過一站全部 +1；沒走到的人第 1 站 1 點，之後也是每站 +1（PP 2026-12-30）
+export const finishExp = (order, L) => (order ? [7, 5, 4, 3][Math.min(order, 4) - 1] : 1) + L - 1;
+// 搶先事件比誰快：最後那兩顆骰子的合計
+export const raceSum = pt => (pt.dice ? pt.dice[0] + pt.dice[1] : 0);
 
 // ---------------- 事件結算 ----------------
 function resolveEvent(s, ev, now) {
@@ -1013,8 +1026,8 @@ function resolveEvent(s, ev, now) {
     }
     for (const pt of mains) reward[pt.pid] = groupTier;
   } else if (def.mode === 'race') {
-    // 搶：照骰數多到少的順序判，第一個成功的人拿走獎勵
-    const order = mains.slice().sort((a, b) => b.count - a.count || totals[b.pid] - totals[a.pid]);
+    // 搶：事件那兩顆骰子合計最大的人最快，照順序判，第一個成功的人拿走獎勵（PP 2026-12-30）。一樣大：有「搶快」的先，再比達成值
+    const order = mains.slice().sort((a, b) => raceSum(b) - raceSum(a) || !!b.dash - !!a.dash || totals[b.pid] - totals[a.pid]);
     let winner = null;
     for (const pt of order) {
       if (!winner && !isFailTier(own[pt.pid])) { winner = pt.pid; reward[pt.pid] = own[pt.pid]; }
@@ -1151,8 +1164,8 @@ function resolveEvent(s, ev, now) {
     // 統計
     p.c.events++;
     if (pulled) p.c.pulled++;
-    if (mine === 'bigSuccess') { p.c.bigS++; p.bsStop++; }
-    if (mine === 'bigFail') p.c.bigF++;
+    if (mine === 'bigSuccess') p.bsStop++;
+    if (def.type !== 'free' && TALLY[mine]) mark(p, TALLY[mine]); // 只算自己擲骰判定的，不用判定的事件不算
     if (pt.potion) p.c.potions++;
     const text = crisisRole && def.type !== 'crisis'
       ? (isFailTier(mine) ? '被捲進去，跟著倒楣了。' : '被捲進去，還好躲開了。')
@@ -1726,8 +1739,8 @@ function endRound(s, now) {
     const L = eventLevel(s);
     const exp = {};
     for (const p of s.players) {
-      // 到站結算：經驗 3 + 第幾站（沒走到終點拿一半），再丟成長骰
-      const n = p.arrived ? 3 + L : Math.floor((3 + L) / 2);
+      // 到站結算：經驗照到終點的名次給，再丟成長骰
+      const n = finishExp(p.arrived ? p.arrivedOrder : 0, L);
       exp[p.pid] = n;
       addExp(s, p, n, []);
       addGrowth(s, p, '這站結束');
@@ -1735,11 +1748,16 @@ function endRound(s, now) {
     }
     s.stopSummary = {
       name: s.stop.name, emoji: s.stop.emoji,
-      players: s.players.map(p => ({ pid: p.pid, arrived: p.arrived, order: p.arrivedOrder, pos: p.pos, exp: exp[p.pid] })),
+      players: s.players.map(p => { const { exp0, ...n } = p.st; return { pid: p.pid, arrived: p.arrived, order: p.arrivedOrder, pos: p.pos, exp: exp[p.pid], got: p.exp - exp0, ...n }; }),
     };
+    // 這站表現最好的一個人戴王冠，戴到下一站結束（只是好看，不加任何東西）
+    s.stopSummary.players.sort(byShow); s.crown = s.stopSummary.crown = s.stopSummary.players[0].pid; P(s, s.crown).c.crown++;
+    log(s, `👑 ${P(s, s.crown).name} 是這站表現最好的人，戴上王冠！`, 'good');
   } else { s.phase = 'ready'; openGate(s, 'roll'); }
 }
 
+// 表現排名：成功多的在前（大成功算 2 次），一樣多比這站拿到的經驗，再一樣看誰先到終點
+const byShow = (a, b) => showScore(b) - showScore(a) || b.got - a.got || (a.order || 9) - (b.order || 9) || b.pos - a.pos;
 function worldTick(s) {
   const f = s.factions;
   const before = { ...f };

@@ -118,7 +118,9 @@ export function adjustParts(g, ev, mine) {
   const q = rerollInfo(g, ev, mine), rr = open && q.ok;
   // 骰子和「重丟」永遠都在；不能丟就變灰，按了會說為什麼（原因也直接寫在下面）
   const dice = `<div class="dd">${mine.dice.map((v, k) => `<button type="button" data-die="${k}" class="${rr ? 'can' : 'no'}" ${rr ? `data-reroll="${k}" data-eid="${ev.id}"` : open ? `data-norr="${esc(q.why)}"` : 'disabled'} aria-label="重丟 ${v} 這顆${rr ? '' : `（${esc(q.why)}）`}">${die(v, '', col)}${open ? `<small>${q.cost ? `重丟 ${icon('mp')}${q.cost}` : '免費重丟'}</small>` : ''}</button>`).join('')}</div>${open ? `<div class="dw ${q.ok ? 'ok' : ''}">${q.ok ? (q.by ? `點一顆骰子重丟，${esc(q.by.name)} 用心靈連結幫你付` : q.cost ? `點一顆骰子，花 ${q.cost} 魔力重丟（你有 ${me.mp}）` : '點一顆骰子重丟，這次免費') : esc(q.why)}</div>` : ''}`;
-  const mid = `<div class="tot">達成值 <b class="t-${t}">${tot}</b> / ${tn}</div><div class="tr t-${t}">${TIER_NAME[t]}</div>`;
+  let mid = `<div class="tot">達成值 <b class="t-${t}">${tot}</b> / ${tn}</div><div class="tr t-${t}">${TIER_NAME[t]}</div>`;
+  // 搶先事件：現在誰的點數最大
+  if (EVENTS[ev.defId].mode === 'race' && ev.parts.length > 1) { const S = x => x.dice[0] + x.dice[1], o = ev.parts.filter(x => x !== mine && x.dice && !x.slip).sort((a, b) => S(b) - S(a))[0], my = S(mine); if (o) mid += `<div class="rc">你 <b>${my}</b> 點${my > S(o) ? '，現在最快' : `<br>${my === S(o) ? '一樣快' : '最快'}：${face(g, P(g, o.pid), 'mini')} <b>${S(o)}</b> 點`}</div>`; }
   if (!open) return { dice, mid, skills: [waitLine(g, ev, x => !x.adjusted, '決定要不要改骰子') || '<div class="ev-wait">馬上揭曉…</div>'], go: '' };
   const sk = [], b = (attr, ic, name, note, off) => sk.push(`<button type="button" class="btn" ${attr} ${off ? 'disabled' : ''}>${icon(ic, 'gold')}<span>${name}<br><span class="mut" style="font-weight:500">${note}</span></span></button>`);
   const to = x => `變<span class="t-${x}">${TIER_NAME[x]}</span>`, cf = canFate(g, ev, mine);
@@ -142,10 +144,21 @@ export function headTier(ev, me) {
   return gotTier(ev.results.find(r => r.pid === me)) || ev.groupTier || gotTier(ev.results[0]);
 }
 const raceWinner = ev => ev.results.find(r => !['miss', 'fail', 'bigFail', 'escaped'].includes(gotTier(r)));
+// 搶先事件：照出手順序，[{ p, sum（兩顆骰子合計）, r }]
+export const raceOrder = (g, ev) => (EVENTS[ev.defId]?.mode === 'race' && ev.order ? ev.order.map(pid => ({ p: P(g, pid), r: ev.results?.find(r => r.pid === pid) })).filter(x => x.r?.dice).map(x => ({ ...x, sum: x.r.dice[0] + x.r.dice[1] })) : []);
+// 演的時候寫在下面：誰的點數最大、誰先出手
+export function raceLine(g, ev) { const L = raceOrder(g, ev); return L.length < 2 ? '' : `<span class="rl">${L.map((x, i) => `<span class="${i ? '' : 'f'}">${face(g, x.p, 'mini')}<b>${x.sum}</b> 點${i ? '' : '，最快！'}</span>`).join('')}</span>`; }
+// 為什麼是這個人搶到
+function raceNote(g, ev, me) {
+  const L = raceOrder(g, ev); if (L.length < 2) return ''; const w = raceWinner(ev), i = L.findIndex(x => x.p.pid === w?.pid), F = L[0], W = L[i], n = x => (x.p.pid === me ? '你' : esc(x.p.name)), M = L.find(x => x.p.pid === me);
+  if (!w) return `${n(F)}的點數最大（${F.sum}），最先出手，可是大家都失手了`;
+  if (i === 0) { const tie = M && M !== W && M.sum === W.sum; return `${n(W)}${tie ? `跟你一樣是 ${W.sum} 點，搶先一步出手` : `的點數最大（${W.sum}），最先出手`}，搶到了${M && gotTier(M.r) === 'miss' ? '！你只拿到經驗' : '！'}`; }
+  return `${i === 1 ? `${n(F)}的點數最大（${F.sum}）` : `點數比較大的 ${i} 個人`}，可是失手了，換${n(W)}（${W.sum}）搶到！${M && gotTier(M.r) === 'miss' ? '你只拿到經驗' : ''}`;
+}
 export function headNote(g, ev, me) {
   const def = EVENTS[ev.defId], mine = ev.results?.find(r => r.pid === me);
   if (mine?.tier === 'escaped' || (mine?.role === 'crisis' && def.type !== 'crisis')) return '';
-  if (def.mode === 'race' && gotTier(mine) === 'miss') { const w = raceWinner(ev); return w ? `${esc(P(g, w.pid).name)} 先搶到了，你只拿到經驗` : ''; }
+  if (def.mode === 'race') return raceNote(g, ev, me);
   if (def.mode === 'pool' && ev.pool) return `代表 ${esc(P(g, ev.pool.rep).name)}，加上 ${ev.pool.helpers} 個幫手，${ev.pool.val} / ${ev.tn}`;
   if (def.type === 'fight') return isFailTier(ev.groupTier) ? '全部失敗，各自照自己的結果' : '全隊最好的結果大家都拿，自己成功的人再多拿成功獎勵';
   return '';
@@ -162,7 +175,7 @@ function losses(r, ch, big, down) {
   return out.join('');
 }
 export function resultBlocks(g, ev, me) {
-  const def = EVENTS[ev.defId], groups = [], note = headNote(g, ev, me), out = [], race = def.mode === 'race';
+  const def = EVENTS[ev.defId], groups = [], note = headNote(g, ev, me), out = [], race = def.mode === 'race', RO = raceOrder(g, ev);
   // 同一段故事的人排在一起（你那段先），故事和它的人放在同一塊
   for (const r of ev.results.slice().sort((a, b) => (b.pid === me) - (a.pid === me))) {
     let gp = groups.find(x => x.text === (r.text || '')); if (!gp) groups.push(gp = { text: r.text || '', rows: [] });
@@ -171,7 +184,7 @@ export function resultBlocks(g, ev, me) {
     const heal = r.role !== 'crisis' && def.outcomes?.[gotTier(r)]?.heal; if (heal) ch.unshift(heal === 'hp' ? '體力回滿' : '魔力回滿');
     if (r.pid !== me) for (let i = ch.length - 1; i >= 0; i--) if (/可以升到/.test(ch[i])) ch.splice(i, 1); // 別人能不能升級不用寫
     const mineRow = r.pid === me, L = losses(r, ch, mineRow, p.fainted);
-    gp.rows.push(`<div class="er-c-row ${mineRow ? 'me' : ''}">${face(g, p, 'mini')}<b class="nametag">${esc(p.name)}</b>${def.type === 'free' ? '' : `<span class="tb t-${show}">${TIER_NAME[show]}</span>`}${r.val != null && !(team && def.mode === 'pool') ? `<small class="mut">${r.val}/${r.tn}</small>` : ''}${r.reward && r.reward !== r.tier && !team && !race ? `<small class="mut">拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}${L}${ch.length ? ch.map(changeChip).join('') : L ? '' : '<small class="mut">沒有變化</small>'}</div>`);
+    gp.rows.push(`<div class="er-c-row ${mineRow ? 'me' : ''}">${face(g, p, 'mini')}<b class="nametag">${esc(p.name)}</b>${def.type === 'free' ? '' : `<span class="tb t-${show}">${TIER_NAME[show]}</span>`}${RO.length > 1 && r.dice ? `<span class="chip fast ${RO[0].p.pid === r.pid ? 'f1' : ''}">第 ${RO.findIndex(x => x.p.pid === r.pid) + 1} 快　${r.dice[0] + r.dice[1]} 點</span>` : ''}${r.val != null && !(team && def.mode === 'pool') ? `<small class="mut">${r.val}/${r.tn}</small>` : ''}${r.reward && r.reward !== r.tier && !team && !race ? `<small class="mut">拿${TIER_NAME[r.reward]}的獎勵</small>` : ''}${L}${ch.length ? ch.map(changeChip).join('') : L ? '' : '<small class="mut">沒有變化</small>'}</div>`);
   }
   // 每個人的故事都不一樣時排緊一點，一頁看得完大家
   const cls = groups.length > 2 ? ' tight' : ev.results.length > 3 ? ' mid' : '';

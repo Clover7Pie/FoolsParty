@@ -118,6 +118,7 @@ export class Actor {
     return new Promise(r => { this.done = () => { this.done = null; r(); }; this.apply(); });
   }
   face(d) { if (d === 'left' || d === 'right') { this.dir = 'r'; this.flip = d === 'left'; } else this.dir = d === 'up' ? 'u' : 'd'; this.apply(); return this; }
+  setCrown() {} // 上一站表現最好的人戴的王冠：只有繪本風的人物畫得出來（story.js）
   setTint(c, k = .35) { this.tint = c ? [new THREE.Color(c), k] : null; }
   flash(c = '#ffffff', ms = 110) { this.fl = { c: new THREE.Color(c), t: ms / 1000, d: ms / 1000 }; }
   apply() {
@@ -173,7 +174,7 @@ let Story = null; const FIG = (() => { try { return new URLSearchParams(location
 if (FIG !== 'pixel') try { const [m, p, f] = await Promise.all([import('./story.js'), import('./story-props.js'), import('./story-props-face.js')]); Story = { trim: m.trimStory, cls: m.storyActor(Actor), has: m.FIGS, preload: l => Promise.all([m.preloadStory(l), l.includes('prop') && p.loadProps()]), prop: p.storyProp(Actor), face: f.storyFace }; Story.cls.time = stageTime; } catch (e) { console.warn('story figures', e); }
 const make = (world, id, o) => new (Story?.has[id] ? Story.cls : Actor)(world, id, o);
 
-export function makeHero(world, { job, color, alt }) { return make(world, heroSheet(job, alt), { color: color || '#c0504d' }); }
+export function makeHero(world, { job, color, alt, crown }) { const a = make(world, heroSheet(job, alt), { color: color || '#c0504d' }); if (crown) a.setCrown(true); return a; }
 const NPC = { riddle: 'elder', wedding: 'bride', tug: 'strong1', haunted: 'ghost', shop: 'shopkeeper', keeper: 'shopkeeper', shroom: 'granny', door: 'elf' }; // shroom、door 只有繪本版，像素版用現成的人代替
 export function makeNpc(world, id) { return make(world, SHEETS[id] ? id : NPC[id] || 'villager1', {}); }
 const MON = { goblins: 'goblin1', thugs: 'thug1', pirates: 'pirate1', boss_str: 'boss', boss_int: 'boss', boss_agi: 'boss' };

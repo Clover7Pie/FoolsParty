@@ -89,7 +89,7 @@ export class Board {
       const key = `${p.job}|${p.color}|${p.alt ? 1 : 0}`; let h = this.heroes.get(p.pid);
       if (h && h.key !== key) { this.glow(h); h.actor.dispose(); this.heroes.delete(p.pid); h = null; }
       if (!h) { h = { pid: p.pid, key, actor: crisp(makeHero(this.world, p)), shown: p.pos, queue: [], mv: null, landT: 9 }; this.world.scene.add(h.actor.root); h.actor.root.visible = this.active; this.heroes.set(p.pid, h); }
-      const lie = !!h.p?.fainted; h.seat = i; h.p = p;
+      h.actor.setCrown(p.crown); const lie = !!h.p?.fainted; h.seat = i; h.p = p;
       if (lie !== !!p.fainted && !h.mv && !h.queue.length) h.actor.play(p.fainted ? 'down' : 'idle', { loop: true }); // 昏倒就躺下，站起來就站好
       const last = h.queue.length ? h.queue[h.queue.length - 1] : h.mv ? h.mv.to : h.shown;
       if (p.pos !== last) { const dir = p.pos > last ? 1 : -1; for (let k = last + dir; dir > 0 ? k <= p.pos : k >= p.pos; k += dir) h.queue.push(k); if (h.queue.length > 10) { h.queue = []; h.mv = null; h.shown = p.pos; } if (p.me) this.setFree(false); }
@@ -123,7 +123,7 @@ export class Board {
         if (mv.t >= 1) { h.shown = mv.to; h.mv = null; h.landMs = performance.now(); if (!h.queue.length) { h.actor.play(h.p.fainted ? 'down' : 'idle', { loop: true }); this.puff(r.position, 1.3); this.puff(r.position, 1.1); } }
       } else if (h.placed) { const e = this.slotPos(h, h.shown); r.position.lerp(e, 1 - Math.exp(-dt * 9)); } // 有人來就挪一下位置
       if (h.fx) { h.fx.position.copy(r.position); h.actor.u.uRim.value = .95 + Math.sin(t * 4) * .25; }
-      const el = this.labels.get(h.pid); if (el && this.active) { const p = w.project(this.vv.copy(r.position).setY(r.position.y + h.actor.height * (h.actor.pivot?.scale.y || 1) + .08)); h.chip = { x: p.x, y: p.y, el }; } else h.chip = null;
+      const el = this.labels.get(h.pid); if (el && this.active) { const p = w.project(this.vv.copy(r.position).setY(r.position.y + (h.actor.height + (h.p?.fainted ? 0 : h.actor.hat || 0)) * (h.actor.pivot?.scale.y || 1) + .08)); h.chip = { x: p.x, y: p.y, el }; } else h.chip = null;
     }
     if (this.active) this.layoutChips(hs); { const o = this.place.occupied; o?.clear(); if (o) for (const h of hs) if (!h.mv && !h.queue.length) o.add(h.shown); }
     this.uT.value = t; for (const m of this.puffs) { if (!m.visible) continue; const u = m.userData; u.t += dt * 2.1; if (u.t > 1) { m.visible = false; continue; } const q = u.s * (.3 + u.t * .52); m.scale.set(q, q, q); m.position.y += dt * .35; m.material.opacity = (1 - u.t) * .7; m.rotation.y = w.cam.yaw; }

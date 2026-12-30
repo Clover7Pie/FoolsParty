@@ -9,7 +9,8 @@ import { at } from '../world/acts/common.js';
 import { FX } from '../world/vfx.js';
 import { preloadSprites, heroSheet, storyHead } from '../world/actors.js';
 import { colorSolid, FACTIONS } from '../data.js';
-import { P } from '../engine.js';
+import { P, finishExp } from '../engine.js';
+import { crownCanvas } from '../crown.js';
 import { jobVariant } from '../art.js';
 import { icon, clean } from './icons.js';
 import { Talk } from './talk.js';
@@ -45,7 +46,7 @@ export class Flow {
     catch (e) { console.error('換場出錯', e); if (this.goal === 'fin') this.finDone = true; this.clean(); this.w.fadeTo(0, 200); }
     finally { this.running = null; if (!this.dead) this.v.update(); }
   })(); }
-  look(p) { const g = this.v.g; return { pid: p.pid, job: p.job, color: colorSolid(p.color), alt: jobVariant(g.players, p.pid) % 2 === 1, name: p.name }; }
+  look(p) { const g = this.v.g; return { pid: p.pid, job: p.job, color: colorSolid(p.color), alt: jobVariant(g.players, p.pid) % 2 === 1, name: p.name, crown: g.crown === p.pid }; }
   clean() { this.talk?.remove(); this.talk = null; this.S?.dispose(); this.S = null; this.map?.hide(); if (!this.dead) { this.v.board.setActive(true); this.v.board.jump = true; } this.w.setMood(null); }
   async dark(ms = 240) { this.w.fadeHold(9000); await this.w.fadeTo(1, ms); }
 
@@ -93,7 +94,7 @@ export class Flow {
     const B = this.v.board, t0 = performance.now(); while (!this.dead && B.busy(pid) && performance.now() - t0 < 6000) await wait(80);
     const a = B.heroes.get(pid)?.actor, g = this.v.g; if (this.dead || !a || !B.active || g.stopNo !== stop) return; const p = P(g, pid), o = a.root.position, q = { x: o.x, y: o.y, z: o.z };
     a.play('cheer', { loop: true }); this.fx.ring(q, 2.4, '#ffd860'); this.fx.beam(q, 1.3, 5, '#ffe08a', { dur: .7 }); this.fx.burst({ ...q, y: q.y + .8 }, 'star', 16); this.fx.burst({ ...q, y: q.y + 1.4 }, 'petal', 16, { spread: .4, floor: q.y }); play('good');
-    const n = h(`<div class="arrive">${icon('goal', 'gold')}<b>${esc(p.name)}</b> 第 ${p.arrivedOrder || '1'} 個到終點！</div>`); this.v.game.append(n); setTimeout(() => n.remove(), 2300);
+    const n = h(`<div class="arrive">${icon('goal', 'gold')}<b>${esc(p.name)}</b> 第 ${p.arrivedOrder || '1'} 個到終點！　<small>這站結束拿 ${finishExp(p.arrivedOrder || 1, g.stopNo)} 經驗</small></div>`); this.v.game.append(n); setTimeout(() => n.remove(), 2300);
     await wait(1250); if (!a.dead && a.anim === 'cheer') a.play('idle');
   }
   async landed() { const B = this.v.board, t0 = performance.now(); while (!this.dead && performance.now() - t0 < 6000 && this.v.g.players.some(p => B.busy(p.pid))) await wait(100); if (this.party) await limit(this.party, 2600); await wait(250); }
@@ -104,14 +105,25 @@ export class Flow {
     const B = this.v.board, M = B.place.marks, q = B.place.squares.at(-1); if (q) M.goal = { pos: [q.x, q.y - .1, q.z + .55], cam: { dist: 13.2, pitch: .2, yaw: 0, fov: 26, y: 1.25, foc: 4, dof: 1 }, w: 7 };
     const S = this.S = new Stage(this.w, B, 'goal'), sum = g.stopSummary?.players || [], ps = g.players.slice().sort((a, b) => { const o = p => { const x = sum.find(s => s.pid === p.pid); return x?.arrived ? x.order : 9; }; return o(a) - o(b); }), n = ps.length;
     S.baseZoom = .98; S.H = ps.map((p, i) => ({ ...this.look(p), i, late: !sum.find(s => s.pid === p.pid)?.arrived, x: (i - (n - 1) / 2) * 1.35, z: i % 2 ? .1 : .5 }));
-    for (const x of S.H) { x.a = S.add(S.hero(x), x.late ? -8 - x.i : x.x, 0, x.z, x.late ? 'right' : 'down'); if (!x.late) { x.a.play('cheer'); S.wait(.5 + x.i * .12).then(() => S.hop(x.a, .22, .26, 3)).then(() => S.wait(.8)).then(() => x.a.face('down').play('happy')); } }
+    for (const x of S.H) { x.a = S.add(S.hero({ ...x, crown: false }), x.late ? -8 - x.i : x.x, 0, x.z, x.late ? 'right' : 'down'); if (!x.late) { x.a.play('cheer'); S.wait(.5 + x.i * .12).then(() => S.hop(x.a, .22, .26, 3)).then(() => S.wait(.8)).then(() => x.a.face('down').play('happy')); } }
     S.wait(.6).then(() => S.fx.burst({ x: 0, y: 2.8, z: 0 }, 'petal', 24)); const first = S.H.find(x => !x.late); if (first) S.wait(.9).then(() => S.bubble(first.a, 'star', 1.6));
     S.H.filter(x => x.late).forEach((x, k) => S.wait(.9 + k * .5).then(async () => { await S.go(x.a, x.x, x.z, { v: 3.4 }); x.a.face('down').play('kneel'); S.fx.burst(at(x.a), 'dust', 4); S.bubble(x.a, 'sweat', 0); }));
     S.every(1.4, 2.6, () => { const x = S.H[Math.floor(Math.random() * n)]; if (x.a.anim === 'happy' || x.a.anim === 'idle') S.hop(x.a, .12, .22, 2); });
+    // 這站表現最好的人：王冠從天上掉到頭上
+    const best = S.H.find(x => x.pid === g.stopSummary?.crown); if (best) S.wait(best.late ? 4 : 2.1).then(() => this.crownDrop(S, best)).catch(() => {});
     // 兔子也來湊熱鬧
     S.wait(3.2).then(async () => { const r = S.mon('rabbit', 6.5, 1, 'left'); for (let i = 0; i < 3; i++) await S.arc(r, 5 - i * 1.15, .95, { h: .5, d: .3, anim: 'run' }); r.face('left').play('tongue'); await S.wait(1.6); for (let i = 0; i < 4; i++) { r.face('right'); await S.arc(r, 3.9 + i * 1.3, .95, { h: .5, d: .26, anim: 'run' }); } S.drop(r); });
     S.applyCam(true); this.w.setMood(null, { instant: true });
     setTimeout(() => { if (!this.dead) this.makeMap().then(() => this.map?.build(9)).catch(e => console.error(e)); }, 2200); // 趁大家在選成長骰，先把旅行地圖蓋好
+  }
+
+  async crownDrop(S, x) {
+    const a = x.a, tex = new THREE.CanvasTexture(await crownCanvas()); tex.colorSpace = THREE.SRGBColorSpace; if (S.dead || a.dead) { tex.dispose(); return; }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(.42, .315), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .3 })); S.own(m); S.atEnd(() => { tex.dispose(); m.geometry.dispose(); m.material.dispose(); }); a.bub?.end();
+    const p = a.root.position, y1 = p.y + a.height + .06; S.sfx('sparkle'); S.fx.beam(at(a), 1.6, 7, '#ffe08a', { dur: 1.1 }); a.face('down').play('happy');
+    await S.tween(.75, k => { m.position.set(p.x, y1 + 2.6 * (1 - k) ** 2, p.z + .08); m.rotation.z = Math.sin(k * 9) * .22 * (1 - k); });
+    m.visible = false; a.setCrown(true); a.play('cheer', { loop: true }); S.sfx(['great', 'cheer']); S.squash(a, .22, .2); S.fx.ring(at(a), 3, '#ffd860'); S.fx.burst(at(a, a.height), 'star', 22); S.fx.burst(at(a, a.height + .5), 'petal', 18); S.hop(a, .26, .26, 3);
+    S.H.filter(q => q !== x && !q.late).forEach((q, i) => S.wait(.3 + i * .12).then(() => S.bubble(q.a, 'dots', 1.2)));
   }
 
   // ---------- 旅行地圖 ----------

@@ -4,6 +4,7 @@ import { hpMax, mpMax, bonusOf, expToNext, maxPotions, pendingLevels, canLevelUp
 import { esc, icon, bar, clean } from './kit.js';
 import { thing, die } from './icons.js';
 import { infoBtn } from './widgets.js';
+import { crownImg } from '../crown.js';
 import { jobBody, jobVariant } from '../art.js';
 
 export function sheetHtml(v, g, p) {
@@ -20,7 +21,7 @@ export function sheetHtml(v, g, p) {
     body = `<div class="its-t">${JOBS[p.job].name}的技能<small>${next ? (p.exp < LEVEL_EXP[next.lv] ? `再 ${LEVEL_EXP[next.lv] - p.exp} 經驗學會${esc(SKILLS[next.id].name)}` : '升級就學會下一個') : '都學會了'}</small></div><div class="its">${skillsForJob(p.job).map(k => { const have = !!p.skills?.includes(k.id); return infoBtn('skill', k.id, `${icon(k.id, have ? 'gold' : '')}<span>${esc(k.name)}</span><small>${have ? '' : `Lv${k.lv}`}</small>`, `card it-b ${have ? '' : 'nil'}`, have); }).join('')}</div>
       <div class="its-t" style="margin-top:8px">共通技能 ${cs.length} / ${MAX_CSKILLS}<small>商店買得到</small></div><div class="its">${cs.map(id => infoBtn('cskill', id, `${thing('cskill', id)}<span>${esc(CSKILLS[id].name)}</span>`, 'card it-b', true)).join('')}${Array.from({ length: MAX_CSKILLS - cs.length }, () => '<div class="card it-b nil">空位</div>').join('')}</div>
       ${p.dream ? `<div class="sh-x">${icon('c_dream', 'gold')} 預知夢 ${p.dream.map(x => die(x, 'ivory')).join(' ')}</div>` : ''}`; }
-  return `<button type="button" class="xbtn" data-peek-close aria-label="關閉">${icon('close')}</button><div class="sh-art" style="--pc:${colorSolid(p.color)}"><img src="${jobBody(p.job, jobVariant(g.players, p.pid))}" alt=""></div>
+  return `<button type="button" class="xbtn" data-peek-close aria-label="關閉">${icon('close')}</button><div class="sh-art" style="--pc:${colorSolid(p.color)}"><img src="${jobBody(p.job, jobVariant(g.players, p.pid))}" alt="">${g.crown === p.pid ? crownImg() : ''}</div>
     <div class="sh-m"><div class="sh-n">${esc(p.name)}<small>${JOBS[p.job].name}　Lv ${p.lv}${me ? '　你' : p.isAI ? '　電腦' : ''}${p.fainted ? '　昏倒' : ''}</small>${me && lvn && canLevelUp(g, p.pid) ? '<button type="button" class="btn go cta" data-lvup="1" style="min-height:40px;margin-left:auto">升級</button>' : ''}</div>
     <div class="sh-g"><div><span>體力 <b>${p.hp} / ${hm}</b></span>${bar('hp', p.hp, hm)}</div><div><span>魔力 <b>${p.mp} / ${mm}</b></span>${bar('mp', p.mp, mm)}</div><div style="grid-column:span 2"><span>經驗 <b>${lvn ? `${p.exp}　夠升級了` : nx ? `${p.exp} / ${nx}` : '滿級'}</b></span>${bar('xp', nx ? p.exp - prev : 1, nx ? nx - prev : 1)}</div></div>
     <div class="tabs" role="tablist">${tabs}</div><div class="tb-b">${body}</div></div>`;

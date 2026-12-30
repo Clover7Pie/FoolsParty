@@ -1,9 +1,10 @@
 // 中間跳出的面板：抵達新地點、這站結束、魔王出現、結局、斷線暫停、升級。
 import { STATS, STAT_NAME, RULES, TIER_NAME, EVENTS, FACTIONS, FACE_STAT, SKILLS, skillsForJob, RELICS, POTIONS } from '../data.js';
-import { P, tnBase, tnLevelUp, bossTn, knightHelp, bonusOf, hpMax, isFailTier } from '../engine.js';
+import { P, tnBase, tnLevelUp, bossTn, knightHelp, bonusOf, hpMax, isFailTier, showScore } from '../engine.js';
 import { BOSS_ART, artUrl, jobBody, jobVariant } from '../art.js';
 import { esc, icon, face, faces, clean } from './kit.js';
 import { die, item } from './icons.js';
+import { crownImg } from '../crown.js';
 
 const nameOf = p => `<b class="nametag">${esc(p.name)}</b>`;
 // 等大家按確認：自己沒按就給按鈕，按了就列出還在等誰
@@ -30,12 +31,23 @@ export function growBox(me, gr, title, left) {
   return `<div class="grow"><div class="gl"><b class="se" style="font-size:18px;color:var(--gold)">${title}</b>${die(gr.a, 'ivory')}${die(gr.b, 'ivory')}<span>選一項 +1${left > 1 ? `　<span class="mut">還有 ${left} 次</span>` : ''}</span></div><div class="gb">${growBtn(me, gr, ka)}${ka === kb ? '' : growBtn(me, gr, kb)}</div></div>`;
 }
 
+// 六項表現的表格：這站結束、結局回顧共用。rows：[{ p, sub, crown, n（六個數字）, last }]，已經排好名次
+const COLS = [['bigS', '大成功', 't-bigSuccess'], ['ok', '成功', 't-success'], ['ng', '失敗', 't-fail'], ['bigF', '大失敗', 't-bigFail'], ['drag', '帶了幾人', ''], ['ko', '昏倒', 'kn']];
+function showTable(v, g, rows, last, wait) {
+  const top = Object.fromEntries(COLS.map(([k]) => [k, Math.max(...rows.map(r => r.n[k] || 0))]));
+  return `<div class="pf ${wait ? 'in' : ''}" style="--n:${rows.length}"><div class="pf-r pf-h"><span></span><span></span><span></span>${COLS.map(([, t]) => `<span>${t}</span>`).join('')}<span>${last}</span></div>${rows.map((r, i) => `<div class="pf-r ${r.p.pid === v.s.myPid ? 'me' : ''} ${i ? '' : 'top'}" style="--i:${i}"><b class="rk">${i + 1}</b><span class="fc">${face(g, r.p, 'mini')}${r.crown ? crownImg() : ''}</span><span class="nm"><b>${esc(r.p.name)}</b><small>${r.sub}</small></span>${COLS.map(([k, , c]) => { const n = r.n[k] || 0; return `<b class="n ${n ? c : 'z'} ${n && n === top[k] ? 'mx' : ''}">${n}</b>`; }).join('')}<b class="n la">${r.last}</b></div>`).join('')}</div>`;
+}
+// 這站結束，第一頁：每個人這站的表現，最好的人戴王冠。內容不會變，揭曉的動畫才不會重播；會變的按鈕放在 .se-f（stopEndFoot）
 export function stopEndHtml(v, g) {
-  const me = v.me, rows = g.stopSummary.players.slice().sort((a, b) => (b.arrived - a.arrived) || (a.order - b.order) || (b.pos - a.pos)).map(x => { const p = P(g, x.pid);
-    return `<div class="se-row ${x.pid === v.s.myPid ? 'me' : ''}">${face(g, p, 'mini')}<span class="nm">${nameOf(p)}<small class="${x.arrived ? 'ok' : ''}">${x.arrived ? `${icon('goal', 'gold')} 第 ${x.order} 個到終點` : `停在第 ${x.pos} 格`}${p.growth.length && x.pid !== v.s.myPid ? '　選成長中…' : ''}</small></span><span class="xp">${icon('exp', 'gold')} 經驗 +${x.exp ?? 0}</span><b class="num">Lv ${p.lv}</b></div>`; }).join('');
-  const n = me?.growth?.length || 0;
-  return `<div class="hd fr">${icon(v.stopLoc || g.stop.locId, 'gold')}${esc(g.stopSummary.name)}　結束</div><div class="l">${rows}</div>
-    <div class="r">${n ? growBox(me, me.growth[0], '成長骰', n) : `<p class="calm">世界在你們看不到的地方<br>悄悄變化……</p>`}<div class="foot">${n > 1 ? '<button type="button" class="btn" data-growauto="1">都交給電腦選</button>' : ''}${gateBox(v, g, '繼續')}</div></div>`;
+  const q = g.stopSummary, best = P(g, q.crown), hd = t => `<div class="hd fr">${icon(v.stopLoc || g.stop.locId, 'gold')}${esc(q.name)}　${t}</div>`;
+  if (v.me?.growth?.length && v.sePage === g.stopNo) { const n = v.me.growth.length; return `${hd('選成長骰')}<div class="se-g">${growBox(v.me, v.me.growth[0], '成長骰', n)}<div class="se-gf"><button type="button" class="btn" data-sepage="0">看這站的表現</button>${n > 1 ? '<button type="button" class="btn" data-growauto="1">都交給電腦選</button>' : ''}</div></div>`; }
+  const rows = q.players.map(x => ({ p: P(g, x.pid), n: x, crown: x.pid === q.crown, last: `+${x.got}`, sub: `${x.arrived ? `${icon('goal', 'gold')}第 ${x.order} 個到` : `停在第 ${x.pos} 格`}，經驗 +${x.exp}` }));
+  return `${hd('這站誰最厲害')}<p class="se-n">大成功算 2 次成功，一樣多就比這站經驗</p><div class="l">${showTable(v, g, rows, '這站經驗', v.seSeen !== g.stopNo)}</div>
+    <div class="r"><div class="best ${v.seSeen !== g.stopNo ? 'in' : ''}"><span class="bf">${face(g, best)}${crownImg()}</span><small>這站表現最好</small><b>${esc(best.name)}</b></div><div class="se-f"></div></div>`;
+}
+export function stopEndFoot(v, g) {
+  if (v.me?.growth?.length) return v.sePage === g.stopNo ? '' : `<button type="button" class="btn go cta" data-sepage="${g.stopNo}">選成長骰</button>`;
+  return gateBox(v, g, '繼續');
 }
 
 export function bossHtml(v, g) {
@@ -74,7 +86,10 @@ export function endingSections(v, g) {
   const reb = mine ? `<div class="rebirth"><h3 class="se" style="font-size:22px;color:var(--gold);text-align:center">${icon('rebirth')} 轉生</h3><p style="font-size:16px">這局的大成功和大失敗，變成角色身上的加減（每項最多 ±3），換職業也會跟著走。</p><div class="rb6">${STATS.map(k => { const x = mine.rebirth[k] || 0, d = x - (my?.mods?.[k] || 0); return `<div class="st">${icon(k)}<span class="n">${STAT_NAME[k]}</span><span class="v ${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}${d ? `<small class="${d > 0 ? 'up' : 'down'}" style="font-size:15px"> ${d > 0 ? '+' : '−'}${Math.abs(d)}</small>` : ''}</span></div>`; }).join('')}</div><p class="mut" style="font-size:15px">已經存到你的角色。</p></div>` : '';
   const btns = v.s.role === 'host' ? '<button type="button" class="btn go" data-act="backToRoom">回到房間</button>' : v.s.role === 'guest' ? '<span class="ev-wait">等房主帶大家回房間…</span><button type="button" class="btn" data-act="exit">離開房間</button>'
     : `<button type="button" class="btn" data-act="lobby">回標題</button>${v.app.fromMulti ? '' : '<button type="button" class="btn go" data-act="again">再玩一局</button>'}`;
-  return [{ id: 'world', brk: true, blocks: [`<div><h1>${esc(e.world.title)}</h1><div class="rule"></div><p>${esc(clean(e.world.text))}</p><p class="mut" style="font-size:16px;margin-top:8px">最後一戰得了 ${e.score} 分。旅途中，勢力也跟出發時不一樣了：</p><div class="fx-list">${fx}</div></div>`] }, { id: 'people', brk: true, blocks: rows }, { id: 'end', blocks: [reb, `<div class="acts tail">${btns}</div>`] }];
+  // 整趟旅程的表現：六項合計（包含魔王戰），還有戴過幾次王冠
+  const most = Math.max(...g.players.map(p => p.c.crown)), all = g.players.slice().sort((a, b) => b.c.crown - a.c.crown || showScore(b.c) - showScore(a.c) || b.exp - a.exp).map(p => ({ p, n: p.c, crown: most > 0 && p.c.crown === most, last: `${p.c.crown}`, sub: `Lv ${p.lv}` }));
+  const recap = `<div class="recap"><h3 class="se">這趟旅程誰最厲害</h3>${showTable(v, g, all, '王冠', false)}</div>`;
+  return [{ id: 'world', brk: true, blocks: [`<div><h1>${esc(e.world.title)}</h1><div class="rule"></div><p>${esc(clean(e.world.text))}</p><p class="mut" style="font-size:16px;margin-top:8px">最後一戰得了 ${e.score} 分。旅途中，勢力也跟出發時不一樣了：</p><div class="fx-list">${fx}</div></div>`] }, { id: 'recap', brk: true, blocks: [recap] }, { id: 'people', brk: true, blocks: rows }, { id: 'end', blocks: [reb, `<div class="acts tail">${btns}</div>`] }];
 }
 
 // 升級：說明這次拿到什麼，選成長骰

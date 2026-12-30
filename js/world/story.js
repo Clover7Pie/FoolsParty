@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { paintAtlas } from './story-paint.js';
 import { SHEETS } from './sprites/data.js';
+import { crownCanvas } from '../crown.js';
 
 const folk = id => () => import('./story-folk.js').then(m => m.make(id));
 const DEFS = { mage: () => import('./story-mage.js'), boar: () => import('./story-boar.js'), scout: () => import('./story-scout.js'), rabbit: () => import('./story-rabbit.js'), cat: () => import('./story-cat.js'), ghost: () => import('./story-ghost.js'), soul: () => import('./story-soul.js'), wisp: () => import('./story-wisp.js'), slime: () => import('./story-slime.js'), shroom: () => import('./story-shroom.js'), door: () => import('./story-door.js') }; for (const id of ['goblin1', 'goblin2', 'goblin3']) DEFS[id] = () => import('./story-goblin.js').then(m => m.make(id));
@@ -108,6 +109,12 @@ function boardMat(u) {
   m.forceSinglePass = true; m.customProgramCacheKey = () => 'story-v1'; return m;
 }
 
+// ---------- 王冠 ----------
+// 上一站表現最好的人戴著（actor.setCrown）。跟零件一起畫進小畫布、黏在頭的骨頭上，所以會跟著頭動，也有一樣的外框
+// 每個主角戴在哪裡：[中心 x, 底邊 y, 寬, 傾斜]（骨架的座標）
+const CROWN = { mage: [420, 190, 330, -.16], mage2: [334, 187, 320, -.2], warrior: [462, 145, 350, .04], warrior2: [447, 128, 350, .04], knight: [447, 138, 350, .04], knight2: [462, 130, 350, .04], monk: [480, 130, 350, .04], monk2: [484, 122, 350, .04], ranger: [452, 143, 330, .02], ranger2: [432, 122, 350, .04], rogue: [462, 147, 350, .04], rogue2: [470, 130, 350, .04] };
+let crownTex = null; const crownMap = () => (crownTex ||= crownCanvas().then(c => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.premultiplyAlpha = true; t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; return t; }));
+
 // ---------- 角色 ----------
 export const storyActor = Actor => class StoryActor extends Actor {
   constructor(world, id, opt = {}) {
@@ -125,8 +132,16 @@ export const storyActor = Actor => class StoryActor extends Actor {
     const m = this.pm = partMat(); m.uniforms.map.value = tex; m.uniforms.uBox.value.set(x0, y1, w, -h); this.recolor(this.color);
     this.part = new THREE.Mesh(g, m); this.part.frustumCulled = false; this.part.matrixAutoUpdate = false;
     this.M = rig.bones.map(() => [1, 0, 0, 1, 0, 0]); this.ch = {}; this.from = null; this.spr = {}; for (const k in def.SPRING || {}) this.spr[k] = { x: 0, v: 0, px: NaN, py: NaN, ax: 0, ay: 0 };
-    this.anim2 = null; this.face_ = {}; this.lod(512); this.pose(0); this.draw(); this.tx.ok = true; this.key = ''; this.apply();
+    this.setCrown(this.crowned); this.anim2 = null; this.face_ = {}; this.lod(512); this.pose(0); this.draw(); this.tx.ok = true; this.key = ''; this.apply();
   }
+  // 戴上／拿下王冠
+  setCrown(on) {
+    this.crowned = !!on; this.hat = on ? .27 : 0; if (!this.part || !CROWN[this.story] || !!this.crown === this.crowned) return;
+    if (!on) { this.part.remove(this.crown); this.crown.geometry.dispose(); this.crown.material.dispose(); this.crown = null; return; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); g.setAttribute('tuv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2)); g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(4), 1)); g.setIndex([0, 1, 2, 2, 1, 3]);
+    const m = partMat(), c = this.crown = new THREE.Mesh(g, m); m.uniforms.uBox.value.copy(this.pm.uniforms.uBox.value); c.frustumCulled = false; c.matrixAutoUpdate = false; c.renderOrder = 1; c.visible = false; this.part.add(c); crownMap().then(t => { m.uniforms.map.value = t; c.visible = true; }).catch(() => {});
+  }
+  crownAt() { const [cx, by, w, r] = CROWN[this.story], h = w * .75, m = this.M[this.rig.bi.head], p = this.crown.geometry.attributes.position, cs = Math.cos(r), sn = Math.sin(r); [[-w / 2, -h], [w / 2, -h], [-w / 2, 0], [w / 2, 0]].forEach(([x, y], i) => { const X = cx + x * cs - y * sn, Y = by + x * sn + y * cs; p.setXYZ(i, m[0] * X + m[2] * Y + m[4], m[1] * X + m[3] * Y + m[5], 0); }); p.needsUpdate = true; }
   recolor(c) { if (!this.pm) return; const u = this.pm.uniforms, b = sr(c || '#a58d38'), warm = [.62, .5, .28], m = mixv(b, warm, .16); u.uM.value.fromArray(m); u.uD.value.fromArray(mixv(m.map(v => v * .36), [.16, .08, .14], .4)); u.uL.value.fromArray(mixv(m, [1, .93, .74], .46)); }
   lod(n) { if (this.res === n) return; this.res = n; const o = this.rt; this.rt = new THREE.WebGLRenderTarget(Math.round(n * this.vw[2] / this.vw[3]), n, { depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.rt.texture.anisotropy = 4; this.mat.map = this.mesh.customDepthMaterial.map = this.rt.texture; o?.dispose(); }
   play(a, o) { const was = this.anim, k = ACTS[this.id]?.[a]?.[2], r = super.play(a, k ? { loop: k === 1, hold: k === 2, ...o } : o); if (this.anim !== was || !this.loop) this.at = 0; return r; }
@@ -163,14 +178,14 @@ export const storyActor = Actor => class StoryActor extends Actor {
     for (const [name, f] of rig.warps) { const p = parts[name]; for (let i = p.v0; i < p.v1; i++) { const q = f(pos[i * 2], pos[i * 2 + 1], ch, this); src[i * 2] = q[0]; src[i * 2 + 1] = q[1]; } }
     for (let i = 0; i < rig.n; i++) { const x = src[i * 2], y = src[i * 2 + 1]; let X = 0, Y = 0; for (let k2 = 0; k2 < 3; k2++) { const w = ww[i * 3 + k2]; if (!w) break; const m = M[wi[i * 3 + k2]]; X += w * (m[0] * x + m[2] * y + m[4]); Y += w * (m[1] * x + m[3] * y + m[5]); } o[i * 3] = X; o[i * 3 + 1] = Y; }
     const hide = def.show(this.fc, this); for (const nme in parts) if (hide[nme]) { const p = parts[nme]; for (let i = p.v0; i < p.v1; i++) o[i * 3] = o[i * 3 + 1] = -9999; }
-    this.pp.needsUpdate = true; this.pm.uniforms.uGlow.value = ch.glow || 0; this.pm.uniforms.uSharp.value = .15 + small * .75; 
+    if (this.crown) this.crownAt(); this.pp.needsUpdate = true; this.pm.uniforms.uGlow.value = ch.glow || 0; this.pm.uniforms.uSharp.value = .15 + small * .75; 
   }
   blinkNow(dt) { if (this.bk == null) this.bk = 1.5 + Math.random() * 3; this.bk -= dt; if (this.bk < -.16) this.bk = 1.8 + Math.random() * 3.6; return this.bk < 0; }
   draw() {
     const r = this.world.renderer, rt0 = r.getRenderTarget(), a0 = r.getClearAlpha(), ac = r.autoClear; if (host !== this.part) { if (host) scene2.remove(host); scene2.add(this.part); host = this.part; }
     r.setClearAlpha(0); r.autoClear = true; r.setRenderTarget(this.rt); r.render(scene2, cam2); r.setRenderTarget(rt0); r.setClearAlpha(a0); r.autoClear = ac;
   }
-  dispose() { if (this.fig) { this.fig.used--; this.fig = null; } super.dispose(); this.rt?.dispose(); this.pg?.dispose(); this.pm?.dispose(); this.mesh.customDepthMaterial?.dispose(); if (host === this.part) { scene2.remove(host); host = null; } }
+  dispose() { if (this.fig) { this.fig.used--; this.fig = null; } super.dispose(); this.rt?.dispose(); this.setCrown(false); this.pg?.dispose(); this.pm?.dispose(); this.mesh.customDepthMaterial?.dispose(); if (host === this.part) { scene2.remove(host); host = null; } }
 };
 
 // 道具（story-props.js）、對話框大頭（story-props-face.js）共用

@@ -128,7 +128,7 @@ export const CSKILLS = {
   c_link: { req: { stat: 'spi', v: 18 }, price: 10, emoji: '🫂', name: '心靈連結', desc: '同一個事件裡的隊友重丟時，可以用你的魔力付。', use: '自動：隊友自己的魔力不夠時改用你的。' },
   c_dream: { req: { stat: 'spi', v: 20 }, price: 12, emoji: '🔮', name: '預知夢', desc: '每站開始時先丟 2 顆骰子記下來；這站任一次判定，可以用這組點數換掉丟出來的（用了就沒了）。', use: '在改骰子那一步按「換成預知夢」。' },
   c_shield: { req: { stat: 'spi', v: 22 }, price: 15, emoji: '🌌', name: '魔力護體', desc: '受到物理或刺擊傷害時，可以先用魔力擋，1 點魔力擋 1 點傷害。', use: '自動：有魔力就先用魔力擋。' },
-  c_dash: { req: { stat: 'agi', v: 10 }, price: 6, emoji: '👟', name: '搶快', desc: '搶事件裡，你的骰數多算 1 顆（排順序和判定都算）。', use: '自動。' },
+  c_dash: { req: { stat: 'agi', v: 10 }, price: 6, emoji: '👟', name: '搶快', desc: '搶先事件裡，你的骰數多算 1 顆（判定 +2）；點數跟別人一樣大時，你先出手。', use: '自動。' },
   c_slip: { req: { stat: 'agi', v: 14 }, price: 8, emoji: '🏃', name: '腳底抹油', desc: '每站 2 次：被拉進別人的壞事件時可以溜走，不參加也沒損失，改成往前走 1 格（不觸發那格）。', use: '被拉進壞事件時，在選藥水那一步按「腳底抹油」。' },
   c_scout: { req: { stat: 'agi', v: 18 }, price: 10, emoji: '💨', name: '踩點', desc: '移動時如果會停在壞事件格，可以改停在它前一格。', use: '選點數時，會停在壞事件的點數旁邊多一個「停前一格」的按鈕。' },
   c_chase: { req: { stat: 'agi', v: 20 }, price: 12, emoji: '🤸', name: '乘勝追擊', desc: '每站一次：你自己的事件拿到大成功時，馬上再往前走 1 格，觸發那格事件。', use: '自動。' },
@@ -265,7 +265,7 @@ export const EVENTS = {
   },
   rabbit: {
     name: '偷吃供品的兔子', emoji: '🐇', type: 'challenge', stat: 'agi', mode: 'race', nature: 'mixed', animal: true, rabbit: true,
-    intro: '一隻兔子叼走了供品！骰數最多的人先出手，失手就換下一個。',
+    intro: '一隻兔子叼走了供品！點數最大的人先出手，失手就換下一個。',
     outcomes: {
       bigSuccess: T('一把抓住兔子，牠吐出一個閃亮的東西。', { relic: true }),
       success: T('抓到兔子了，牠不甘願地交出一個東西。', { relic: true, noCoins: true }),
@@ -415,7 +415,7 @@ export const EVENTS = {
   },
   bargain: {
     name: '殺價大賽', emoji: '💸', type: 'challenge', stat: 'int', mode: 'race', nature: 'good',
-    intro: '市集舉辦殺價大賽，殺最兇的人拿獎品。',
+    intro: '市集舉辦殺價大賽！點數最大的人先開口，失手就換下一個。',
     outcomes: {
       bigSuccess: T('你把老闆殺到哭，贏得冠軍獎盃（和一筆錢）。'),
       success: T('你拿到冠軍。'),
@@ -439,7 +439,7 @@ export const EVENTS = {
   },
   cook: {
     name: '料理大賽', emoji: '🍳', type: 'challenge', stat: 'dex', mode: 'race', nature: 'good',
-    intro: '市集辦料理大賽，手最巧的人先端出好菜。',
+    intro: '市集辦料理大賽！點數最大的人先上菜，失手就換下一個。',
     outcomes: {
       bigSuccess: T('評審吃一口就哭了，說想起了媽媽。'),
       success: T('你的炒飯拿到冠軍。'),
@@ -450,7 +450,7 @@ export const EVENTS = {
   },
   drink: {
     name: '喝酒比賽', emoji: '🍺', type: 'challenge', stat: 'end', mode: 'race', nature: 'good',
-    intro: '酒館辦喝酒比賽，撐最久的人贏。',
+    intro: '酒館辦喝酒比賽！點數最大的人先乾杯，失手就換下一個。',
     outcomes: {
       bigSuccess: T('你喝倒全場，還幫老闆搬了酒桶。'),
       success: T('你是最後一個站著的人。'),
@@ -472,7 +472,7 @@ export const EVENTS = {
   },
   carry: {
     name: '搬礦比賽', emoji: '⛏️', type: 'challenge', stat: 'str', mode: 'race', nature: 'good',
-    intro: '礦工們辦搬礦比賽，搬最多的人有獎金。',
+    intro: '礦工們辦搬礦比賽！點數最大的人先搬，失手就換下一個。',
     outcomes: {
       bigSuccess: T('你一個人搬了整台礦車，礦工們抬你遊行。'),
       success: T('你搬最多，拿到獎金。'),
@@ -517,7 +517,7 @@ export const EVENTS = {
   // ---- 王都 ----
   knight: {
     name: '騎士選拔賽', emoji: '🏇', type: 'challenge', stat: 'str', mode: 'race', nature: 'good',
-    intro: '王國在招騎士，第一名有賞金。',
+    intro: '王國在招騎士！點數最大的人先上場，失手就換下一個。',
     outcomes: {
       bigSuccess: T('你把評審也一起撂倒，國王親自頒獎。'),
       success: T('你拿到第一名。'),
@@ -574,7 +574,7 @@ export const EVENTS = {
   },
   fishing: {
     name: '釣魚大賽', emoji: '🎣', type: 'challenge', stat: 'agi', mode: 'race', nature: 'good', animal: true,
-    intro: '港口釣魚大賽，先釣到大魚的人贏。',
+    intro: '港口釣魚大賽！點數最大的人先下竿，失手就換下一個。',
     outcomes: {
       bigSuccess: T('你釣到一條比你還大的魚。'),
       success: T('你先釣到魚。'),

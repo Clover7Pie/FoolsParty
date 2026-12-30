@@ -82,11 +82,16 @@ export class Theatre {
     if (!stageIs('result')) { S.H.forEach(h => { const pt = c.ev.parts.find(p => p.pid === h.pid); h.leaving = pt?.slip || pt?.potion === 'p_smoke'; }); c.phase = 'roll'; await c.act.roll?.(S, c.ev); if (!alive()) return; c.rolled = true; if (c.stage !== 'result') S.setSkip(false); await until(() => stageIs('result')); if (!alive()) return; }
     // 結果
     c.phase = 'play'; S.setSkip(false); const ev = S.ev = c.ev; for (const h of S.H) h.tier = ev.results?.find(r => r.pid === h.pid)?.tier || 'success'; c.playing = true; if (c.skipNow) S.setSkip(true); const t0 = performance.now(); c.t0 = Math.max(t0 - 1500, c.resultAt || t0);
-    const gone = S.H.filter(h => h.tier === 'escaped'); if (gone.length) await seq(S, gone, .1, h => vanish(S, h)); if (S.H.some(h => !h.gone)) await c.act.result(S, ev); else { const q = S.actors.find(a => !a.still && !a.dead && !S.H.some(h => h.a === a)); if (q) { S.bubble(q, 'q', 0); S.hop(q, .12, .2, 2); } await S.wait(.5); } if (!alive()) return;
+    const gone = S.H.filter(h => h.tier === 'escaped'); if (gone.length) await seq(S, gone, .1, h => vanish(S, h)); await this.raceShow(S, ev, c); if (S.H.some(h => !h.gone)) await c.act.result(S, ev); else { const q = S.actors.find(a => !a.still && !a.dead && !S.H.some(h => h.a === a)); if (q) { S.bubble(q, 'q', 0); S.hop(q, .12, .2, 2); } await S.wait(.5); } if (!alive()) return;
     // 還沒挨到那一下的人補上，再來是昏倒的人（最多多 1.5 秒；玩家按了快轉就直接擺好）
     c.playing = false; if (S.skipping && !c.skipNow) this.settle(S); const L = S.H.filter(h => !h.gone && losing(S, h)), rest = L.filter(h => !h.hit), out = L.filter(h => ev.results.find(r => r.pid === h.pid)?.delta?.faint);
     if (rest.length) { await seq(S, rest, .09, async h => { if (h.a.anim === 'idle' || h.a.anim === 'happy' || h.a.anim === 'cheer') h.a.play('sad'); hurt(S, h); }); await S.wait(.3); } if (out.length) await seq(S, out, .1, h => faint(S, h)); if (!alive()) return;
     this.settle(S); c.phase = 'done'; c.playing = false; c.done = true; this.lastMs = performance.now() - t0;
+  }
+  // 搶先事件：開演前每個人頭上亮出點數，最大的最快（this.onRace 由介面畫字）
+  async raceShow(S, ev, c) {
+    const L = EVENTS[ev.defId]?.mode === 'race' && ev.order ? ev.order.map(pid => ({ h: S.H.find(h => h.pid === pid), d: ev.results?.find(r => r.pid === pid)?.dice })).filter(x => x.h && !x.h.gone && x.d) : []; if (L.length < 2 || S.skipping) return;
+    this.onRace?.(L.map((x, i) => ({ pid: x.h.pid, sum: x.d[0] + x.d[1], first: !i }))); S.sfx('ex'); S.hop(L[0].h.a, .2, .2, 2); await S.wait(1.35); this.onRace?.(null); if (c.t0) c.t0 = performance.now();
   }
   ready(ev) { if (!ev || ev.stage !== 'result') return true; const c = this.cur; return !c || c.id !== ev.id || c.done || performance.now() - (c.resultAt || Infinity) > (c.act.limit ? 14000 : 13000); }
   // 這個事件演到哪了（1 進場演完、2 擲骰演完）：電腦的事件要等畫面演完才會往下走

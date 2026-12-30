@@ -14,10 +14,11 @@ import { chatBox, loadChar, saveChar, showRule, ask } from './widgets.js';
 import { icon, item, die, thing, evIcon } from './icons.js';
 import { clean, face, faces, pct, squareInfo, eventTypeName, eventTypeIcon, eventRules } from './kit.js';
 import { MiniMap } from './minimap.js';
-import { decideHtml, fxHtml, adjustParts, scareHtml, resultBlocks, headTier, gotTier, portrait, odds } from './events.js';
+import { raceLine, decideHtml, fxHtml, adjustParts, scareHtml, resultBlocks, headTier, gotTier, portrait, odds } from './events.js';
+import { crownImg } from '../crown.js';
 import { shopHtml, shopTools, watchHtml } from './shop.js';
 import { sheetHtml, bookHtml } from './sheet.js';
-import { introHtml, stopEndHtml, bossHtml, pauseHtml, endingSections, levelHtml, gateBox, roundsHtml } from './overlays.js';
+import { introHtml, stopEndHtml, stopEndFoot, bossHtml, pauseHtml, endingSections, levelHtml, gateBox, roundsHtml } from './overlays.js';
 import { voteHtml } from './vote.js';
 import { openMenu, fixLog } from './panels.js';
 import { Pace } from './pace.js';
@@ -63,7 +64,7 @@ export class GameView {
     this.board = new Board(w, this.el('.b3-ov'), { onPick: (sq, vals) => this.pickSquare(sq, vals), onHero: pid => { if (this.modalOn || this.peek) return; play('click'); this.peek = pid; this.sheetTab = 'stat'; this.update(); }, onSquare: i => this.squareLabel(i), onHoverTarget: sq => this.setHot(sq == null ? null : this.targets?.[sq]?.[0] ?? null, true) });
     this.board.onFree = f => { this.el('.follow').hidden = !f; };
     this.theatre = new Theatre(w, this.board); this.theatre.onGood = i => this.selectGood(i);
-    this.feel = new Feel(this); this.theatre.onHurt = pid => this.feel.hit(pid); // 演到誰被打，那個人的名牌才扣
+    this.feel = new Feel(this); this.theatre.onRace = L => this.raceTags(L); this.theatre.onHurt = pid => this.feel.hit(pid); // 演到誰被打，那個人的名牌才扣
     this.tray = new Dice3D(w); this.tray.anchor(this.el('.tray[data-t="t"] .tbox'));
     this.jtray = new Dice3D(w); this.jtray.anchor(this.el('.tray[data-t="j"] .tbox'));
     this.tray.onFling = () => this.throwDice();
@@ -172,7 +173,7 @@ export class GameView {
       this.safeArea(g, mode);
     } finally { this.inUp = false; }
   }
-  look(g, p) { return { pid: p.pid, job: p.job, color: colorSolid(p.color), alt: jobVariant(g.players, p.pid) % 2 === 1, name: p.name }; }
+  look(g, p) { return { pid: p.pid, job: p.job, color: colorSolid(p.color), alt: jobVariant(g.players, p.pid) % 2 === 1, name: p.name, crown: g.crown === p.pid }; }
   safeArea(g, mode) {
     const s = this.flow.safe(g) || (mode === 'event' ? { top: 56, bottom: 234 } : mode === 'acting' ? { top: 60, bottom: 100 } : this.introOpen(g) ? { left: 500, bottom: 20 } : mode === 'cap' ? { top: 60, bottom: 80, left: 185 } : this.trayUp ? { top: 40, bottom: 330 } : this.modalOn ? {} : { top: 50, left: 150, bottom: this.myTurn(g) ? 130 : 50 });
     this.w.setSafeArea(s);
@@ -305,7 +306,7 @@ export class GameView {
     const pt = portrait(g, res && !ready ? { ...ev, stage: 'jroll' } : ev, this.s.myPid); this.set('.ev-pt', pt.url ? `<img src="${pt.url}" alt="" style="--bw2:${pt.w}px;--by:${pt.by}px">` : '');
     const view = ev.kind === 'shop' ? 'vb' : ready ? 'res' : ev.stage === 'adjust' && mine.dice ? 'adj' : 'vb';
     this.el('.vb').hidden = view !== 'vb'; this.el('.adj').hidden = view !== 'adj'; this.el('.res').hidden = view !== 'res';
-    if (view === 'vb') this.set('.vb', watch ? watchHtml(this, g, ev, this.pace.can(g) ? FF : '') : ev.kind === 'shop' ? shopHtml(this, g, ev, mine) : res ? `<div class="ev-act1 ${def.type === 'free' ? 'tx' : ''}"><span>${def.type === 'free' ? esc(clean(def.intro)) : { fight: '大家一起上！', crisis: '撐住！' }[def.type] ?? { pool: '大家一起用力！', race: '快，搶先出手！' }[def.mode] ?? '結果是……'}</span>${FF}</div>` : decideHtml(this, g, ev, mine));
+    if (view === 'vb') this.set('.vb', watch ? watchHtml(this, g, ev, this.pace.can(g) ? FF : '') : ev.kind === 'shop' ? shopHtml(this, g, ev, mine) : res ? `<div class="ev-act1 ${def.type === 'free' ? 'tx' : ''}"><span>${def.type === 'free' ? esc(clean(def.intro)) : { fight: '大家一起上！', crisis: '撐住！' }[def.type] ?? { pool: '大家一起用力！', race: '快，搶先出手！' + raceLine(g, ev) }[def.mode] ?? '結果是……'}</span>${FF}</div>` : decideHtml(this, g, ev, mine));
     if (view === 'adj') { const a = adjustParts(g, ev, mine); this.set('.adj-d', a.dice); this.spinDice(ev, mine); this.set('.adj-r', a.mid); this.set('.adj-go', a.go); this.adjPager.update(`a${ev.id}`, [{ id: 'a', blocks: a.skills }]); }
     if (view === 'res') {
       this.resultSound(ev); const t = headTier(ev, this.s.myPid); this.set('.res .xt', t ? `<span class="t-${t}">${TIER_NAME[t]}</span>` : '');
@@ -314,6 +315,10 @@ export class GameView {
       this.set('.res .ack', mine.ack ? `<div class="aw">${left.length ? `等 ${faces(g, left)} 看完…` : ''}</div>` : `<button type="button" class="btn go cta" data-ack="${ev.id}">知道了</button>`);
     }
     this.showTier(ev, ph); return res && !ready ? 'acting' : 'event';
+  }
+  // 搶先事件開演前：頭上亮出每個人的點數，最快的那個放大
+  raceTags(L) {
+    this.game.querySelectorAll('.race-t').forEach(e => e.remove()); for (const x of L || []) { const q = this.theatre.headPos(x.pid); if (!q || q.behind) continue; const n = h(`<div class="race-t ${x.first ? 'f' : ''}">${x.first ? '<small>最快！</small>' : ''}<b>${x.sum}</b>${x.first ? ' 點' : ''}</div>`); n.style.left = `${q.x}px`; n.style.top = `${q.y}px`; this.game.append(n); }
   }
   // 重丟、翻面以後，變了的那顆轉一圈，看得出來真的有丟
   spinDice(ev, mine) {
@@ -443,7 +448,7 @@ export class GameView {
       e.className = `plate ${me ? 'me' : ''} ${cur === p.pid && !this.trayUp ? 'turn' : ''} ${p.fainted ? 'faint' : ''} ${n && me ? 'lvup' : ''} ${evOn && !pt && !(me && this.watching(ev)) ? 'out' : ''}`; e.setAttribute('aria-label', `${p.name}，${JOBS[p.job].name} ${p.lv} 級，體力 ${p.hp}/${hm}，魔力 ${p.mp}/${mpMax(p)}，金幣 ${p.coins}`);
       const put = (s, html) => { const x = q(s); if (x._h !== html) { x._h = html; x.innerHTML = html; } };
       put('.pl-t', esc(p.name)); put('.pl-l', `Lv ${p.lv}`); put('.pl-p', `${icon('potion')}${p.potions.length}`); q('.pl-p').classList.toggle('zero', !p.potions.length); const hb = q('.bar.hp'); hb.classList.toggle('low', p.hp <= hm * .34); hb.firstElementChild.style.width = `${pct(p.hp, hm)}%`; q('.bar.mp').firstElementChild.style.width = `${pct(p.mp, mpMax(p))}%`;
-      put('.pl-x', `${p.fainted ? '<span class="pl-f">昏倒</span>' : ''}${me ? '<span class="you">你</span>' : off ? '<span class="pl-off">斷線</span>' : ''}${me && n ? `<span class="lvb ${can ? '' : 'wait'}" ${can ? 'data-lvup="1"' : 'data-lvwait="1"'}>${can ? '升級！' : '可升級'}</span>` : ''}`);
+      put('.pl-x', `${g.crown === p.pid ? crownImg() : ''}${p.fainted ? '<span class="pl-f">昏倒</span>' : ''}${me ? '<span class="you">你</span>' : off ? '<span class="pl-off">斷線</span>' : ''}${me && n ? `<span class="lvb ${can ? '' : 'wait'}" ${can ? 'data-lvup="1"' : 'data-lvwait="1"'}>${can ? '升級！' : '可升級'}</span>` : ''}`);
       let st = ''; if (pt && ev.kind === 'shop') st = pt.bought.map(b => thing(b.kind, b.id)).join('') + (pt.done ? icon('success', 'gold') : '');
       else if (pt && evOn) { const def = EVENTS[ev.defId]; if (pt.dice && ['adjust', 'result'].includes(ev.stage) && !this.waitingShow) { const r = ev.results?.find(r => r.pid === p.pid), t = (def.mode === 'race' ? gotTier(r) : r?.tier) || partTier(g, ev, pt); st = `${pt.dice.map(d => die(d, '', colorSolid(p.color))).join('')}<b class="t-${t}">${TIER_NAME[t]}</b>${pt.noMp && ev.stage === 'adjust' ? '<b class="sc">嚇到了</b>' : ''}`; } else if (def.type !== 'free' && ['potion', 'jroll', 'reveal'].includes(ev.stage)) st = `骰數 ${pt.count}${ev.stage === 'potion' && pt.decided ? icon('success', 'gold') : ''}`; }
       put('.pl-s', st); q('.pl-s').style.display = st ? '' : 'none';
@@ -482,7 +487,7 @@ export class GameView {
     else if (g.phase === 'stopEnd') o = !this.flow.ready('end') ? null : ['win send', stopEndHtml(this, g)];
     else if (g.phase === 'final' && g.final?.sub === 'intro' && g.final.round === 0) o = ['win boss-w', bossHtml(this, g)];
     else if (g.phase === 'vote' && g.vote) vote = this.flow.ready('map'); else if (g.phase === 'ending' && g.ending) end = !!this.flow.finDone;
-    const ov = this.el('.ov'); ov.classList.toggle('show', !!o); ov.classList.toggle('clear', !!o && !o[0]); ov.classList.toggle('low', g.phase === 'stopEnd' && !!o); this.set('.ov', o ? (o[0] ? `<div class="pan ${o[0]}">${o[1]}</div>` : o[1]) : '');
+    const ov = this.el('.ov'); ov.classList.toggle('show', !!o); ov.classList.toggle('clear', !!o && !o[0]); ov.classList.toggle('low', g.phase === 'stopEnd' && !!o); { const was = this.cache.get('.ov'); this.set('.ov', o ? (o[0] ? `<div class="pan ${o[0]}">${o[1]}</div>` : o[1]) : ''); if (this.cache.get('.ov') !== was) this.cache.delete('.se-f'); if (ov.querySelector('.se-f')) this.set('.se-f', stopEndFoot(this, g)); }
     const vo = this.el('.vote'); vo.classList.toggle('show', vote); if (!vote) this.voteSel = null; this.set('.vote', vote ? voteHtml(this, g) : '');
     this.el('.ending-m').classList.toggle('show', end); if (end) this.endPager.update('ending', endingSections(this, g));
     // 角色資料、手冊
@@ -556,6 +561,7 @@ export class GameView {
     if (d.reroll !== undefined && d.eid) { play('roll'); this.rolled = +d.reroll; act({ type: 'reroll', eid: +d.eid, k: +d.reroll }); return; }
     if (d.fate) { play('great'); act({ type: 'fate', eid: +d.fate, k: d.k === undefined ? undefined : +d.k }); return; }
     if (d.adjdone) { play('click'); act({ type: 'adjustDone', eid: +d.adjdone }); return; }
+    if (d.sepage !== undefined) { play('click'); this.sePage = +d.sepage; this.seSeen = g0.stopNo; /* 揭曉只演一次 */ this.update(); return; }
     if (d.grow) { play('good'); act({ type: 'grow', gid: +d.grow, k: d.k }); return; }
     if (d.growauto) { play('good'); act({ type: 'growAuto' }); return; }
     if (d.buy !== undefined && d.eid) {
