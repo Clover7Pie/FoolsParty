@@ -3,6 +3,7 @@ import { GAME_NAME, COLORS, RULES, STATS, STAT_NAME, PAIR_OF, JOBS, baseOf, jobS
 import { statsFrom, bonusOf } from '../engine.js';
 import { store, esc, nameTag, nameSuffixes, copyText, toast, h, CODE_CHARS } from '../util.js';
 import { play } from '../audio.js';
+import { usedByOtherTab } from '../session.js';
 import { icon } from './icons.js';
 import { nameInput, colorPicker, saveChar, infoBtn, chatBox, ask } from './widgets.js';
 import { openMenu, openHowto, openCredits, VERSION } from './panels.js';
@@ -14,10 +15,11 @@ const USE = { str: '戰士、騎士的攻擊', end: '體力，擋物理傷害', 
 
 // ---------------- 標題選單 ----------------
 export function titleView(app, msg) {
-  const lastCode = store.get('lastCode', '') || '', sv = app.saved(), sg = sv?.game, sm = sg?.players.find(p => p.pid === sv.pid), fin = sg?.phase === 'final';
+  const lastCode = store.get('lastCode', '') || '', sv = app.saved(), sg = sv?.game, sm = sg?.players.find(p => p.pid === sv.pid), fin = sg?.phase === 'final', rm = app.savedRoom(), rg = rm?.game;
   const el = h(`<div class="title"><div class="shade"></div>
     <div class="logo" style="left:60px;top:62px"><h1 aria-label="${GAME_NAME}">${[...GAME_NAME].map((c, i) => `<span class="lc" style="--i:${i}"><b>${c}</b><i aria-hidden="true">${c}</i></span>`).join('')}</h1><div class="rule"></div><p>四個笨蛋，一起去打魔王</p></div>
-    <nav class="t-menu ${sg ? 'six' : ''}">
+    <nav class="t-menu ${sg || rm ? 'six' : ''} ${sg && rm ? 'seven' : ''}">
+      ${rm ? `<button type="button" class="mi" data-a="room">${icon('host')}回到房間<em>${rm.code}　${rg ? (rg.phase === 'final' ? '魔王城' : `${esc(rg.stop.name)}　第 ${Math.min(rg.round, rg.stop.maxRounds)} 回合`) : '等待出發'}</em></button>` : ''}
       ${sg ? `<button type="button" class="mi" data-a="resume">${icon('start')}繼續冒險<em>${fin ? '魔王城' : `${esc(sg.stop.name)}　第 ${Math.min(sg.round, sg.stop.maxRounds)} 回合`}　Lv ${sm?.lv || 1}</em></button>` : ''}
       <button type="button" class="mi" data-a="solo">${icon('sheet')}單人冒險</button>
       <button type="button" class="mi" data-a="host">${icon('people')}開房間</button>
@@ -38,10 +40,11 @@ export function titleView(app, msg) {
     inp.addEventListener('input', () => { if (!composing) inp.value = cl(inp.value); });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (composing || e.isComposing || e.keyCode === 229) return; app.joinRoom(inp.value); } });
   };
+  if (rm) usedByOtherTab(`host:${rm.code}`).then(y => { if (y) { el.querySelector('[data-a="room"]')?.remove(); el.querySelector('.t-menu').classList.remove('seven'); } }); // 房間正在另一個分頁開著，不用回去
   el.querySelectorAll('.t-menu .mi').forEach((b, i) => b.style.setProperty('--i', i));
   el.addEventListener('click', async e => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a || el.classList.contains('pre')) return; play('click');
-    if (a === 'resume') app.resumeSolo();
+    if (a === 'resume') app.resumeSolo(); if (a === 'room') app.resumeRoom();
     if (a === 'solo') { if (sg && !await ask('要開新的一局嗎？', '開新的', '取消', '上次的冒險還沒結束。新的一局出發後，舊的進度就會不見。')) return; app.showCreate(); } if (a === 'host') app.createRoom(); if (a === 'joinOpen') joinForm(); if (a === 'join') app.joinRoom(el.querySelector('.code-in').value);
     if (a === 'back') app.showLobby(); if (a === 'howto') openHowto(); if (a === 'menu') openMenu(app); if (a === 'credits') openCredits();
   });

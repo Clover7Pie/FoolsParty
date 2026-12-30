@@ -13,7 +13,7 @@ const AWAY_GAP = 5000, AWAY_HOLD = 45000; // 房主自己離開過（計時器�
 // 同一個瀏覽器開兩個分頁時，先問問其他分頁有沒有正在用，有的話這個分頁換一個新的，才不會搶別人的座位。
 const inUse = new Set(); let tabs = null; const askId = Math.random().toString(36).slice(2);
 try { tabs = new BroadcastChannel('foolsparty.next.token'); tabs.onmessage = e => { const m = e.data; if (m?.ask && inUse.has(m.ask)) tabs.postMessage({ mine: m.ask, to: m.from }); else if (m?.mine && m.to === askId) tabs.busy?.add(m.mine); }; } catch { /* 沒有就不問 */ }
-async function usedByOtherTab(token) {
+export async function usedByOtherTab(token) {
   if (!tabs || !token) return false;
   tabs.busy = new Set(); tabs.postMessage({ ask: token, from: askId });
   await new Promise(ok => setTimeout(ok, 200));
@@ -103,10 +103,40 @@ export class HostSession extends Emitter {
       members: [{ pid: 'h', name: this.me.name, color: this.me.color, ready: false, connected: true, char: this.me.char, joinOrder: 0, isHost: true }],
     };
     this.joinSeq = 1;
+    this.run();
+    return this.code;
+  }
+  run() {
+    inUse.add(`host:${this.code}`);
     this.wirePeer(this.peer); this.lastTick = this.now();
     this.timer = setInterval(() => this.tick(), 100);
     this.pingTimer = setInterval(() => this.ping(), PING_MS);
-    return this.code;
+  }
+
+  // ---- 房主重新整理或網頁被手機清掉：房間記在瀏覽器裡，用同一個邀請碼接回來 ----
+  // 結局已經看到了就只記房間，回來時大家在房間裡（結局的轉生不能算兩次）
+  pack() {
+    const over = this.game?.phase === 'ending', r = this.room;
+    return { code: this.code, at: this.now(), joinSeq: this.joinSeq, game: over ? null : this.game, room: over ? { ...r, phase: 'room', pause: null, countdown: null } : r };
+  }
+  async resume(q) {
+    this.code = q.code;
+    // 連線伺服器有時還記得舊的連線，要等它忘掉（通常馬上，最久一分多鐘）
+    for (const t0 = Date.now(); ;) {
+      try { this.peer = await openPeer(peerIdFor(this.code)); break; }
+      catch (e) { if (e.type !== 'unavailable-id' || Date.now() - t0 > 100000) throw e; this.emit('waiting'); await new Promise(ok => setTimeout(ok, 3000)); }
+    }
+    const now = this.now(), r = this.room = q.room, g = this.game = q.game || null;
+    this.joinSeq = q.joinSeq; this.awayAt = now; r.countdown = null;
+    for (const m of r.members) if (m.isHost) m.ready = false; else { m.connected = false; m.goneAt = now; }
+    if (g) {
+      g.ai ||= {};
+      const gone = r.members.filter(m => !m.isHost && P(g, m.pid) && !P(g, m.pid).isAI).map(m => m.pid), pz = r.pause;
+      if (pz) { pz.pids = gone; pz.votes = {}; pz.resumeAt = gone.length ? null : now + COUNTDOWN_MS; } // 本來就停著：從停下的時候算
+      else { shiftDeadlines(g, now - q.at); if (gone.length) r.pause = { since: now, pids: gone, votes: {}, opened: false, resumeAt: null }; }
+      this.dirtyGame = true;
+    }
+    this.run();
   }
 
   // ---- 房主和連線伺服器 ----
@@ -361,7 +391,7 @@ export class HostSession extends Emitter {
   ping() { this.broadcast({ t: 'ping', now: this.now() }); }
 
   leave() {
-    this.left = true; this.broadcast({ t: 'closed', reason: 'hostLeft' });
+    this.left = true; inUse.delete(`host:${this.code}`); this.broadcast({ t: 'closed', reason: 'hostLeft' });
     clearInterval(this.timer); clearInterval(this.pingTimer);
     setTimeout(() => { try { this.peer.destroy(); } catch { /* */ } }, 300);
   }

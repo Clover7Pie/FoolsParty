@@ -2,8 +2,8 @@ import { VERSION } from './version.js';
 import { COLORS, RULES } from './data.js';
 import { store, randomAnimal, nameTag, nameSuffixes, copyText, toast, h } from './util.js';
 import { unlock, play } from './audio.js';
-import { LocalSession, HostSession, GuestSession, versionAdvice } from './session.js';
-import { loadChar, bindInfo, openModal } from './ui/widgets.js';
+import { LocalSession, HostSession, GuestSession, versionAdvice, usedByOtherTab } from './session.js';
+import { loadChar, bindInfo, openModal, ask } from './ui/widgets.js';
 import { initIcons, iconTexture } from './ui/icons.js';
 import { titleView, createView, roomView } from './ui/lobby.js';
 import { GameView } from './ui/game.js';
@@ -145,7 +145,41 @@ const app = {
     this.playLocal(new LocalSession({ ...me, pid: q.pid }, { state: q.game, offset: q.now - Date.now() }));
   },
 
+  // ---------------- 房主的房間 ----------------
+  // 也存在瀏覽器裡：房主重新整理、網頁被手機清掉，都能用同一個邀請碼接回來。自己按離開才刪掉
+  saveRoom(now) {
+    const s = this.session; if (!(s instanceof HostSession) || !s.room) return;
+    if (!now) { this.roomT ||= setTimeout(() => { this.roomT = null; this.saveRoom(true); }, 700); return; }
+    const v = this.view; store.set('room', { v: VERSION, ...s.pack(), ui: { lvSeen: v?.prev.lvSeen, introOk: v?.introOk }, log: logFixes.save() });
+  },
+  dropRoom() { clearTimeout(this.roomT); this.roomT = null; store.del('room'); },
+  // 還在等人的房間留 1 小時，玩到一半的留 1 天；版本不一樣就不能接
+  savedRoom() {
+    const q = store.get('room'); if (!q) return null;
+    if (q.v !== VERSION || !q.code || !q.room?.members?.length || Date.now() - q.at > (q.game ? 24 : 1) * 3600e3) { store.del('room'); return null; }
+    return q;
+  },
+  async resumeRoom() {
+    const q = this.savedRoom(); if (!q) { this.showLobby('找不到剛才的房間，請重新開一間。'); return; }
+    this.busy(true); this.lobbyMsg('正在回到房間…');
+    const s = new HostSession({ ...me });
+    try {
+      if (await usedByOtherTab(`host:${q.code}`)) { this.busy(false); this.lobbyMsg('這個房間正在另一個分頁開著。'); return; }
+      s.on('waiting', () => this.lobbyMsg('正在回到房間，可能要等一分鐘左右…'));
+      await s.resume(q);
+      this.session = s; this.wire(s); store.set('lastCode', q.code); this.fromMulti = false;
+      const others = s.room.members.length > 1;
+      if (s.game) { logFixes.load(q.log); this.resumeUi = q.ui || {}; this.showGame(); } else this.showRoom();
+      this.saveRoom(true); toast(others ? '回到房間了，朋友會自動連回來' : '回到房間了', 3500);
+    } catch (e) {
+      console.error(e); this.busy(false);
+      this.lobbyMsg(e.type === 'unavailable-id' ? '房間還在用舊的連線，請過一下再按一次。' : '連不上連線伺服器，請稍後再試。房間還留著。');
+    }
+  },
+
   async createRoom() {
+    const q = this.savedRoom();
+    if (q?.game && !await usedByOtherTab(`host:${q.code}`) && !await ask('要開新的房間嗎？', '開新的', '取消', `房間 ${q.code} 還沒玩完。開了新的房間，舊的就會不見。`)) return;
     this.busy(true); this.lobbyMsg('正在開房間…');
     const s = new HostSession({ ...me });
     try {
@@ -153,7 +187,7 @@ const app = {
       this.session = s;
       this.wire(s);
       store.set('lastCode', code);
-      this.showRoom();
+      this.showRoom(); this.saveRoom(true);
       const ok = await copyText(code);
       toast(ok ? '已複製邀請碼' : `邀請碼 ${code}（請手動複製）`);
     } catch (e) {
@@ -166,6 +200,8 @@ const app = {
   async joinRoom(code) {
     code = (code || '').trim().toUpperCase();
     if (code.length !== 6) { this.lobbyMsg('邀請碼是 6 個英文字母或數字。'); return; }
+    // 房主輸入自己的邀請碼：那是要回自己的房間
+    if (this.savedRoom()?.code === code && !await usedByOtherTab(`host:${code}`)) { this.resumeRoom(); return; }
     this.busy(true); this.lobbyMsg('正在加入…');
     const s = new GuestSession({ ...me });
     try {
@@ -187,6 +223,7 @@ const app = {
   },
 
   wire(s) {
+    if (s instanceof HostSession) for (const ev of ['room', 'game', 'start', 'back', 'chat']) s.on(ev, () => { if (this.session === s) this.saveRoom(); });
     s.on('room', () => {
       if (this.session !== s) return;
       if (s.room?.phase === 'game') { if (this.screen !== 'game' && s.game) this.showGame(); else this.view?.update(); }
@@ -217,7 +254,7 @@ const app = {
   },
 
   leave() {
-    this.hostWaitEnd(); const s = this.session; if (s instanceof LocalSession && !(this.fromMulti && this.keepOld)) this.dropSave();
+    this.hostWaitEnd(); const s = this.session; if (s instanceof LocalSession && !(this.fromMulti && this.keepOld)) this.dropSave(); if (s instanceof HostSession) this.dropRoom();
     this.session = null;
     s?.leave?.();
     this.showLobby();
@@ -263,7 +300,7 @@ const app = {
 };
 
 // 關掉或切走網頁：馬上存一次
-for (const [t, e] of [[window, 'pagehide'], [document, 'visibilitychange']]) t.addEventListener(e, () => { if (e === 'pagehide' || document.hidden) app.saveSolo(true); });
+for (const [t, e] of [[window, 'pagehide'], [document, 'visibilitychange']]) t.addEventListener(e, () => { if (e === 'pagehide' || document.hidden) { app.saveSolo(true); app.saveRoom(true); } });
 setInterval(() => { for (const c of [...cursorsEl.children]) if (Date.now() - +c.dataset.t > 6000) c.remove(); }, 2000);
 
 // 全螢幕（手機上可以多出瀏覽器網址列那一塊，字會更大）
