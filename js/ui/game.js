@@ -28,6 +28,7 @@ import { Flow } from './flow.js';
 import { jobVariant } from '../art.js';
 
 const FF = `<button type="button" class="btn ff" data-ff="1">快轉${icon('next')}</button>`;
+const STUFFED = `${icon(evIcon('wedding'), 'gold')}吃太撐，`; // 喜宴的後果：下一次走路少一顆骰子
 const EDGE = '<svg class="pl-e" viewBox="0 0 66 60" preserveAspectRatio="none"><path d="M13.500 1H65L52.500 59H1Z"/></svg>';
 
 export class GameView {
@@ -208,6 +209,8 @@ export class GameView {
   }
 
   // ---------------- 骰桌 ----------------
+  // 吃太撐（喜宴）：這次走路只有一顆骰子。丟之前看 stuffed；丟出去規則就把它歸零了，改看手上有幾顆（中途連回來也對）
+  oneDie(g, p) { return g.phase === 'stopIntro' || g.phase === 'ready' ? p?.stuffed > 0 : g.dice?.own?.[p?.pid]?.length === 1; }
   renderTray(g) {
     const now = performance.now(), mineGate = this.gateMine(g), pre = (g.phase === 'stopIntro' && !this.introOpen(g)) || g.phase === 'ready';
     const rolling = g.phase === 'roll' || (g.phase === 'final' && g.final?.sub === 'roll'), paused = !!this.s.room?.pause;
@@ -228,9 +231,10 @@ export class GameView {
     const armed = pre && mineGate && !this.me.isAI; if (late.length && this.tray.hand?.gone) { if (performance.now() - this.tray.hand.gone > 280) this.tray.arm(null); else setTimeout(() => this.update(), 320); } this.tray.arm(armed || late.length ? this.s.myPid : null, look[this.s.myPid], this.me?.seat || 0, this.me?.stuffed > 0 ? 1 : 2);
     const up = !!(this.trayWant || now < this.holdT || this.tray.animating); this.slide('t', this.tray, up); if (this.trayUp && !up) { this.tray.highlight(null); this.el('.drag-h').style.display = 'none'; } this.trayUp = up;
     const own = g.dice?.own?.[this.s.myPid], settled = up && !pre && !this.tray.animating && now < this.holdT;
+    const full = this.me && this.oneDie(g, this.me) ? `<div class="stf">${STUFFED}這回合只有一顆骰子</div>` : '';
     const t = this.el('.tray-t'); t.hidden = !up || (!pre && !settled);
-    if (up && pre) { const w = g.players.filter(p => !p.isAI && !g.gate?.ok[p.pid]); this.set('.tray-t', armed ? (g.phase === 'stopIntro' ? '第 1 回合，把骰子丟出去！' : `第 ${g.round} 回合，把骰子丟出去！`) : w.length ? `你丟好了，等 ${faces(g, w)} 擲骰…` : '骰子丟出去了！'); }
-    else if (settled) this.set('.tray-t', `你擲出 ${(own || []).map(x => die(x, '', look[this.s.myPid].fill)).join(' ')}`);
+    if (up && pre) { const w = g.players.filter(p => !p.isAI && !g.gate?.ok[p.pid]); this.set('.tray-t', (armed ? (g.phase === 'stopIntro' ? '第 1 回合，把骰子丟出去！' : `第 ${g.round} 回合，把骰子丟出去！`) : w.length ? `你丟好了，等 ${faces(g, w)} 擲骰…` : '骰子丟出去了！') + full); }
+    else if (settled) this.set('.tray-t', `你擲出 ${(own || []).map(x => die(x, '', look[this.s.myPid].fill)).join(' ')}${full}`);
     const th = this.el('.throw'); th.hidden = !armed || !up; if (armed) this.set('.throw', `<button type="button" class="btn go cta" data-ok="${g.gate.id}" data-throw="1">${icon('die')}擲骰</button>`);
     // 判定骰：我有份的事件才把骰桌拿出來
     const je = this.win ? null : this.featured(g), jr = je?.jroll && !this.popWaiting(je) && (je.stage === 'jroll' || this.jtray.animating || this.jtrayId === je.jroll.id && now < this.holdJ) && this.isMine(je) && !this.isHidden(g, je) ? je : null;
@@ -244,12 +248,14 @@ export class GameView {
     el.classList.toggle('open', up); el.classList.toggle('out', !up); clearTimeout(el._t); tray.show(true); if (!up) el._t = setTimeout(() => { tray.show(false); el.classList.remove('out'); }, 400);
   }
   placeNames(tray, k, g) {
-    const box = this.el(`.tray[data-t="${k}"] .tns`), W = TABLE.W, H = TABLE.H, ev = k === 'j' ? this.view : null, list = g.players.filter(p => !ev || ev.parts.some(x => x.pid === p.pid));
-    if (box.childElementCount !== list.length || box.dataset.k !== list.map(p => p.pid).join()) { box.dataset.k = list.map(p => p.pid).join(); box.innerHTML = list.map(p => `<span class="tn" style="--pc:${colorSolid(p.color)}">${esc(p.name)}${p.pid === this.s.myPid ? '（你）' : ''}</span>`).join(''); }
+    const box = this.el(`.tray[data-t="${k}"] .tns`), W = TABLE.W, H = TABLE.H, ev = k === 'j' ? this.view : null, list = g.players.filter(p => !ev || ev.parts.some(x => x.pid === p.pid)), one = p => k === 't' && p.pid !== this.s.myPid && this.oneDie(g, p) /* 自己的寫在上面那行 */, key = list.map(p => p.pid + (one(p) ? '!' : '')).join();
+    if (box.childElementCount !== list.length || box.dataset.k !== key) { box.dataset.k = key; box.innerHTML = list.map(p => `<span class="tn" style="--pc:${colorSolid(p.color)}">${esc(p.name)}${p.pid === this.s.myPid ? '（你）' : ''}${one(p) ? `<small>${STUFFED}只有一顆</small>` : ''}</span>`).join(''); }
     const host = box.getBoundingClientRect(), s = window.__stageScale || 1;
     // 第一次丟骰子：手指示範往外拖
     if (k === 't') { const e = this.el('.drag-h'), q = !this.thrown && tray.handPoint?.(); e.style.display = q ? 'block' : 'none'; if (q) { e.style.left = `${q.x - 4}px`; e.style.top = `${q.y - 8}px`; } }
-    list.forEach((p, i) => { const at = [[W / 2, H + 6], [W / 2, -14], [-4, H / 2], [W + 4, H / 2]][p.seat % 4], q = tray.tablePoint(at[0], at[1], .3); if (!q) return; const e = box.children[i]; e.style.transform = `translate(${(q.x - host.left / s).toFixed(1)}px,${(q.y - host.top / s).toFixed(1)}px) translate(-50%,-50%)`; });
+    list.forEach((p, i) => { const at = [[W / 2, H + 6], [W / 2, -14], [-4, H / 2], [W + 4, H / 2]][p.seat % 4], q = tray.tablePoint(at[0], at[1], .3); if (!q) return; const e = box.children[i];
+      if (one(p)) { const pl = this.el('.party'); if (p.seat % 4 === 1) q.y -= 10; else if (q.x - e.offsetWidth / 2 < 210) q.y = Math.max(q.y, pl.offsetTop + pl.offsetHeight + e.offsetHeight / 2 + 4); } // 多了一行字：對面的往上挪，不蓋到桌上的骰子；左邊的移到名牌下面，不蓋到名牌
+      e.style.transform = `translate(${(q.x - host.left / s).toFixed(1)}px,${(q.y - host.top / s).toFixed(1)}px) translate(-50%,-50%)`; });
   }
   throwDice() { const g = this.g, gt = g?.gate; if (gt && this.gateMine(g)) { this.thrown = true; play('roll'); this.s.act({ type: 'ok', gid: gt.id }); } }
 
@@ -444,11 +450,11 @@ export class GameView {
     this.feel.sync(g, ev);
     g.players.forEach((real, i) => {
       const p = { ...real, ...this.feel.shown(real) }; // 還沒演到被打之前，先顯示原本的數字
-      const e = box.children[i], q = s => e.querySelector(s), me = p.pid === this.s.myPid, pt = ev?.parts.find(x => x.pid === p.pid), n = pt && (this.adjHold || this.waitingShow) ? 0 : pendingLevels(p) /* 結果還在演：先不要露餡 */, can = me && n && canLevelUp(g, p.pid), hm = hpMax(p), mem = this.s.room?.members.find(m => m.pid === p.pid), off = mem && !mem.connected && !p.isAI;
+      const e = box.children[i], q = s => e.querySelector(s), me = p.pid === this.s.myPid, pt = ev?.parts.find(x => x.pid === p.pid), n = pt && (this.adjHold || this.waitingShow) ? 0 : pendingLevels(p) /* 結果還在演：先不要露餡 */, can = me && n && canLevelUp(g, p.pid), hm = hpMax(p), mem = this.s.room?.members.find(m => m.pid === p.pid), off = mem && !mem.connected && !p.isAI, stf = !evOn && (['roll', 'pick'].includes(g.phase) || ['stopIntro', 'ready'].includes(g.phase) && !this.waitingShow) && this.oneDie(g, p);
       e.className = `plate ${me ? 'me' : ''} ${cur === p.pid && !this.trayUp ? 'turn' : ''} ${p.fainted ? 'faint' : ''} ${n && me ? 'lvup' : ''} ${evOn && !pt && !(me && this.watching(ev)) ? 'out' : ''}`; e.setAttribute('aria-label', `${p.name}，${JOBS[p.job].name} ${p.lv} 級，體力 ${p.hp}/${hm}，魔力 ${p.mp}/${mpMax(p)}，金幣 ${p.coins}`);
       const put = (s, html) => { const x = q(s); if (x._h !== html) { x._h = html; x.innerHTML = html; } };
       put('.pl-t', esc(p.name)); put('.pl-l', `Lv ${p.lv}`); put('.pl-p', `${icon('potion')}${p.potions.length}`); q('.pl-p').classList.toggle('zero', !p.potions.length); const hb = q('.bar.hp'); hb.classList.toggle('low', p.hp <= hm * .34); hb.firstElementChild.style.width = `${pct(p.hp, hm)}%`; q('.bar.mp').firstElementChild.style.width = `${pct(p.mp, mpMax(p))}%`;
-      put('.pl-x', `${g.crown === p.pid ? crownImg() : ''}${p.fainted ? '<span class="pl-f">昏倒</span>' : ''}${me ? '<span class="you">你</span>' : off ? '<span class="pl-off">斷線</span>' : ''}${me && n ? `<span class="lvb ${can ? '' : 'wait'}" ${can ? 'data-lvup="1"' : 'data-lvwait="1"'}>${can ? '升級！' : '可升級'}</span>` : ''}`);
+      put('.pl-x', `${g.crown === p.pid ? crownImg() : ''}${p.fainted ? '<span class="pl-f">昏倒</span>' : ''}${me ? '<span class="you">你</span>' : off ? '<span class="pl-off">斷線</span>' : ''}${stf && !p.fainted && !off ? '<span class="pl-one">吃太撐</span>' : ''}${me && n ? `<span class="lvb ${can ? '' : 'wait'}" ${can ? 'data-lvup="1"' : 'data-lvwait="1"'}>${can ? '升級！' : '可升級'}</span>` : ''}`);
       let st = ''; if (pt && ev.kind === 'shop') st = pt.bought.map(b => thing(b.kind, b.id)).join('') + (pt.done ? icon('success', 'gold') : '');
       else if (pt && evOn) { const def = EVENTS[ev.defId]; if (pt.dice && ['adjust', 'result'].includes(ev.stage) && !this.waitingShow) { const r = ev.results?.find(r => r.pid === p.pid), t = (def.mode === 'race' ? gotTier(r) : r?.tier) || partTier(g, ev, pt); st = `${pt.dice.map(d => die(d, '', colorSolid(p.color))).join('')}<b class="t-${t}">${TIER_NAME[t]}</b>${pt.noMp && ev.stage === 'adjust' ? '<b class="sc">嚇到了</b>' : ''}`; } else if (def.type !== 'free' && ['potion', 'jroll', 'reveal'].includes(ev.stage)) st = `骰數 ${pt.count}${ev.stage === 'potion' && pt.decided ? icon('success', 'gold') : ''}`; }
       put('.pl-s', st); q('.pl-s').style.display = st ? '' : 'none';
@@ -465,6 +471,7 @@ export class GameView {
       else if (my) html = vals.map(v => { const to = Math.min(me.pos + stepsFor(g, me.pid, v), RULES.PATH_LEN), i = squareInfo(g, me, to), done = g.stop.path[to].type !== 'goal' && (pk.joined?.[me.pid] || []).includes(to), who = this.pulls(g, v, to), n = countFor(g, me.pid, v);
         return `<button type="button" class="card dbtn" data-pick="${v}">${die(v, '', col)}<span><span class="w">走 ${to - me.pos} 格${to >= RULES.PATH_LEN ? '，到終點' : ''}</span><span class="s">${icon(i.icon, 'gold')}${esc(done ? '換成別的事' : i.name)}</span><span class="s">${to >= RULES.PATH_LEN ? '' : `骰數 ${n}${who.length ? `　拉進 ${faces(g, who)}` : ''}`}</span></span></button>`; }).join('');
       else html = `<div class="mydice"><span class="mut">你的骰子</span>${own.map(v => die(v, '', col)).join('')}</div>`;
+      if (this.oneDie(g, me)) html += `<div class="stf">${STUFFED}<br>這回合只有一顆骰子</div>`;
       if (tools && !st) html += `<div class="tools">${tools}</div>`;
     }
     el.classList.toggle('wait', !my); this.set('.hand', html); if (my) this.setHot(this.hot, true);

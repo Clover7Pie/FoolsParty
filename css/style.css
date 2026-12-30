@@ -1,8 +1,8 @@
 /* 笨蛋冒險團 介面（v0.14.0 重做）：3D 世界鋪滿視窗，介面浮在上面。
    邏輯尺寸至少 960×540，整體用 transform 放大；字最小 14px，不會為了塞進去而縮小。
    外框是 assets/ui/*.svg（九宮格），標題明體、內文黑體（只包含遊戲用到的字，其他字用系統字型）。 */
-@font-face { font-family: FPTitle; src: url(../assets/ui/title.woff2?v0.34.0) format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: FPBody; src: url(../assets/ui/body.woff2?v0.34.0) format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: FPTitle; src: url(../assets/ui/title.woff2?v0.34.1) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: FPBody; src: url(../assets/ui/body.woff2?v0.34.1) format('woff2'); font-weight: 400 700; font-display: swap; }
 :root {
   --serif: FPTitle, "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
   --sans: FPBody, "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
@@ -472,3 +472,10 @@ small { font-size: 15px; }
 .game:has(.pan.pz) ~ .flow { display: none; }
 /* 昏倒以後輪到自己：站起來 */
 .stand { display: flex; align-items: center; gap: 14px; height: 88px; padding: 0 16px; } .stand .die { --ds: 48px; } .stand .sv { display: flex; flex-direction: column; gap: 4px; font-size: 17px; white-space: nowrap; } .stand .sv > span { display: flex; align-items: center; gap: 6px; } .stand .sv b { font: 700 20px/24px var(--serif); color: #8fe39a; } .stand .sv b.dn { color: #ff8d7c; }
+/* 吃太撐（喜宴）：這回合走路只有一顆骰子 */
+.stf { white-space: nowrap; color: #ffd9a0; } .stf .ic { width: 22px; height: 22px; margin-right: 4px; vertical-align: -4px; }
+.tray-t .stf { font-size: 19px; line-height: 26px; text-align: center; }
+.hand .stf { align-self: center; padding: 6px 30px 6px 14px; font-size: 15px; line-height: 22px; background: linear-gradient(90deg, rgba(8, 13, 34, .88) 70%, transparent); }
+.tray .tn:has(small) { text-align: center; } .tray .tn small { display: block; font-size: 14px; line-height: 19px; text-align: center; color: #ffd9a0; } .tray .tn small .ic { width: 17px; height: 17px; margin-right: 3px; vertical-align: -3px; }
+.plate .pl-one { position: absolute; left: 9px; top: 41px; width: 60px; text-align: center; font-size: 14px; line-height: 18px; color: #2a1a06; background: #ffb765; text-shadow: none; } .game.ev-on .plate .pl-one { display: none; }
+.tray-t:has(.stf) { text-align: center; } .tray-t > .die { vertical-align: middle; margin-top: -4px; } .hand:has(.stf) { width: max-content; }
