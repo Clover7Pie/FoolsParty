@@ -27,6 +27,10 @@ for (const page of ['index.html', 'debug.html']) {
        .replace(/<script type="module" src="js\/main\.js\?v[\d.]+"><\/script>/, `<script type="module" src="js/main.js?${version}"></script>`);
   if (!s.includes('data-stamp')) s = s.replace(/<script type="module" src="js\/main\.js\?v[\d.]+"><\/script>/, m => `${block}\n${m}`);
   s = s.replace(/href="css\/style\.css(\?v[\d.]+)?"/, `href="css/style.css?${version}"`);
+  s = s.replace(/(assets\/ui\/(?:title|body)\.woff2)(\?v[\d.]+)?/g, `$1?${version}`);
   writeFileSync(p, s);
   console.log(page, version, files.length, 'files');
 }
+// 字型檔也帶版本號：新字才不會因為快取而用成系統字型
+const css = join(root, 'css/style.css');
+writeFileSync(css, readFileSync(css, 'utf8').replace(/(\.\.\/assets\/ui\/(?:title|body)\.woff2)(\?v[\d.]+)?/g, `$1?${version}`));

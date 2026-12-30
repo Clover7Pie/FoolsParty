@@ -60,7 +60,7 @@ export const RULES = {
   PULLED_TN: -2,      // 被捲進壞事件的人危機判定目標值 −2
   FIGHT_TN: 2,        // 戰鬥的目標值比一般事件高 2（PP 2026-12-19 決定）
   BOSS_TN: 28,        // 魔王戰目標值（PP 2026-12-19 從 22 改成 26；v0.6.0 升級變快改 30；v0.7.0 升級多丟成長骰改 31；v0.15.0 PP 決定減 3，試試看）
-  MAX_LV: 10,         // v0.6.0：升級變快，最高 10 級（原本 8）
+  MAX_LV: 12,         // v0.33.0：最高 12 級（原本 10）。以前大家最後都頂到 10 級，做得好的人看不出來
   HP_PER_LV: 2,       // 體力 = 等級×2 + 耐力（原本 ×3，等級變多所以每級少一點）
   MP_PER_LV: 2,       // 魔力 = 等級×2 + 精神
   // v0.15.0（PP 2026-12-23 試玩：死亡、失敗感覺不出懲罰，魔王太難）
@@ -68,7 +68,8 @@ export const RULES = {
   BOSS_SCORE: 3,      // 魔王戰三回合合計幾分打倒（大成功 2、成功 1、失敗 0、大失敗 −1）
 };
 // 累計經驗：LEVEL_EXP[等級] = 升到這一級要的累計經驗（v0.6.0 加快：第一站結束大約 3 級，最後一戰前大約 9 級）
-export const LEVEL_EXP = [0, 0, 3, 9, 16, 26, 38, 52, 70, 92, 120];
+// v0.33.0：成功給的經驗變多，門檻跟著調高；一般玩家每站的等級跟以前一樣，常成功的人會高 1～2 級
+export const LEVEL_EXP = [0, 0, 4, 13, 26, 42, 62, 87, 117, 152, 190, 232, 278];
 // 等級變高，目標值也跟著多加一點，成功率才不會一路變簡單（第 1～6 站）
 export const TN_LEVEL_UP = [0, 1, 2, 3, 4, 5, 5];
 
@@ -176,6 +177,31 @@ export const RELICS = {
   r_slipper: { name: '落後拖鞋', emoji: '🩴', price: 10, desc: '你是最後一名時，選的點數多走 1 格。' },
   r_ear: { name: '八卦耳朵', emoji: '👂', price: 8, desc: '選點數前，可以看到前方格子是什麼事件。' },
   r_carrot: { name: '兔子的紅蘿蔔', emoji: '🥕', price: 15, desc: '兔子跑出來搗亂時會放過你：兔子事件失敗不扣東西。' },
+  // ---- v0.33.0 加的 20 種（PP 2026-12-30：遺物一下就買光了）----
+  // 做得好就賺更多
+  r_belt: { name: '冠軍腰帶', emoji: '🥇', price: 12, desc: '你判定成功時，成功獎勵的金幣加倍。' },
+  r_diary: { name: '勇者日記', emoji: '📔', price: 12, desc: '你判定成功時，經驗再 +1；大成功再 +3。' },
+  r_firework: { name: '慶祝煙火', emoji: '🎆', price: 10, desc: '你大成功時，同一個事件裡的每個人（包括你）都拿 2 金幣。' },
+  r_compass: { name: '尋寶羅盤', emoji: '🧭', price: 15, desc: '你大成功抽到的獎品，有一半機會變成遺物。' },
+  // 失敗也有得拿、比較不痛
+  r_failnote: { name: '失敗筆記', emoji: '📝', price: 8, desc: '你判定失敗時，經驗 +3；大失敗 +5。' },
+  r_helmet: { name: '安全帽', emoji: '⛑️', price: 12, desc: '你的大失敗都當成普通的失敗。' },
+  r_tumbler: { name: '不倒翁', emoji: '🪆', price: 8, desc: '昏倒後站起來不用付金幣，體力至少回一半。' },
+  r_potlid: { name: '鍋蓋盾', emoji: '🥘', price: 10, desc: '戰鬥時受到的傷害 −3。' },
+  // 某一類事件特別拿手
+  r_glove: { name: '拳擊手套', emoji: '🥊', price: 12, desc: '戰鬥時，判定 +1。' },
+  r_workglove: { name: '工作手套', emoji: '🧤', price: 10, desc: '力量事件和耐力事件，判定 +2（魔王戰不算）。' },
+  r_glasses: { name: '學霸眼鏡', emoji: '👓', price: 10, desc: '智慧事件和精神事件，判定 +2（魔王戰不算）。' },
+  r_spring: { name: '彈簧鞋', emoji: '🦘', price: 10, desc: '敏捷事件和靈巧事件，判定 +2（魔王戰不算）。' },
+  r_photo: { name: '魔王的舊照片', emoji: '🖼️', price: 14, desc: '魔王戰時，判定 +2。' },
+  // 一路上慢慢補給
+  r_bandage: { name: '懶人繃帶', emoji: '🧻', price: 8, desc: '每回合結束回 2 體力（昏倒時沒有用）。' },
+  r_candle: { name: '魔力蠟燭', emoji: '🕯️', price: 10, desc: '每回合結束回 3 魔力。' },
+  r_picnic: { name: '野餐籃', emoji: '🧺', price: 8, desc: '走到終點時，體力和魔力回滿。' },
+  r_herb: { name: '藥草盆栽', emoji: '🪴', price: 10, desc: '每到新的一站，長出 1 瓶藥水（藥水滿了就不長）。' },
+  r_lottery: { name: '彩券', emoji: '🎫', price: 8, desc: '每到新的一站開獎：丟一顆骰子，丟出多少就拿多少金幣。' },
+  r_watch: { name: '備用懷錶', emoji: '⏱️', price: 15, desc: '每站的命運變轉多 1 次（一次判定還是只能用 1 次）。' },
+  r_card: { name: '會員卡', emoji: '💳', price: 10, desc: '你在商店買東西都便宜 2 金幣（最低 1）。' },
   // v0.10.0：每間商店固定多擺一格，永遠 1 金幣；事件不會掉
   r_book: { name: '通用技能手冊', emoji: '📘', price: 1, book: true, desc: '技能介紹：點開可以看所有共通技能的完整說明，和你現在是已學習、可學習還是差幾點。' },
 };

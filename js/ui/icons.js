@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLYPHS } from './icon-data.js';
 import { POTIONS, RELICS, SKILLS, CSKILLS, EVENTS, JOBS, FACTIONS, LOCATIONS, cskillGroup } from '../data.js';
 import { esc } from '../util.js';
+import { VERSION } from '../version.js';
 
 // 事件的 id 有些和別的東西撞名，這裡對照
 const EV = { knight: 'knight_ev', prayer: 'prayer_ev' };
@@ -16,9 +17,10 @@ export const evIcon = id => (EV[id] || (GLYPHS[id] ? id : 'event'));
 export const has = id => !!GLYPHS[id];
 
 // 彩色像素圖：assets/icons/items.png，一格 32×32，一排 8 個
-const ITEMS = ['p_str', 'p_cure', 'p_blame', 'r_book', 'bk_str', 'bk_end', 'bk_int', 'bk_spi', 'bk_agi', 'bk_dex', 'bk_lv', 'coin', 'coins', 'lamp', 'p_int', 'p_agi', 'p_end', 'p_spi', 'p_dex', 'p_dice', 'p_smoke', 'p_hourglass', 'r_flag', 'r_rod', 'r_ride', 'r_three', 'r_pair', 'r_nose', 'r_bank', 'r_slipper', 'r_ear', 'r_carrot'];
+const ITEMS = ['p_str', 'p_cure', 'p_blame', 'r_book', 'bk_str', 'bk_end', 'bk_int', 'bk_spi', 'bk_agi', 'bk_dex', 'bk_lv', 'coin', 'coins', 'lamp', 'p_int', 'p_agi', 'p_end', 'p_spi', 'p_dex', 'p_dice', 'p_smoke', 'p_hourglass', 'r_flag', 'r_rod', 'r_ride', 'r_three', 'r_pair', 'r_nose', 'r_bank', 'r_slipper', 'r_ear', 'r_carrot',
+  'r_belt', 'r_diary', 'r_firework', 'r_compass', 'r_failnote', 'r_helmet', 'r_tumbler', 'r_potlid', 'r_glove', 'r_workglove', 'r_glasses', 'r_spring', 'r_photo', 'r_bandage', 'r_candle', 'r_picnic', 'r_herb', 'r_lottery', 'r_watch', 'r_card'];
 const COLS = 8, ROWS = Math.ceil(ITEMS.length / COLS);
-const ITEM_URL = new URL('../../assets/icons/items.png', import.meta.url).href;
+const ITEM_URL = `${new URL('../../assets/icons/items.png', import.meta.url).href}?${VERSION}`; // 帶版本號：圖改了格數，不能拿到快取裡的舊圖
 const at = id => ITEMS.indexOf(id);
 
 // 圖示的形狀放在網頁裡一份，其他地方用 <use> 取用（重畫時不會閃）
@@ -30,7 +32,7 @@ export function initIcons() {
     <linearGradient id="ig-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c8"/><stop offset=".55" stop-color="#e8c474"/><stop offset="1" stop-color="#b9822f"/></linearGradient>
     ${Object.entries(GLYPHS).map(([k, p]) => `<symbol id="i-${k}" viewBox="0 0 512 512"><path d="${p}"/></symbol>`).join('')}</defs></svg>`;
   document.body.prepend(d.firstElementChild);
-  document.documentElement.style.setProperty('--items', `url("${ITEM_URL}")`);
+  document.documentElement.style.setProperty('--items', `url("${ITEM_URL}")`); document.documentElement.style.setProperty('--items-h', `${ROWS * 100}%`);
 }
 export const icon = (id, cls = '') => (GLYPHS[id] ? `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>` : '');
 export const item = (id, cls = '') => { const i = at(id); return i < 0 ? '' : `<i class="px ${cls}" style="background-position:${((i % COLS) / (COLS - 1)) * 100}% ${((i / COLS | 0) / (ROWS - 1)) * 100}%"></i>`; };

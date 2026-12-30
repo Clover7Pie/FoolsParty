@@ -1,6 +1,6 @@
 // 事件舞台：把一個事件演出來。介面每次更新都會呼叫 sync()，這裡自己比對 ev.stage 有沒有變。
 //   sync(g, ev, { heroOf(pid) → {job,color,alt,name}, myPid })；ev 是 null 就收掉舞台、回到棋盤
-//   ready(ev)：結果的演出播完了沒（介面等它是 true 才秀結果文字；最多等 4.5 秒）
+//   ready(ev)：結果的演出播完了沒（介面等它是 true 才秀結果文字；最多等 13 秒）
 //   skip()：不管演到哪裡（進場、蓄力、結果）都一次演完；回傳有沒有東西可以跳過（等大家選的時候是 false）
 //   headPos(pid)：這個人頭頂在畫面上的位置 { x, y }（介面的邏輯像素），沒有在台上就是 null
 //   setGoods([{id,kind,sold,sel}])：商店現在擺什麼；onGood(i)：點到貨架上第 i 樣商品，onGoodHover(i|null)：指著哪一樣。
@@ -29,7 +29,7 @@ import { generic, genericSheets } from './acts/generic.js';
 const actOf = ev => (ev.kind === 'shop' ? shop : EVENTS[ev.defId]?.boss ? castle : EVENTS[ev.defId]?.type === 'fight' ? battle : village[ev.defId] || forest[ev.defId] || market[ev.defId] || volcano[ev.defId] || capital[ev.defId] || port[ev.defId] || ruins[ev.defId] || nest[ev.defId] || generic);
 const markOf = (act, ev) => (typeof act.mark === 'function' ? act.mark(ev.defId) : act.mark);
 const BOX = new Map(); // 商品圖有畫東西的範圍（整個網頁只量一次）
-const LIMIT = 4.0; // 結果最多演這麼久，超過就快轉
+const LIMIT = 11; // 保險：結果演這麼久還沒完（卡住了）才快轉。平常一定照原本的速度演完
 // 沒有圖示時，商品用這些道具圖頂替
 const GOOD = { p_str: 'pot_red', p_int: 'pot_violet', p_agi: 'pot_orange', p_end: 'pot_green', p_spi: 'pot_sky', p_dex: 'pot_gold', p_dice: 'pot_black', p_smoke: 'pot_white', p_blame: 'pot_poison', p_cure: 'pot_ruby', p_hourglass: 'pot_blue', r_flag: 'flag', r_rod: 'amulet3', r_ride: 'box', r_three: 'amulet', r_pair: 'ring', r_nose: 'amulet2', r_bank: 'coins_s', r_slipper: 'gem', r_ear: 'horn', r_carrot: 'carrot', r_book: 'book2' };
 
@@ -45,7 +45,7 @@ export class Theatre {
     if (!ev) { if (this.cur) this.leave(); return; }
     if (this.cur?.id !== ev.id) this.enter(ev, this.ctx);
     const c = this.cur; c.ev = ev; if (ev.kind !== 'shop' && c.stage !== 'result') c.fin = g?.final ? { round: g.final.round, score: g.final.score } : null; if (this.S && c.on) this.S.ev = ev;
-    if (c.stage !== ev.stage) { c.stage = ev.stage; if (ev.stage === 'result') { c.resultAt = performance.now(); if (c.phase === 'enter' || c.phase === 'roll') this.S?.setSkip(true); } c.wake?.(); }
+    if (c.stage !== ev.stage) { c.stage = ev.stage; if (ev.stage === 'result') { c.resultAt = performance.now(); if (c.phase === 'enter' || (c.phase === 'roll' && !c.rolled)) this.S?.setSkip(true); } c.wake?.(); }
     if (ev.kind === 'shop' && c.on) for (const pt of ev.parts) { const n = pt.bought?.length || 0; if (n > (c.bought[pt.pid] || 0)) { const h = this.S.H.find(x => x.pid === pt.pid), b = pt.bought[n - 1]; if (h && ev.stage === 'shop') shop.bought(this.S, h, typeof b === 'string' ? b : b?.id); } c.bought[pt.pid] = n; }
   }
   // 舞台還在黑幕後面準備：事件的面板先不要出來，不然會看到面板浮在一片黑上面（太慢的裝置最多等 5 秒，不能擋住遊戲）
@@ -79,7 +79,7 @@ export class Theatre {
     S.share = c.act.share; S.applyCam(true); c.on = true; if (this.wantGoods) this.setGoods(this.wantGoods); c.phase = 'enter'; const ent = c.act.setup(S, c.ev); W.fadeTo(0, 300); if (late || c.skipNow || c.stage === 'result') S.setSkip(true); await ent; if (!alive()) return; this.settle(S); c.phase = 'idle'; if (c.stage !== 'result') c.skipNow = false;
     const stageIs = (...a) => a.includes(c.stage), until = f => new Promise(r => { const t = () => { if (f()) { c.wake = null; r(); } }; c.wake = t; t(); });
     await until(() => stageIs('jroll', 'adjust', 'result')); if (!alive()) return;
-    if (!stageIs('result')) { S.H.forEach(h => { const pt = c.ev.parts.find(p => p.pid === h.pid); h.leaving = pt?.slip || pt?.potion === 'p_smoke'; }); c.phase = 'roll'; await c.act.roll?.(S, c.ev); if (!alive()) return; if (c.stage !== 'result') S.setSkip(false); await until(() => stageIs('result')); if (!alive()) return; }
+    if (!stageIs('result')) { S.H.forEach(h => { const pt = c.ev.parts.find(p => p.pid === h.pid); h.leaving = pt?.slip || pt?.potion === 'p_smoke'; }); c.phase = 'roll'; await c.act.roll?.(S, c.ev); if (!alive()) return; c.rolled = true; if (c.stage !== 'result') S.setSkip(false); await until(() => stageIs('result')); if (!alive()) return; }
     // 結果
     c.phase = 'play'; S.setSkip(false); const ev = S.ev = c.ev; for (const h of S.H) h.tier = ev.results?.find(r => r.pid === h.pid)?.tier || 'success'; c.playing = true; if (c.skipNow) S.setSkip(true); const t0 = performance.now(); c.t0 = Math.max(t0 - 1500, c.resultAt || t0);
     const gone = S.H.filter(h => h.tier === 'escaped'); if (gone.length) await seq(S, gone, .1, h => vanish(S, h)); if (S.H.some(h => !h.gone)) await c.act.result(S, ev); else { const q = S.actors.find(a => !a.still && !a.dead && !S.H.some(h => h.a === a)); if (q) { S.bubble(q, 'q', 0); S.hop(q, .12, .2, 2); } await S.wait(.5); } if (!alive()) return;
@@ -88,7 +88,9 @@ export class Theatre {
     if (rest.length) { await seq(S, rest, .09, async h => { if (h.a.anim === 'idle' || h.a.anim === 'happy' || h.a.anim === 'cheer') h.a.play('sad'); hurt(S, h); }); await S.wait(.3); } if (out.length) await seq(S, out, .1, h => faint(S, h)); if (!alive()) return;
     this.settle(S); c.phase = 'done'; c.playing = false; c.done = true; this.lastMs = performance.now() - t0;
   }
-  ready(ev) { if (!ev || ev.stage !== 'result') return true; const c = this.cur; return !c || c.id !== ev.id || c.done || performance.now() - (c.resultAt || Infinity) > (c.act.limit ? 14000 : 6000); }
+  ready(ev) { if (!ev || ev.stage !== 'result') return true; const c = this.cur; return !c || c.id !== ev.id || c.done || performance.now() - (c.resultAt || Infinity) > (c.act.limit ? 14000 : 13000); }
+  // 這個事件演到哪了（1 進場演完、2 擲骰演完）：電腦的事件要等畫面演完才會往下走
+  seenRank(id) { const c = this.cur; if (!c || c.id !== id) return 0; if (c.done || c.rolled || c.phase === 'play') return 2; return ['load', 'enter'].includes(c.phase) ? 0 : 1; }
   skip() {
     const c = this.cur; if (!c || c.done) return false;
     if (c.phase === 'load') { c.skipNow = true; return true; } // 還在暗場：進場直接站好

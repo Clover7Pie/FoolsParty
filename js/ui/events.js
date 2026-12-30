@@ -145,9 +145,9 @@ const raceWinner = ev => ev.results.find(r => !['miss', 'fail', 'bigFail', 'esca
 export function headNote(g, ev, me) {
   const def = EVENTS[ev.defId], mine = ev.results?.find(r => r.pid === me);
   if (mine?.tier === 'escaped' || (mine?.role === 'crisis' && def.type !== 'crisis')) return '';
-  if (def.mode === 'race' && gotTier(mine) === 'miss') { const w = raceWinner(ev); return w ? `${esc(P(g, w.pid).name)} 先搶到了，你只拿到一點經驗` : ''; }
+  if (def.mode === 'race' && gotTier(mine) === 'miss') { const w = raceWinner(ev); return w ? `${esc(P(g, w.pid).name)} 先搶到了，你只拿到經驗` : ''; }
   if (def.mode === 'pool' && ev.pool) return `代表 ${esc(P(g, ev.pool.rep).name)}，加上 ${ev.pool.helpers} 個幫手，${ev.pool.val} / ${ev.tn}`;
-  if (def.type === 'fight') return isFailTier(ev.groupTier) ? '全部失敗，各自照自己的結果' : '全隊最好的結果，大家都拿這個獎勵';
+  if (def.type === 'fight') return isFailTier(ev.groupTier) ? '全部失敗，各自照自己的結果' : '全隊最好的結果大家都拿，自己成功的人再多拿成功獎勵';
   return '';
 }
 // 損失排最前面、用實際少掉的數字（r.delta）；自己的放大。用掉的那幾條從 ch 拿掉，才不會寫兩次

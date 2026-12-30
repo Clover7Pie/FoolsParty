@@ -1,4 +1,4 @@
-// 電腦隊友的節奏：只有電腦在動的時候可以快轉（點畫面、按「快轉」，或在選單把速度調成「快」）。
+// 電腦隊友的節奏：只有電腦在動的時候可以快轉（按「快轉」或 Enter，或在選單把速度調成「快」）。
 // 遊戲規則裡的計時只管電腦和純動畫（輪到玩家的事都沒有限時），單人時把 session.offset 往前推就是快轉，往後拉就是暫停。
 // 有任何事等我決定的時候一律不動；連線時大家共用時間，只能跳過演出。
 import { pendingFor } from '../engine.js';
@@ -40,9 +40,9 @@ export class Pace {
     // 結果：演出、大標題、字幕都看得到才往下走（原本時間一到就換，常常還沒演完就沒了）
     if (ev && ev.stage === 'result' && ev.results) {
       if (v.view?.id !== ev.id) { v.s.offset -= raw; return; } // 人還在走，等他走到再演
-      if (!v.resOk.has(ev.id)) { v.s.offset -= raw; this.shown = null; if (this.fast && now - (v.resSt.get(ev.id)?.t || now) > 1500 && !(v.skipAt > v.resSt.get(ev.id).t)) { v.skipAt = now; v.theatre.skip?.(); } return; }
+      if (!v.resOk.has(ev.id)) { v.s.offset -= raw; this.shown = null; if (this.ff) { v.skipAt = now; v.theatre.skip?.(); } if (this.fast && now - (v.resSt.get(ev.id)?.t || now) > 1500 && !(v.skipAt > v.resSt.get(ev.id).t)) { v.skipAt = now; v.theatre.skip?.(); } return; }
       if (this.shown?.id !== ev.id) this.shown = { id: ev.id, t: now }; if (now - this.shown.t < (this.fast ? SHOW_FAST : SHOW)) v.s.offset -= raw; else this.jump(g); return;
     }
-    if (this.ff) { this.jump(g); return; } if (this.fast) v.s.offset += dt * 2;
+    if (this.ff) { v.skipAt = now; v.theatre.skip?.(); this.jump(g); return; } if (this.fast) v.s.offset += dt * 2;
   }
 }

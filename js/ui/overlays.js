@@ -1,9 +1,9 @@
 // 中間跳出的面板：抵達新地點、這站結束、魔王出現、結局、斷線暫停、升級。
-import { STATS, STAT_NAME, RULES, TIER_NAME, EVENTS, FACTIONS, FACE_STAT, SKILLS, skillsForJob } from '../data.js';
+import { STATS, STAT_NAME, RULES, TIER_NAME, EVENTS, FACTIONS, FACE_STAT, SKILLS, skillsForJob, RELICS, POTIONS } from '../data.js';
 import { P, tnBase, tnLevelUp, bossTn, knightHelp, bonusOf, hpMax, isFailTier } from '../engine.js';
 import { BOSS_ART, artUrl, jobBody, jobVariant } from '../art.js';
 import { esc, icon, face, faces, clean } from './kit.js';
-import { die } from './icons.js';
+import { die, item } from './icons.js';
 
 const nameOf = p => `<b class="nametag">${esc(p.name)}</b>`;
 // 等大家按確認：自己沒按就給按鈕，按了就列出還在等誰
@@ -21,7 +21,7 @@ function strongHtml(g) {
 
 export function introHtml(v, g) {
   const more = [`12 + 第 ${g.stopNo} 站`, tnLevelUp(g.stopNo) ? `大家等級變高 +${tnLevelUp(g.stopNo)}` : '', g.stop.diff ? `地點 ${g.stop.diff > 0 ? '+' : ''}${g.stop.diff}` : '', g.factions.demon >= 50 ? `魔王軍 +${g.factions.demon >= 65 ? 2 : 1}` : ''].filter(Boolean).join('、');
-  return `<div class="intro"><div class="n">${icon(g.stop.locId, 'gold')}第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）</p>${strongHtml(g)}<p>${g.stopNo === 1 ? '體力、魔力全滿' : g.stop.strong?.includes('elf') ? '精靈的祝福：體力<b>回滿</b>，魔力回滿' : `體力<b>回復一半</b>${v.me ? `（現在 ${v.me.hp}/${hpMax(v.me)}）` : ''}<br>魔力回滿`}，命運變轉回復 1 次</p><div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
+  return `<div class="intro"><div class="n">${icon(g.stop.locId, 'gold')}第 ${g.stopNo} 站</div><h1>${esc(g.stop.name)}</h1><div class="rule"></div><p>${g.stop.maxRounds} 回合內走到終點</p><p class="mut">這站的目標值 ${tnBase(g)}（${more}）</p>${strongHtml(g)}<p>${g.stopNo === 1 ? '體力、魔力全滿' : g.stop.strong?.includes('elf') ? '精靈的祝福：體力<b>回滿</b>，魔力回滿' : `體力<b>回復一半</b>${v.me ? `（現在 ${v.me.hp}/${hpMax(v.me)}）` : ''}<br>魔力回滿`}，命運變轉回復 ${v.me?.fate || 1} 次</p>${(v.me?.gifts || []).map(q => `<p>${item(q.relic)} ${esc(RELICS[q.relic].name)}${q.potion ? `長出 ${item(q.potion)}<b>${esc(POTIONS[q.potion].name)}</b>` : `開獎：<b>+${q.coins} 金幣</b>`}</p>`).join('')}<div class="acts"><button type="button" class="btn go cta" data-ok="local" data-go="${g.stopNo}">出發！</button>${g.stopNo === 1 ? '<button type="button" class="btn sub" data-opening="1">看開場故事</button>' : ''}</div></div>`;
 }
 
 const growBtn = (me, gr, k) => { const a = bonusOf(me.stats[k]), b = bonusOf(me.stats[k] + 1); return `<button type="button" class="card grow-btn" data-grow="${gr.id}" data-k="${k}">${icon(k)}<span><b>${STAT_NAME[k]}</b>${b > a ? `<small>判定 +${a} 變 +${b}</small>` : ''}</span><span class="v">${me.stats[k]} <em>→ ${me.stats[k] + 1}</em></span></button>`; };

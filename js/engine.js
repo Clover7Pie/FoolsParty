@@ -24,6 +24,30 @@ export function doOk(s, pid, gid) {
   return true;
 }
 
+// ---------------- 等演出 ----------------
+// v0.33.0：會自己往下走的步驟（電腦隊友走路、電腦隊友的事件、不用選東西的事件），要等看的人的畫面演完才換下一步。
+// 每個人的畫面演完就送 seen；事件裡有真人就只等事件裡的人，沒有就等全部真人。有人的畫面卡住或切走了，最多等 CAP 毫秒，不會停在那裡。
+const SEEN_RANK = { reveal: 1, jroll: 2, result: 3 };
+const SEEN_CAP = { move: 8000, reveal: 9000, jroll: 5000, result: 13000 };
+export function doSeen(s, pid, a) {
+  if (!P(s, pid)) return false;
+  const q = (s.seen ||= {})[pid] ||= { move: 0, ev: {} };
+  if (Number.isInteger(a.move) && a.move <= (s.lastMove?.id || 0)) q.move = Math.max(q.move, a.move);
+  if (SEEN_RANK[a.stage] && s.events.some(e => e.id === a.eid)) q.ev[a.eid] = Math.max(q.ev[a.eid] || 0, SEEN_RANK[a.stage]);
+  return true;
+}
+function moveSeen(s, now) {
+  const m = s.lastMove; if (!m || s.turnMode === 'simul' || now >= m.at + SEEN_CAP.move) return true;
+  return s.players.every(p => p.isAI || (s.seen?.[p.pid]?.move || 0) >= m.id);
+}
+function evSeen(s, ev, stage, now) {
+  if (now >= ev.stageEnd + SEEN_CAP[stage]) return true;
+  const humans = s.players.filter(p => !p.isAI), inside = humans.filter(p => ev.parts.some(pt => pt.pid === p.pid));
+  return (inside.length ? inside : humans).every(p => (s.seen?.[p.pid]?.ev[ev.id] || 0) >= SEEN_RANK[stage]);
+}
+// 進場以後，有沒有真人要選東西（要的話面板照時間出來，不用等進場演完）
+const humanChooses = (s, ev, def) => ev.parts.some(pt => { const p = P(s, pt.pid); return !p.isAI && (ev.kind === 'shop' || (def.type !== 'free' && (p.potions.length || declarables(s, ev, pt).length))); });
+
 const rnd = n => Math.floor(Math.random() * n);
 const d6 = () => 1 + rnd(6);
 const pickOne = a => a[rnd(a.length)];
@@ -41,6 +65,9 @@ export function statsFrom(base, alloc) {
 export const bonusOf = v => Math.floor(v / 3);
 // 職業技能（p.skills）和商店共通技能（p.cskills，v0.10.0）都用這個查
 export const hasSkill = (p, id) => !!(p?.skills?.includes(id) || p?.cskills?.includes(id));
+export const hasRelic = (p, id) => !!p?.relics?.includes(id);
+// 每站可以用幾次命運變轉（備用懷錶多 1 次）
+const fatePerStop = p => 1 + (hasRelic(p, 'r_watch') ? 1 : 0);
 // 背得動：藥水最多 5 瓶
 export const maxPotions = p => (hasSkill(p, 'c_pack') ? 5 : RULES.MAX_POTIONS);
 // 這個共通技能現在能不能學（條件夠、還沒學）
@@ -165,6 +192,18 @@ function genPath(locId, strong = []) {
   return types;
 }
 
+// 到新的一站才有的遺物：藥草盆栽、彩券。p.gifts 給抵達的卡片寫出來
+function stopGifts(s, p) {
+  p.gifts = [];
+  if (hasRelic(p, 'r_herb') && p.potions.length < maxPotions(p)) {
+    const id = pickOne(Object.keys(POTIONS)); p.potions.push(id); p.gifts.push({ relic: 'r_herb', potion: id });
+    log(s, `🪴 ${p.name} 的藥草盆栽長出一瓶 ${POTIONS[id].name}`, 'good');
+  }
+  if (hasRelic(p, 'r_lottery')) {
+    const n = d6(); p.coins += n; p.c.earned += n; p.gifts.push({ relic: 'r_lottery', coins: n });
+    log(s, `🎫 ${p.name} 的彩券開獎：+${n} 金幣`, 'good');
+  }
+}
 function startStop(s, locId, now) {
   s.stopNo++;
   const loc = LOCATIONS[locId];
@@ -184,9 +223,10 @@ function startStop(s, locId, now) {
     p.pos = 0; p.arrived = false; p.arrivedOrder = 0;
     // 每站開始：體力回一半（第一站是滿的），魔力回滿，命運變轉回復
     if (!p.fainted) p.hp = strong.includes('elf') ? hpMax(p) : stopHeal(p, s.stopNo); // 精靈坐大：回滿； 上一站昏倒的人還躺著，輪到他才站起來
-    p.mp = mpMax(p); p.fate = 1; p.bsStop = 0;
+    p.mp = mpMax(p); p.fate = fatePerStop(p); p.bsStop = 0;
     p.freeRe = 1; p.blessUsed = false; p.endureUsed = false;
     resetPerStop(p);
+    stopGifts(s, p);
   }
   s.phase = 'stopIntro';
   openGate(s, 'stopIntro');
@@ -342,17 +382,36 @@ export function tnBase(s) {
 
 function makeShopOffers(s, pids) {
   const mod = (s.stop?.priceMod || 0) + (s.stop?.strong?.includes('goblin') ? -1 : 0);
-  const pots = shuffle(Object.keys(POTIONS)).slice(0, 3).map(id => ({ kind: 'potion', id, price: Math.max(1, POTIONS[id].price + mod) }));
-  const rels = shuffle(RANDOM_RELICS).slice(0, 2).map(id => ({ kind: 'relic', id, price: Math.max(3, RELICS[id].price + mod) }));
-  // v0.10.0：多擺 1 張共通技能，只擺隊上至少一個人條件夠、還沒學的
-  const sk = shuffle(Object.keys(CSKILLS).filter(id => s.players.some(q => canLearn(q, id))));
-  const skill = sk.length ? [{ kind: 'skill', id: sk[0], price: Math.max(3, CSKILLS[sk[0]].price + mod) }] : [];
+  // 進店的人（真人排前面，貨先照他們挑）
+  const who = (pids || []).map(pid => P(s, pid)).filter(Boolean).sort((a, b) => !!a.isAI - !!b.isAI);
+  const pots = shuffle(Object.keys(POTIONS)).slice(0, SHOP_SHELF.potion).map(id => ({ kind: 'potion', id, price: Math.max(1, POTIONS[id].price + mod) }));
+  const skill = shopSkills(s, who, mod).map(id => ({ kind: 'skill', id, price: skillPrice(id, mod) }));
   // 技能手冊：固定一格，永遠 1 金幣，有人還沒買就擺
   const book = (pids || []).some(pid => !P(s, pid)?.relics.includes('r_book')) ? [{ kind: 'relic', id: 'r_book', price: 1 }] : [];
+  // 遺物：先擺進店的人還沒有的。大家都有手冊以後，空出來的那格也擺遺物
+  const lack = id => who.filter(p => !p.relics.includes(id)).length;
+  const rels = shuffle(RANDOM_RELICS).sort((a, b) => !!lack(b) - !!lack(a)).slice(0, SHOP_SHELF.relic + (book.length ? 0 : 1)).map(id => ({ kind: 'relic', id, price: Math.max(3, RELICS[id].price + mod) }));
   return pots.concat(rels, skill, book);
 }
+// 貨架一共 8 格：藥水 2、遺物 2、共通技能 3、手冊 1
+const SHOP_SHELF = { potion: 2, relic: 2, skill: 3 };
+const skillPrice = (id, mod) => Math.max(3, CSKILLS[id].price + mod);
+// v0.33.0：3 張共通技能。先讓每個進店的人都有一張現在學得了、也買得起的；都買不起就擺他學得了裡面最便宜的
+function shopSkills(s, who, mod) {
+  const ids = shuffle(Object.keys(CSKILLS)), out = [], pay = (p, id) => canLearn(p, id) && p.coins >= priceFor(p, { price: skillPrice(id, mod) });
+  for (const p of who) {
+    if (out.length >= SHOP_SHELF.skill) break;
+    if (out.some(id => pay(p, id))) continue;
+    const can = ids.filter(id => !out.includes(id) && canLearn(p, id)), rich = can.filter(id => pay(p, id));
+    if (rich.length) out.push(rich[0]); else if (can.length && !out.some(id => canLearn(p, id))) out.push(can.sort((a, b) => CSKILLS[a].price - CSKILLS[b].price)[0]);
+  }
+  // 剩下的格子：進店的人學得了的 → 隊友學得了的 → 進店的人差最少的（當作下一個目標）
+  const gap = id => Math.min(...(who.length ? who : s.players).map(p => (p.cskills.includes(id) ? 99 : cskillGap(p, id))));
+  const rest = ids.filter(id => !out.includes(id)).map(id => ({ id, k: who.some(p => canLearn(p, id)) ? 0 : s.players.some(p => canLearn(p, id)) ? 1 : 2 + gap(id) })).sort((a, b) => a.k - b.k);
+  return out.concat(rest.slice(0, SHOP_SHELF.skill - out.length).map(x => x.id));
+}
 // 靈巧折扣：每樣東西便宜 靈巧÷9 金幣，最低 1
-export const priceFor = (p, item) => Math.max(1, item.price - Math.floor(p.stats.dex / 9));
+export const priceFor = (p, item) => Math.max(1, item.price - Math.floor(p.stats.dex / 9) - (hasRelic(p, 'r_card') ? 2 : 0));
 
 function overlaps(s, ev) {
   const busy = new Set();
@@ -430,6 +489,7 @@ function arrive(s, p) {
   const bonus = p.arrivedOrder === 1 ? 3 : 2;
   p.coins += bonus; p.c.earned += bonus;
   log(s, `🏁 ${p.name} 抵達終點！拿到 ${bonus} 金幣。`, 'good');
+  if (hasRelic(p, 'r_picnic') && !p.fainted) { p.hp = Math.max(p.hp, hpMax(p)); p.mp = Math.max(p.mp, mpMax(p)); log(s, `🧺 ${p.name} 打開野餐籃：體力和魔力回滿`, 'good'); }
 }
 // 會不會停在壞事件格（踩點用）
 export function isBadSquare(sq) {
@@ -544,6 +604,7 @@ export function bsMarginFor(s, ev, pt) {
   if (pt.allin) return 2;
   return pt.role === 'fight' && hasSkill(P(s, pt.pid), 'r_quick') ? 3 : RULES.MARGIN;
 }
+const STAT_RELICS = [['r_workglove', ['str', 'end']], ['r_glasses', ['int', 'spi']], ['r_spring', ['agi', 'dex']]];
 // 基準值（2D6 以外的部分）和每一項加減，給 UI 顯示
 export function judgeInfo(s, ev, pt) {
   const p = P(s, pt.pid);
@@ -566,6 +627,9 @@ export function judgeInfo(s, ev, pt) {
     if (p.relics.includes('r_three') && ev.value === 3) items.push(['三的護符', 1]);
     if (p.relics.includes('r_flag') && ev.owner === pt.pid && ev.parts.length > 1) items.push(['號召旗', ev.parts.length - 1]);
   }
+  if (pt.role === 'fight' && hasRelic(p, 'r_glove')) items.push(['拳擊手套', 1]);
+  if (ev.boss && hasRelic(p, 'r_photo')) items.push(['魔王的舊照片', 2]);
+  if (pt.role !== 'fight' && !ev.boss) for (const [id, ks] of STAT_RELICS) if (hasRelic(p, id) && ks.includes(stat)) items.push([RELICS[id].name, 2]);
   if (pt.role === 'fight' && def.monster) {
     let r = def.monster.race === 'goblin' ? 0 : def.monster.resist?.[stat] || 0;
     if (r && stat === 'int' && hasSkill(p, 'm_weak')) {
@@ -772,7 +836,8 @@ function faint(s, p, changes) {
 // 站起來要付的錢（身上一半，無條件捨去）和回多少體力（自己的骰子合計 × 10%）——PP 2026-12-23 決定
 export function standInfo(s, pid) {
   const p = P(s, pid), sum = (s.dice?.own?.[pid] || []).reduce((a, v) => a + v, 0);
-  return { sum, coins: Math.floor(p.coins / 2), pct: Math.min(100, sum * 10), hp: Math.max(1, Math.min(hpMax(p), Math.ceil(hpMax(p) * sum / 10))) };
+  const pct = Math.min(100, Math.max(sum * 10, hasRelic(p, 'r_tumbler') ? 50 : 0));
+  return { sum, coins: hasRelic(p, 'r_tumbler') ? 0 : Math.floor(p.coins / 2), pct, hp: Math.max(1, Math.min(hpMax(p), Math.ceil(hpMax(p) * pct / 100))) };
 }
 function standUp(s, p) {
   const q = standInfo(s, p.pid);
@@ -847,7 +912,9 @@ function givePotion(s, p, n, changes) {
 // 失敗扣多少體力（危機、挑戰、魔王戰）：失敗 等級+2，大失敗 等級×2+4
 export const failDamage = (tier, L) => (tier === 'bigFail' ? 2 * L + 4 : L + 2);
 export const COINS_BY_TIER = { bigSuccess: L => 2 + L, success: L => 1 + half(L), fail: () => 0, bigFail: L => -half(L), miss: () => 0 };
-export const EXP_BY_TIER = { bigSuccess: L => L + 1, success: L => L, fail: L => half(L), bigFail: () => 1, miss: L => half(L) };
+export const EXP_BY_TIER = { bigSuccess: L => L + 1, success: L => L, fail: () => 1, bigFail: () => 1, miss: L => L };
+// v0.33.0：自己的判定成功，另外多拿一份（戰鬥、合力拿的還是全隊最好的結果，這份只有自己成功的人有）
+export const OWN_BONUS = { success: L => ({ exp: L + 1, coins: 1 }), bigSuccess: L => ({ exp: 2 * L + 1, coins: 2 }) };
 
 // ---------------- 事件結算 ----------------
 function resolveEvent(s, ev, now) {
@@ -877,6 +944,12 @@ function resolveEvent(s, ev, now) {
     totals[pt.pid] = partTotal(s, ev, pt);
     own[pt.pid] = partTier(s, ev, pt);
   }
+  const rawTier = { ...own }; // 還沒被安全帽、祝福改過的
+  const notes = {}; // pid → 這次技能、遺物帶來的變化
+  const note = (pid, t) => (notes[pid] ||= []).push(t);
+  // 安全帽：自己的大失敗當成失敗
+  const helmet = pid => hasRelic(P(s, pid), 'r_helmet');
+  for (const pt of act) if (own[pt.pid] === 'bigFail' && helmet(pt.pid)) { own[pt.pid] = 'fail'; note(pt.pid, '⛑️ 安全帽：大失敗變成失敗'); }
   // 祝福：每站一次，同事件第一個大失敗改成失敗
   const blesser = act.map(pt => P(s, pt.pid)).find(q => hasSkill(q, 'o_bless') && !q.blessUsed);
   const blessed = blesser && act.find(pt => own[pt.pid] === 'bigFail');
@@ -886,8 +959,6 @@ function resolveEvent(s, ev, now) {
     log(s, `🙏 ${blesser.name} 的祝福：${P(s, blessed.pid).name} 的大失敗變成失敗`, 'good');
   }
   // 解謎大師：用智慧判定的事件裡有人大成功，同場隊友的失敗、大失敗都改成成功
-  const notes = {}; // pid → 這次技能帶來的變化
-  const note = (pid, t) => (notes[pid] ||= []).push(t);
   if (def.type !== 'free') {
     const solver = act.find(pt => own[pt.pid] === 'bigSuccess' && pt.dice && statFor(ev, pt, P(s, pt.pid)) === 'int' && hasSkill(P(s, pt.pid), 'c_puzzle'));
     if (solver) {
@@ -957,6 +1028,7 @@ function resolveEvent(s, ev, now) {
   }
   for (const pt of act) if (!(pt.pid in reward)) reward[pt.pid] = own[pt.pid]; // 被捲入的危機判定
   ev.groupTier = groupTier;
+  for (const pt of act) if (reward[pt.pid] === 'bigFail' && helmet(pt.pid)) { reward[pt.pid] = 'fail'; if (!notes[pt.pid]?.some(t => t.includes('安全帽'))) note(pt.pid, '⛑️ 安全帽：大失敗變成失敗'); } // 合力大失敗
   // 拆陷阱：危機判定成功以上的人，幫同場做危機判定的隊友免掉損失
   const disarmer = act.find(pt => pt.role === 'crisis' && !isFailTier(own[pt.pid]) && hasSkill(P(s, pt.pid), 'c_disarm'));
 
@@ -1003,6 +1075,7 @@ function resolveEvent(s, ev, now) {
         dmgType = m.dmg;
         dmg = Math.max(1, base - bonusOf(p.stats[m.dmg]) - (sweep ? 3 : 0));
         if (sweep) changes.push('🌪️ 橫掃：傷害 −3');
+        if (hasRelic(p, 'r_potlid') && dmg > 1) { const n = Math.min(3, dmg - 1); dmg -= n; changes.push(`🥘 鍋蓋盾：傷害 −${n}`); }
         if (coverTarget && coverTarget.pid === p.pid && dmg > 1) {
           const moved = Math.floor(dmg / 2);
           dmg -= moved;
@@ -1048,7 +1121,7 @@ function resolveEvent(s, ev, now) {
       if (outcome?.relic) giveRelic(s, p, changes);
       if (def.type !== 'free' && tier === 'bigSuccess' && !outcome?.relic && !outcome?.potion) {
         // 大成功：挑戰抽 1 瓶藥水；戰鬥掉戰利品（三分之一是遺物）
-        if (def.type === 'fight' && Math.random() < 1 / 3) giveRelic(s, p, changes);
+        if (Math.random() < (hasRelic(p, 'r_compass') ? 1 / 2 : def.type === 'fight' ? 1 / 3 : 0)) giveRelic(s, p, changes);
         else givePotion(s, p, 1, changes);
       }
       if (outcome?.stuffed) p.stuffed = 1;
@@ -1057,6 +1130,15 @@ function resolveEvent(s, ev, now) {
     if (mine === 'bigSuccess' && pt.lastMp && pt.lastMp.payer === p.pid && hasSkill(p, 'c_reflux')) {
       const back = Math.min(pt.lastMp.cost, mpMax(p) - p.mp);
       if (back > 0) { p.mp += back; changes.push(`🌀 魔力回流：魔力 +${back}`); }
+    }
+    const own2 = def.type !== 'free' && !def.boss && tier !== 'miss' && OWN_BONUS[mine]?.(L);
+    if (own2 && hasRelic(p, 'r_belt')) own2.coins *= 2;
+    if (own2 && hasRelic(p, 'r_diary')) own2.exp += mine === 'bigSuccess' ? 3 : 1;
+    if (hasRelic(p, 'r_failnote') && def.type !== 'free' && !def.boss && isFailTier(mine)) { const n = pt.dice && rawTier[pt.pid] === 'bigFail' ? 5 : 3; changes.push(`📝 失敗筆記：經驗 +${n}`); addExp(s, p, n, []); }
+    if (own2) {
+      p.coins += own2.coins; p.c.earned += own2.coins;
+      changes.push(`🏅 ${mine === 'bigSuccess' ? '大成功' : '成功'}獎勵：+${own2.coins} 金幣、經驗 +${own2.exp}`);
+      addExp(s, p, own2.exp, []);
     }
     addExp(s, p, exp, changes);
     // 轉生標記：用到的能力大成功 +1、大失敗 −1
@@ -1081,6 +1163,10 @@ function resolveEvent(s, ev, now) {
       dice: pt.dice ? pt.dice.slice() : null, role: pt.role, potion: pt.potion, count: pt.count, text, changes,
       fear: pt.fear || null, blessed: blessed === pt,
     });
+  }
+  // 慶祝煙火：大成功的人請同場每個人 2 金幣
+  for (const pt of act) if (own[pt.pid] === 'bigSuccess' && def.type !== 'free' && !def.boss && hasRelic(P(s, pt.pid), 'r_firework')) {
+    for (const r of results.filter(x => x.tier !== 'escaped')) { const q = P(s, r.pid); q.coins += 2; q.c.earned += 2; r.changes.push(r.pid === pt.pid ? '🎆 慶祝煙火：每個人 +2 金幣' : `🎆 ${P(s, pt.pid).name} 的慶祝煙火：+2 金幣`); }
   }
   for (const pd of pending) {
     const r = results.find(x => x.pid === pd.to);
@@ -1373,6 +1459,7 @@ function addGrowth(s, p, why) {
 
 export function applyAction(s, pid, a, now) {
   switch (a?.type) {
+    case 'seen': return doSeen(s, pid, a);
     case 'pick': return doPick(s, pid, a.value, now, !!a.short);
     case 'stand': return doStand(s, pid);
     case 'potion': return doPotion(s, pid, a.eid, a.potion || null);
@@ -1524,15 +1611,21 @@ function aiGrowPick(p, g) {
   return gain(ka) >= gain(kb) ? ka : kb;
 }
 
+// 電腦隊友比較想要哪個遺物：合自己打法、現在用得上的優先
+function aiWants(s, p, id) {
+  const L = eventLevel(s), base = { r_book: -9, r_watch: 3, r_helmet: 2, r_photo: L >= 4 ? 4 : -2, r_belt: L <= 3 ? 2 : 0, r_diary: L <= 3 ? 2 : 0, r_lottery: L <= 3 ? 2 : -1, r_herb: L <= 3 ? 2 : -1, r_bank: L <= 3 ? 2 : -2, r_card: L <= 2 ? 2 : -1, r_tumbler: p.c.ko ? 3 : 0, r_potlid: p.stats.end < 12 ? 2 : 1 }[id] ?? 1;
+  const st = STAT_RELICS.find(([r]) => r === id);
+  return base + (st && st[1].includes(JOBS[p.job].main) ? 1 : 0) + Math.random() * 2;
+}
 function aiShop(s, ev, pt) {
   const p = P(s, pt.pid);
   const opts = ev.offers.map((o, i) => ({ ...o, i, price: priceFor(p, o) }))
     .filter(o => o.price <= p.coins - 1 && o.id !== 'r_book')
     .filter(o => !buyBlock(s, ev, p, o))
     .filter(o => o.kind !== 'skill' || p.cskills.length < MAX_CSKILLS);
-  const skill = opts.find(o => o.kind === 'skill');
+  const sks = opts.filter(o => o.kind === 'skill'), skill = sks.length ? pickOne(sks) : null;
   if (skill && Math.random() < 0.8) return skill.i;
-  const relic = opts.find(o => o.kind === 'relic');
+  const relic = opts.filter(o => o.kind === 'relic').sort((a, b) => aiWants(s, p, b.id) - aiWants(s, p, a.id))[0];
   if (relic && Math.random() < 0.7) return relic.i;
   if (opts.length && p.potions.length < 2) return pickOne(opts.filter(o => o.kind === 'potion').concat(opts)).i;
   return -1;
@@ -1543,7 +1636,7 @@ function stepEvents(s, now) {
   let changed = false;
   for (const ev of s.events.slice()) {
     const def = ev.defId ? EVENTS[ev.defId] : null;
-    if (ev.stage === 'reveal' && now >= ev.stageEnd) {
+    if (ev.stage === 'reveal' && now >= ev.stageEnd && (humanChooses(s, ev, def) || evSeen(s, ev, 'reveal', now))) {
       changed = true;
       if (ev.kind === 'shop') ev.stage = 'shop';
       else if (def.type === 'free') { resolveEvent(s, ev, now); ev.stage = 'result'; ev.stageEnd = now + TIMING.RESULT; }
@@ -1563,7 +1656,7 @@ function stepEvents(s, now) {
       }
       if (ev.parts.every(pt => pt.decided)) { startJudgeRoll(s, ev, now); changed = true; }
     }
-    if (ev.stage === 'jroll' && now >= ev.stageEnd) {
+    if (ev.stage === 'jroll' && now >= ev.stageEnd && evSeen(s, ev, 'jroll', now)) {
       delete ev.jroll.track; delete ev.jroll.hits;
       ev.stage = 'adjust';
       for (const pt of activeParts(ev)) if (!hasAdjustOptions(s, ev, pt)) pt.adjusted = true;
@@ -1601,8 +1694,9 @@ function stepEvents(s, now) {
     }
     // 結果：有真人在事件裡就等他們按「知道了」；只有電腦隊友就自動收掉
     const humans = ev.kind === 'shop' ? [] : ev.parts.filter(pt => !P(s, pt.pid).isAI);
-    if (ev.stage === 'result' && (humans.length ? humans.every(pt => pt.ack) : now >= ev.stageEnd)) {
+    if (ev.stage === 'result' && (humans.length ? humans.every(pt => pt.ack) : now >= ev.stageEnd && (ev.kind === 'shop' || evSeen(s, ev, 'result', now)))) {
       s.events.splice(s.events.indexOf(ev), 1);
+      for (const k in s.seen) delete s.seen[k].ev[ev.id];
       if (ev.boss) s.final.lastResult = ev;
       changed = true;
     }
@@ -1620,6 +1714,8 @@ function endRound(s, now) {
     // 已經到終點的人：每回合丟 2 顆成長骰選 1
     if (p.arrived) addGrowth(s, p, '在終點休息');
     if (p.relics.includes('r_bank')) { p.coins++; p.c.earned++; }
+    if (hasRelic(p, 'r_bandage') && !p.fainted) p.hp = Math.max(p.hp, Math.min(hpMax(p), p.hp + 2));
+    if (hasRelic(p, 'r_candle')) p.mp = Math.max(p.mp, Math.min(mpMax(p), p.mp + 3));
   }
   s.round++;
   if (s.players.every(p => p.arrived) || s.round > s.stop.maxRounds) {
@@ -1717,7 +1813,7 @@ export const knightHelp = s => (s.factions.kingdom >= FACTION.HI ? 1 : 0);
 function startFinal(s, now) {
   s.phase = 'final';
   s.final = { round: 0, score: 0, sub: 'intro', subEnd: 0, rounds: [] };
-  for (const p of s.players) { p.hp = hpMax(p); p.mp = mpMax(p); p.fate = 1; p.fainted = false; p.freeRe = 1; p.blessUsed = false; p.endureUsed = false; resetPerStop(p); }
+  for (const p of s.players) { p.hp = hpMax(p); p.mp = mpMax(p); p.fate = fatePerStop(p); p.fainted = false; p.freeRe = 1; p.blessUsed = false; p.endureUsed = false; resetPerStop(p); }
   openGate(s, 'boss');
   s.events = []; s.queue = [];
   log(s, `😈 魔王出現了！最後一戰在魔王城（目標值 ${bossTn(s)}）。`, 'big');
@@ -1837,7 +1933,7 @@ export function step(s, now) {
     if (pk.idx < pk.order.length) {
       const pid = pk.order[pk.idx];
       const p = P(s, pid);
-      if (p.isAI && canPickNow(s) && aiReady(s, `pick${s.dice.id}${pid}`, now, 900, 1900)) {
+      if (p.isAI && canPickNow(s) && moveSeen(s, now) && aiReady(s, `pick${s.dice.id}${pid}`, now, 600, 1300)) {
         if (mustStand(p)) { doStand(s, pid); return true; }
         aiPickSkills(s, pid);
         const v = aiChoosePick(s, pid);
@@ -1846,7 +1942,7 @@ export function step(s, now) {
     }
   }
   if (s.phase === 'pick' || s.phase === 'final') changed = stepEvents(s, now) || changed;
-  if (s.phase === 'pick' && s.pick.idx >= s.pick.order.length && !s.events.length && !s.queue.length) { endRound(s, now); changed = true; }
+  if (s.phase === 'pick' && s.pick.idx >= s.pick.order.length && !s.events.length && !s.queue.length && moveSeen(s, now)) { endRound(s, now); changed = true; }
   if (s.phase === 'final') changed = stepFinal(s, now) || changed;
   if (s.phase === 'stopEnd' && gatePassed(s)) {
     s.gate = null;
